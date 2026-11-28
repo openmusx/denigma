@@ -6,7 +6,7 @@
     <rights>2012</rights>
     <encoding>
       <software>Finale v27.4 for Mac</software>
-      <encoding-date>2026-08-15</encoding-date>
+      <encoding-date>2026-11-28</encoding-date>
       <supports attribute="new-system" element="print" type="yes" value="yes"/>
       <supports attribute="new-page" element="print" type="yes" value="yes"/>
       <supports element="accidental" type="yes"/>
@@ -1409,6 +1409,12 @@
     </measure>
     <!--=======================================================-->
     <measure number="31" width="317">
+      <direction>
+        <direction-type>
+          <?DoletFinale Unrecognized chord suffix "Un." exported as text in part P1, measure 31?>
+          <words default-y="100" font-family="Geneva" justify="center">Un.</words>
+        </direction-type>
+      </direction>
       <note>
         <rest measure="yes"/>
         <duration>32</duration>

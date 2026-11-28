@@ -485,13 +485,27 @@ TEST(ChordSuffixClassifierFixture, ReconstructsEveryDisplayedSuffix)
     const auto document = loadChordsFixture();
     ASSERT_TRUE(document);
 
-    const auto classifications = classifyFixtureSuffixes(document);
-    ASSERT_FALSE(classifications.empty());
-    for (const auto& classification : classifications) {
+    size_t textOnlyCount = 0;
+    size_t classifiedCount = 0;
+    for (const auto& assignment : document->getDetails()->getArray<details::ChordAssign>(SCORE_PARTID)) {
+        if (!assignment->showSuffix || assignment->suffixId == 0) {
+            continue;
+        }
+        const auto classification = denigma::classify::classifyChordSuffix(assignment->getChordSuffix());
+        classifiedCount++;
         EXPECT_FALSE(classification.calcText().empty());
         EXPECT_FALSE(classification.hasUnrecognizedGlyphs) << classification.calcText();
-        EXPECT_TRUE(classification.quality) << classification.calcText();
+        // A chord that hides its root uses its suffix as plain text, such as "Un.", which names no quality.
+        if (assignment->showRoot) {
+            EXPECT_TRUE(classification.quality) << classification.calcText();
+        } else {
+            textOnlyCount++;
+            EXPECT_EQ(classification.calcText(), "Un.");
+            EXPECT_FALSE(classification.quality);
+        }
     }
+    EXPECT_GT(classifiedCount, 0u);
+    EXPECT_EQ(textOnlyCount, 1u);
 }
 
 TEST(ChordSuffixClassifierFixture, RetainsInternalParenthesesAndStackedStrings)

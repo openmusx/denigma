@@ -2272,6 +2272,38 @@
         },
         "fretboard": "21"
       }
+    },
+    {
+      "anchor": "P1.m31",
+      "position": {
+        "numerator": 0,
+        "denominator": 1
+      },
+      "extent": "complete",
+      "type": "chord-symbol",
+      "chord": {
+        "root": {
+          "step": "G",
+          "alteration": 0
+        },
+        "rootLowerCase": false,
+        "showRoot": false,
+        "showSuffix": true,
+        "suffix": {
+          "strings": [
+            {
+              "text": "Un.",
+              "position": "inline"
+            }
+          ],
+          "suffixText": "Un.",
+          "degrees": [],
+          "parenthesizeDegrees": false,
+          "stackDegrees": false,
+          "hasOuterParentheses": false,
+          "hasUnrecognizedGlyphs": false
+        }
+      }
     }
   ],
   "fretboards": {

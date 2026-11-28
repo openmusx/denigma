@@ -28,6 +28,7 @@
 #include <variant>
 
 #include "denigma/classify/chords.h"
+#include "musicxml_formatted_text.h"
 #include "utils/stringutils.h"
 
 #include "mx/api/ChordData.h"
@@ -157,7 +158,33 @@ void processChords(MusicXmlMusxMapping& context, mx::api::StaffData& staff, cons
     const auto keyContext = staffAtMeasure && staffAtMeasure->calcUsesWrittenPitch(context.pitchMode) ? KeySignature::KeyContext::Written
                                                                                                       : KeySignature::KeyContext::Concert;
     for (const auto& [assignment, position, classification] : classify::classifyChordAssignments(assignments, keySignature, keyContext)) {
+        const auto& suffix = classification.suffix;
+        if (classification.showSuffix && suffix.hasUnrecognizedGlyphs) {
+            context.logMessage(
+                LogMsg() << "Chord suffix " << assignment->suffixId << " in measure " << musxMeasure->getCmper() << " contains unrecognized glyphs.",
+                MessageSeverity::Verbose);
+        }
+
+        auto direction = mx::api::DirectionData{};
+        direction.tickTimePosition = context.timing.calcNearestMusicXmlDivisions(position);
+
+        // <harmony> requires a root, so a chord that hides its root shows only printed text. Its
+        // visible suffix becomes words; see the hidden-root entry in design-decisions.md.
         if (!classification.showRoot) {
+            auto words = mx::api::WordsData{};
+            if (classification.showSuffix) {
+                words.text = suffix.calcText();
+            }
+            if (words.text.empty()) {
+                continue;
+            }
+            const auto suffixElements = assignment->getChordSuffix();
+            if (!suffixElements.empty() && suffixElements.front()->font) {
+                words.fontData = context.musicXmlFontDataFromFontInfo(*suffixElements.front()->font);
+            }
+            direction.placement = mx::api::Placement::above;
+            appendMusicXmlWordsRun(direction, std::vector<mx::api::WordsData>{std::move(words)});
+            staff.directions.emplace_back(std::move(direction));
             continue;
         }
 
@@ -168,7 +195,6 @@ void processChords(MusicXmlMusxMapping& context, mx::api::StaffData& staff, cons
             chord.rootText = std::string{utils::toLowerCase(music_theory::calcNoteNameLetter(classification.root.noteName))};
         }
         chord.text = "";
-        const auto& suffix = classification.suffix;
         chord.chordKind = suffix.quality ? enumConvert<mx::api::ChordKind>(*suffix.quality) : mx::api::ChordKind::other;
         if (classification.showSuffix) {
             chord.text = suffix.calcText();
@@ -207,11 +233,6 @@ void processChords(MusicXmlMusxMapping& context, mx::api::StaffData& staff, cons
                     chord.stackDegrees = mx::api::Bool::yes;
                 }
             }
-            if (suffix.hasUnrecognizedGlyphs) {
-                context.logMessage(LogMsg() << "Chord suffix " << assignment->suffixId << " in measure " << musxMeasure->getCmper()
-                                            << " contains unrecognized glyphs.",
-                    MessageSeverity::Warning);
-            }
         }
         if (classification.bass) {
             chord.bass = enumConvert<mx::api::Step>(classification.bass->noteName);
@@ -228,8 +249,6 @@ void processChords(MusicXmlMusxMapping& context, mx::api::StaffData& staff, cons
             assignFretboard(context, chord, *classification.fretboard);
         }
 
-        auto direction = mx::api::DirectionData{};
-        direction.tickTimePosition = context.timing.calcNearestMusicXmlDivisions(position);
         direction.chords.emplace_back(std::move(chord));
         staff.directions.emplace_back(std::move(direction));
     }
