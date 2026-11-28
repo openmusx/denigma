@@ -689,6 +689,105 @@ TEST(MusicXmlChordFixture, BassArrangementFollowsTheBassPosition)
     }
 }
 
+namespace {
+
+/// Each chord's visible text and offset, measure by measure, read from harmony or from words.
+using ChordMeasureTexts = std::vector<std::vector<std::pair<std::string, int>>>;
+
+ChordMeasureTexts collectChordMeasureTexts(const pugi::xml_document& document, const char* elementPath, const char* textPath)
+{
+    ChordMeasureTexts result;
+    for (const auto& measure : document.select_nodes("/score-partwise/part[1]/measure")) {
+        auto& texts = result.emplace_back();
+        for (const auto& selected : measure.node().select_nodes(elementPath)) {
+            const auto element = selected.node();
+            const std::string text = pugi::xpath_query(textPath).evaluate_string(element);
+            if (!text.empty()) {
+                texts.emplace_back(text, element.child("offset").text().as_int());
+            }
+        }
+        std::sort(texts.begin(), texts.end());
+    }
+    return result;
+}
+
+} // namespace
+
+TEST(MusicXmlChordFixture, HiddenRootChordMatchesFinaleWords)
+{
+    setupTestDataPaths();
+    // chords.musx ends with a chord whose root is hidden and whose suffix is the text "Un.".
+    const auto outputPath = denigma::test::musicxml::exportMusicXmlFixture("chords.musx");
+    pugi::xml_document actual;
+    ASSERT_TRUE(actual.load_file(outputPath.c_str()));
+    pugi::xml_document reference;
+    ASSERT_TRUE(reference.load_file((getInputPath() / "musicxml" / "chords-ref.musicxml").c_str()));
+
+    const auto wordsPath = "direction[direction-type/words]";
+    const auto wordsText = "direction-type/words";
+    const auto actualWords = collectChordMeasureTexts(actual, wordsPath, wordsText);
+    ASSERT_EQ(actualWords, collectChordMeasureTexts(reference, wordsPath, wordsText));
+    ASSERT_FALSE(actualWords.empty());
+    EXPECT_EQ(actualWords.back(), (std::vector<std::pair<std::string, int>>{{"Un.", 0}}));
+    EXPECT_STREQ(actual.select_node("//direction/direction-type/words/@font-family").attribute().value(),
+        reference.select_node("//direction/direction-type/words/@font-family").attribute().value());
+    EXPECT_EQ(actual.select_nodes("//harmony").size(), reference.select_nodes("//harmony").size());
+}
+
+TEST(MusicXmlChordFixture, HiddenRootWritesTheSuffixAsWords)
+{
+    setupTestDataPaths();
+    const auto collect = [](const std::string& xml, const char* elementPath, const char* textPath) {
+        pugi::xml_document document;
+        EXPECT_TRUE(document.load_string(xml.c_str()));
+        return collectChordMeasureTexts(document, elementPath, textPath);
+    };
+    const auto hideChordParts = [](std::initializer_list<const char*> flags) {
+        return [flags](pugi::xml_document& source) {
+            const auto assignments = source.select_nodes("//chordAssign");
+            ASSERT_FALSE(assignments.empty());
+            for (const auto& selected : assignments) {
+                for (const auto* flag : flags) {
+                    selected.node().remove_child(flag);
+                }
+            }
+        };
+    };
+
+    const auto hasAny = [](const ChordMeasureTexts& measures) {
+        return std::any_of(measures.begin(), measures.end(), [](const auto& texts) { return !texts.empty(); });
+    };
+    const auto shown = convertEditedMusicXmlFixture("chords.musx", [](pugi::xml_document&) {});
+    const auto suffixes = collect(shown, "harmony", "kind/@text");
+    ASSERT_TRUE(hasAny(suffixes));
+    // The fixture's only words come from its hidden-root chord. Hiding every root adds each other
+    // chord's suffix to them.
+    auto expected = collect(shown, "direction[direction-type/words]", "direction-type/words");
+    ASSERT_EQ(expected.size(), suffixes.size());
+    for (size_t index = 0; index < expected.size(); index++) {
+        expected[index].insert(expected[index].end(), suffixes[index].begin(), suffixes[index].end());
+        std::sort(expected[index].begin(), expected[index].end());
+    }
+
+    const auto rootHidden = convertEditedMusicXmlFixture("chords.musx", hideChordParts({"showRoot"}));
+    pugi::xml_document rootHiddenDocument;
+    ASSERT_TRUE(rootHiddenDocument.load_string(rootHidden.c_str()));
+    EXPECT_TRUE(rootHiddenDocument.select_nodes("//harmony").empty());
+    EXPECT_EQ(collect(rootHidden, "direction[direction-type/words]", "direction-type/words"), expected);
+    for (const auto& selected : rootHiddenDocument.select_nodes("//direction[direction-type/words]")) {
+        const auto direction = selected.node();
+        EXPECT_STREQ(direction.attribute("placement").value(), "above");
+        EXPECT_TRUE(direction.select_node("direction-type/words/@font-family").attribute());
+    }
+
+    // Hiding the suffix as well leaves nothing visible to write.
+    const auto allHidden = convertEditedMusicXmlFixture("chords.musx", hideChordParts({"showRoot", "showSuffix"}));
+    pugi::xml_document allHiddenDocument;
+    ASSERT_TRUE(allHiddenDocument.load_string(allHidden.c_str()));
+    EXPECT_TRUE(allHiddenDocument.select_nodes("//harmony").empty());
+    EXPECT_FALSE(hasAny(collect(allHidden, "direction[direction-type/words]", "direction-type/words")));
+}
+
 TEST(MusicXmlMeasures, HiddenEndingIsNotPrinted)
 {
     setupTestDataPaths();

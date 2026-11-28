@@ -245,6 +245,24 @@ The label's own font, size, and styling are dropped, because the element has no 
 `<wavy-line smufl="...">` accepts only the multi-segment `wiggle*` glyphs and the guitar vibrato strokes. Denigma sets the attribute for a line character in that vocabulary, meaning the `wiggleVibrato*`, `wiggleSawtooth*`, `guitarVibratoStroke`, and `guitarWideVibratoStroke` families a vibrato line uses, and omits it otherwise, notably for the `ornamentZigZagLine*` characters a trill line may use.
 
 Omitting is not merely conservative. `mx::core::SmuflWavyLineGlyphName` repairs an unparseable value rather than rejecting it, rewriting an out-of-vocabulary name to a `wiggle` placeholder, so passing one through would silently substitute a different glyph. Losing the override leaves the reader to draw its default trill or vibrato line, which is closer to the source than a wrong glyph.
+
+### A chord symbol with a hidden root is written as words
+
+Finale lets a chord hide its root and still show its suffix, which is how a score prints plain text,
+such as "Un." for a unison passage, on the chord-symbol line. `<harmony>` requires a root, numeral,
+or function, and a chord that hides its root offers none. Denigma therefore writes the visible
+suffix as `<words>` in a `<direction>` at the chord's position, in the font of the suffix's first
+element, as Finale's own export does.
+
+A placeholder root, such as `<root-step text="">C</root-step>`, was rejected. It would assert a
+chord the score does not contain, which a reader could play, transpose, or print as "C". The words
+path applies whether or not the suffix parses as a harmonic quality, because a quality without a
+root is still only printed text.
+
+A chord that hides both its root and its suffix is still omitted, as is one whose hidden root leaves
+only an alternate bass or a fretboard visible. A `<frame>` cannot exist outside `<harmony>`, and no
+document has yet shown a bass-only chord symbol.
+
 ### A font-based fretboard is recognized from the chord assignment alone
 
 Finale can draw a chord's fretboard from a font character instead of a diagram. Denigma counts those
