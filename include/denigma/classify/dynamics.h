@@ -154,12 +154,35 @@ struct Mark
     std::vector<std::string> glyphs;
 };
 
+/// @struct RunContext
+/// @brief What is known about the marking that carries a text run, beyond the run itself.
+///
+/// A default-constructed RunContext supplies no corroboration, which is the most conservative
+/// reading of typed text.
+struct RunContext
+{
+    bool filedUnderDynamics{}; ///< Finale files the marking under its Dynamics category.
+    bool enclosed{};           ///< The marking draws a visible enclosure.
+    bool groupAssigned{};      ///< The marking, its category, or its assignment speaks for a group of staves.
+};
+
 } // namespace dynamics
 
-/// Classifies a source text chunk as a single plain dynamic mark. Recognition is driven by the text
-/// and its glyphs alone: a marking is a dynamic because it is spelled as one, not because Finale
-/// files it under the Dynamics category.
-std::optional<dynamics::Mark> classifyDynamicRun(const musx::util::EnigmaTextChunk& chunk);
+/// Classifies a source text chunk as a single plain dynamic mark.
+///
+/// Characters that resolve to dynamic glyphs in a music font are a dynamic on their own. Typed text
+/// needs more than its spelling:
+/// - It is never a dynamic in a symbol or SMuFL font, in an enclosed marking, or in a
+///   group-assigned one.
+/// - Letter spellings such as "f" or "sfz", in either case, need
+///   dynamics::RunContext::filedUnderDynamics.
+/// - Written-out terms such as "forte" or "sforzando" need no category, except "piano", which also
+///   names an instrument.
+///
+/// The category corroborates a spelling and never makes other text a dynamic.
+/// @param chunk the text run to classify.
+/// @param context what is known about the marking that carries the run.
+std::optional<dynamics::Mark> classifyDynamicRun(const musx::util::EnigmaTextChunk& chunk, const dynamics::RunContext& context = {});
 /// Decomposes a dynamic into its constituent parts. Returns an empty dynamics::Composition for
 /// dynamics::Dynamic::None and dynamics::Dynamic::Other, whose spelling is not known from the
 /// enumerator alone; use dynamicCompositionFromLetters or dynamics::Mark::composition for those.

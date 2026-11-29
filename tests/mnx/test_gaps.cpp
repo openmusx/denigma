@@ -652,7 +652,7 @@ TEST(MnxGapReport, TextAndDynamicsPreserveGracePositions)
     };
     int expressionId = 3;
     int assignmentIndex = 0;
-    for (const char* content : {"Example", "dolce", "f"}) {
+    for (const char* content : {"Example", "dolce", "forte"}) {
         for (const auto& item : cases) {
             auto block = others.append_child("textBlock");
             block.append_attribute("cmper") = expressionId;

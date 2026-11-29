@@ -67,6 +67,13 @@ static TextExpressionContext makeTextExpressionContext(const std::string& text)
       <family>0</family>
       <name>Maestro</name>
     </fontName>
+    <fontName cmper="3">
+      <charsetBank>Mac</charsetBank>
+      <charsetVal>4095</charsetVal>
+      <pitch>0</pitch>
+      <family>0</family>
+      <name>ED Fthora</name>
+    </fontName>
     <textBlock cmper="1">
       <textID>1</textID>
       <textTag>expression</textTag>
@@ -96,7 +103,7 @@ static std::vector<musx::util::EnigmaTextChunk> collectChunks(const TextExpressi
     return chunks;
 }
 
-static std::optional<dynamics::Mark> classifyTestDynamic(const std::string& text)
+static std::optional<dynamics::Mark> classifyTestDynamic(const std::string& text, const dynamics::RunContext& runContext = {})
 {
     const auto context = makeTextExpressionContext(text);
     const auto chunks = collectChunks(context);
@@ -104,7 +111,7 @@ static std::optional<dynamics::Mark> classifyTestDynamic(const std::string& text
         ADD_FAILURE() << "Expected one chunk but got " << chunks.size();
         return std::nullopt;
     }
-    return classifyDynamicRun(chunks.front());
+    return classifyDynamicRun(chunks.front(), runContext);
 }
 
 static std::string smuflGlyphText(const std::vector<std::string>& glyphs)
@@ -178,43 +185,51 @@ static std::string smuflGlyphText(const std::vector<std::string>& glyphs)
     return text;
 }
 
+/// Typed letter spellings need the Dynamics category, so the tests of that vocabulary supply it.
+static const dynamics::RunContext dynamicsCategory{.filedUnderDynamics = true};
+
+static std::optional<dynamics::Mark> classifyUnderDynamics(const std::string& text)
+{
+    return classifyTestDynamic(text, dynamicsCategory);
+}
+
 } // namespace
 
 TEST(DynamicRunClassification, ClassifiesCoreDynamics)
 {
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)pppppp")->dynamic, dynamics::Dynamic::pppppp);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)ppppp")->dynamic, dynamics::Dynamic::ppppp);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)pppp")->dynamic, dynamics::Dynamic::pppp);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)ppp")->dynamic, dynamics::Dynamic::ppp);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)pp")->dynamic, dynamics::Dynamic::pp);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)p")->dynamic, dynamics::Dynamic::p);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)mp")->dynamic, dynamics::Dynamic::mp);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)mf")->dynamic, dynamics::Dynamic::mf);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)f")->dynamic, dynamics::Dynamic::f);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)ff")->dynamic, dynamics::Dynamic::ff);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)fff")->dynamic, dynamics::Dynamic::fff);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)ffff")->dynamic, dynamics::Dynamic::ffff);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)fffff")->dynamic, dynamics::Dynamic::fffff);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)ffffff")->dynamic, dynamics::Dynamic::ffffff);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)pppppp")->dynamic, dynamics::Dynamic::pppppp);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)ppppp")->dynamic, dynamics::Dynamic::ppppp);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)pppp")->dynamic, dynamics::Dynamic::pppp);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)ppp")->dynamic, dynamics::Dynamic::ppp);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)pp")->dynamic, dynamics::Dynamic::pp);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)p")->dynamic, dynamics::Dynamic::p);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)mp")->dynamic, dynamics::Dynamic::mp);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)mf")->dynamic, dynamics::Dynamic::mf);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)f")->dynamic, dynamics::Dynamic::f);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)ff")->dynamic, dynamics::Dynamic::ff);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)fff")->dynamic, dynamics::Dynamic::fff);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)ffff")->dynamic, dynamics::Dynamic::ffff);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)fffff")->dynamic, dynamics::Dynamic::fffff);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)ffffff")->dynamic, dynamics::Dynamic::ffffff);
 }
 
 TEST(DynamicRunClassification, ClassifiesAccentDynamics)
 {
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)fp")->dynamic, dynamics::Dynamic::fp);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)ffp")->dynamic, dynamics::Dynamic::ffp);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)fz")->dynamic, dynamics::Dynamic::fz);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)ffz")->dynamic, dynamics::Dynamic::ffz);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)pf")->dynamic, dynamics::Dynamic::pf);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)sf")->dynamic, dynamics::Dynamic::sf);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)sfp")->dynamic, dynamics::Dynamic::sfp);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)sfpp")->dynamic, dynamics::Dynamic::sfpp);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)sfz")->dynamic, dynamics::Dynamic::sfz);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)sffz")->dynamic, dynamics::Dynamic::sffz);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)sfzp")->dynamic, dynamics::Dynamic::sfzp);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)rf")->dynamic, dynamics::Dynamic::rf);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)rfz")->dynamic, dynamics::Dynamic::rfz);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)n")->dynamic, dynamics::Dynamic::n);
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)niente")->dynamic, dynamics::Dynamic::n);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)fp")->dynamic, dynamics::Dynamic::fp);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)ffp")->dynamic, dynamics::Dynamic::ffp);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)fz")->dynamic, dynamics::Dynamic::fz);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)ffz")->dynamic, dynamics::Dynamic::ffz);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)pf")->dynamic, dynamics::Dynamic::pf);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)sf")->dynamic, dynamics::Dynamic::sf);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)sfp")->dynamic, dynamics::Dynamic::sfp);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)sfpp")->dynamic, dynamics::Dynamic::sfpp);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)sfz")->dynamic, dynamics::Dynamic::sfz);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)sffz")->dynamic, dynamics::Dynamic::sffz);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)sfzp")->dynamic, dynamics::Dynamic::sfzp);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)rf")->dynamic, dynamics::Dynamic::rf);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)rfz")->dynamic, dynamics::Dynamic::rfz);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)n")->dynamic, dynamics::Dynamic::n);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)niente")->dynamic, dynamics::Dynamic::n);
 }
 
 TEST(DynamicRunClassification, ClassifiesAliases)
@@ -229,9 +244,8 @@ TEST(DynamicRunClassification, ClassifiesAliases)
 
 TEST(DynamicRunClassification, ClassifiesLevelsSpelledAsWords)
 {
-    // Nothing but the spelling identifies these, now that Finale's Dynamics category no longer
-    // promotes the text it covers.
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)piano")->dynamic, dynamics::Dynamic::p);
+    // Written-out terms need no category. "piano", which also names an instrument, is the exception.
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)piano")->dynamic, dynamics::Dynamic::p);
     EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)pianissimo")->dynamic, dynamics::Dynamic::pp);
     EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)forte")->dynamic, dynamics::Dynamic::f);
     EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)fortissimo")->dynamic, dynamics::Dynamic::ff);
@@ -288,7 +302,7 @@ TEST(DynamicRunClassification, ReturnsMatchedGlyphNamesWhenAllMatchedCharactersR
     EXPECT_EQ(smuflAlias->dynamic, dynamics::Dynamic::sf);
     EXPECT_EQ(smuflAlias->glyphs, (std::vector<std::string>{"dynamicSforzando", "dynamicForte"}));
 
-    const auto ascii = classifyTestDynamic("^fontid(1)^size(12)^nfx(0)mf");
+    const auto ascii = classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)mf");
     ASSERT_TRUE(ascii);
     EXPECT_EQ(ascii->dynamic, dynamics::Dynamic::mf);
     EXPECT_TRUE(ascii->glyphs.empty());
@@ -301,8 +315,8 @@ TEST(DynamicRunClassification, ReturnsMatchedGlyphNamesWhenAllMatchedCharactersR
 
 TEST(DynamicRunClassification, DistinguishesOtherAndNone)
 {
-    EXPECT_EQ(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)fffffff")->dynamic, dynamics::Dynamic::Other);
-    EXPECT_FALSE(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)nn"));
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)fffffff")->dynamic, dynamics::Dynamic::Other);
+    EXPECT_FALSE(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)nn"));
     // Expressive text is not a dynamic, whatever category Finale files it under.
     EXPECT_FALSE(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)dolce"));
     EXPECT_FALSE(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)espr."));
@@ -316,7 +330,7 @@ TEST(DynamicRunClassification, PreservesGlyphsForOtherDynamics)
     EXPECT_EQ(glyphOther->dynamic, dynamics::Dynamic::Other);
     EXPECT_EQ(glyphOther->glyphs, (std::vector<std::string>{"dynamicFF", "dynamicFF", "dynamicFF", "dynamicForte"}));
 
-    const auto letterOther = classifyTestDynamic("^fontid(1)^size(12)^nfx(0)fffffff");
+    const auto letterOther = classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)fffffff");
     ASSERT_TRUE(letterOther);
     EXPECT_EQ(letterOther->dynamic, dynamics::Dynamic::Other);
     EXPECT_TRUE(letterOther->glyphs.empty());
@@ -324,8 +338,8 @@ TEST(DynamicRunClassification, PreservesGlyphsForOtherDynamics)
 
 TEST(DynamicRunClassification, RequiresSpaceDelimitersForNonGlyphTokens)
 {
-    EXPECT_FALSE(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)G.P."));
-    EXPECT_FALSE(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)cresc.mf"));
+    EXPECT_FALSE(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)G.P."));
+    EXPECT_FALSE(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)cresc.mf"));
 }
 
 TEST(DynamicRunClassification, ProvidesCanonicalText)
@@ -512,7 +526,7 @@ TEST(DynamicComposition, ConvertsLevelsToDynamics)
 
 TEST(DynamicRunClassification, PopulatesCompositionOnClassifiedMarks)
 {
-    const auto sfzp = classifyTestDynamic("^fontid(1)^size(12)^nfx(0)sfzp");
+    const auto sfzp = classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)sfzp");
     ASSERT_TRUE(sfzp);
     EXPECT_EQ(sfzp->composition.reinforcement, Reinforcement::Sforzando);
     EXPECT_EQ(sfzp->composition.level, Level::f);
@@ -528,10 +542,66 @@ TEST(DynamicRunClassification, PopulatesCompositionOnClassifiedMarks)
     EXPECT_FALSE(sforzando->composition.forzato);
 
     // A marking outside the Dynamic vocabulary still reports its structure.
-    const auto unnamed = classifyTestDynamic("^fontid(1)^size(12)^nfx(0)sffffffz");
+    const auto unnamed = classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)sffffffz");
     ASSERT_TRUE(unnamed);
     EXPECT_EQ(unnamed->dynamic, dynamics::Dynamic::Other);
     EXPECT_EQ(unnamed->composition.reinforcement, Reinforcement::Sforzando);
     EXPECT_EQ(unnamed->composition.level, Level::ffffff);
     EXPECT_TRUE(unnamed->composition.forzato);
+}
+
+TEST(DynamicRunClassification, RequiresTheDynamicsCategoryForTypedLetters)
+{
+    // Every letter spelling is held to the same rule, whatever its length.
+    for (const std::string letters : {"f", "ff", "p", "pppppp", "mf", "sfz", "n", "fffffff"}) {
+        const std::string text = "^fontid(1)^size(12)^nfx(0)" + letters;
+        EXPECT_FALSE(classifyTestDynamic(text)) << letters;
+        EXPECT_TRUE(classifyUnderDynamics(text)) << letters;
+    }
+    EXPECT_FALSE(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)piano"));
+}
+
+TEST(DynamicRunClassification, AcceptsWrittenOutTermsWithoutTheDynamicsCategory)
+{
+    for (const std::string term : {"forte", "Forte", "fortissimo", "sforzando", "niente", "rinf."}) {
+        EXPECT_TRUE(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)" + term)) << term;
+    }
+}
+
+TEST(DynamicRunClassification, AcceptsTypedCapitalsOnlyUnderDynamics)
+{
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)F")->dynamic, dynamics::Dynamic::f);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)MF")->dynamic, dynamics::Dynamic::mf);
+    EXPECT_EQ(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)Sfz")->dynamic, dynamics::Dynamic::sfz);
+    EXPECT_FALSE(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)F"));
+    EXPECT_FALSE(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)MF"));
+}
+
+TEST(DynamicRunClassification, RejectsTypedLettersThatSpellNoDynamic)
+{
+    EXPECT_FALSE(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)s"));
+    EXPECT_FALSE(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)z"));
+    EXPECT_FALSE(classifyUnderDynamics("^fontid(1)^size(12)^nfx(0)m"));
+}
+
+TEST(DynamicRunClassification, RejectsTypedTextInEnclosedOrGroupAssignedMarkings)
+{
+    const dynamics::RunContext enclosed{.filedUnderDynamics = true, .enclosed = true};
+    const dynamics::RunContext groupAssigned{.filedUnderDynamics = true, .groupAssigned = true};
+    EXPECT_FALSE(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)f", enclosed));
+    EXPECT_FALSE(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)forte", enclosed));
+    EXPECT_FALSE(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)mf", groupAssigned));
+    EXPECT_FALSE(classifyTestDynamic("^fontid(1)^size(12)^nfx(0)forte", groupAssigned));
+
+    // Glyphs are a dynamic on their own, whatever the marking around them.
+    EXPECT_EQ(classifyTestDynamic("^fontid(2)^size(24)^nfx(0)F", enclosed)->dynamic, dynamics::Dynamic::mf);
+    EXPECT_EQ(classifyTestDynamic("^fontid(2)^size(24)^nfx(0)f", groupAssigned)->dynamic, dynamics::Dynamic::f);
+}
+
+TEST(DynamicRunClassification, RejectsUnmappedCharactersOfASymbolFont)
+{
+    // A character of a symbol font is a glyph index, not the letter that shares its code point.
+    EXPECT_FALSE(classifyUnderDynamics("^fontid(3)^size(24)^nfx(0)F"));
+    EXPECT_FALSE(classifyUnderDynamics("^fontid(3)^size(24)^nfx(0)f"));
+    EXPECT_FALSE(classifyUnderDynamics("^fontid(3)^size(24)^nfx(0)forte"));
 }
