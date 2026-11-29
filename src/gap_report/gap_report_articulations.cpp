@@ -514,9 +514,9 @@ json articulationJson(const classify::ArticulationClassification& articulation, 
     if (const auto& symbol = articulation.symbol) {
         if (symbol->isShape) {
             const auto document = articulation.assignment ? articulation.assignment->getDocument() : nullptr;
-            const auto shape = document ? document->getOthers()->get<musx::dom::others::ShapeDef>(
-                                              articulation.assignment->getRequestedPartId(), symbol->shapeId)
-                                        : nullptr;
+            const auto shape =
+                document ? document->getOthers()->get<musx::dom::others::ShapeDef>(articulation.assignment->getRequestedPartId(), symbol->shapeId)
+                         : nullptr;
             if (auto key = tables.shapes.reference(shape); !key.empty()) {
                 result["shape"] = std::move(key);
             }

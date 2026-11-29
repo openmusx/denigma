@@ -1157,8 +1157,8 @@ static std::optional<EnclosureDelimiter> classifyEnclosureDelimiter(const musx::
 /// as an arpeggio, a straight one as a strum arrow. Any other arrow is left unclassified.
 /// @details The window reaches further below the top note than above it, since the handle is the glyph's drawing
 /// origin and the arrow rises from it.
-static ArticulationClassification classifyArrowMark(ArrowMark mark,
-    const musx::dom::MusxInstance<musx::dom::details::ArticulationAssign>& assignment, const musx::dom::EntryInfoPtr& entryInfo)
+static ArticulationClassification classifyArrowMark(
+    ArrowMark mark, const musx::dom::MusxInstance<musx::dom::details::ArticulationAssign>& assignment, const musx::dom::EntryInfoPtr& entryInfo)
 {
     constexpr double MAX_STAFF_POSITIONS_ABOVE_TOP = 2.0;
     constexpr double MAX_STAFF_POSITIONS_BELOW_TOP = 8.0;

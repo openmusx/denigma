@@ -785,8 +785,7 @@ TEST(ArticulationClassification, ClassifiesFinaleAuthoredEnclosures)
 namespace {
 
 /// What an arrow on one entry classifies as.
-enum class ArrowResult
-{
+enum class ArrowResult {
     Unrecognized,
     ArpeggioUp,
     ArpeggioDown,
@@ -813,8 +812,8 @@ void expectArrowResult(const EntryInfoPtr& entryInfo, ArrowResult expected, bool
     case ArrowResult::StrumDown: {
         const auto* arrow = classification.as<articulation::StrumArrow>();
         ASSERT_NE(arrow, nullptr);
-        EXPECT_EQ(arrow->direction,
-            expected == ArrowResult::StrumUp ? articulation::StrumArrow::Direction::Up : articulation::StrumArrow::Direction::Down);
+        EXPECT_EQ(
+            arrow->direction, expected == ArrowResult::StrumUp ? articulation::StrumArrow::Direction::Up : articulation::StrumArrow::Direction::Down);
         return;
     }
     case ArrowResult::ArpeggioUp:

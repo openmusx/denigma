@@ -31,9 +31,9 @@
 
 #include "core/element_ids.h"
 #include "denigma/classify/articulations.h"
+#include "musicxml_formatted_text.h"
 #include "mx/api/LevelData.h"
 #include "mx/api/MarkData.h"
-#include "musicxml_formatted_text.h"
 
 using namespace musx::dom;
 
