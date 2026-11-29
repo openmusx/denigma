@@ -58,6 +58,8 @@ struct ResolvedTextExpression
     std::string errorMessage;
     /// @brief The text block names no text, so the expression draws nothing.
     bool emptyText{};
+    /// @brief What the definition and assignment say about whether typed text may be a dynamic.
+    dynamics::RunContext dynamicContext;
 };
 
 static std::string normalizeExpressionText(std::string_view text)
@@ -189,13 +191,14 @@ static void appendGenericRun(std::vector<RunClassification>& runs, const musx::u
     }
 }
 
-static std::vector<RunClassification> classifyChunkRuns(const std::vector<musx::util::EnigmaTextChunk>& chunks, CategoryType categoryType)
+static std::vector<RunClassification> classifyChunkRuns(
+    const std::vector<musx::util::EnigmaTextChunk>& chunks, CategoryType categoryType, const dynamics::RunContext& dynamicContext)
 {
     std::vector<RunClassification> result;
     for (const auto& chunk : chunks) {
-        const auto dynamicSpans = detail::findDynamicSpans(chunk);
+        const auto dynamicSpans = detail::findDynamicSpans(chunk, dynamicContext);
         if (dynamicSpans.empty()) {
-            if (auto dynamic = classifyDynamicRun(chunk)) {
+            if (auto dynamic = classifyDynamicRun(chunk, dynamicContext)) {
                 result.push_back({chunk, basisForRecognition(categoryType, CategoryType::Dynamics), *dynamic});
             } else {
                 appendGenericRun(result, chunk);
@@ -225,16 +228,16 @@ static std::vector<RunClassification> classifyChunkRuns(const std::vector<musx::
 
 /// @brief Classifies the runs of an expression.
 ///
-/// A marking is a dynamic because its text or its glyphs spell one, never because Finale files the
-/// expression under the Dynamics category. The category once promoted any text it covered, which
-/// made expressive directions such as "dolce espr." dynamics and, where a real dynamic stood beside
-/// words, as in "più f", produced a second dynamic out of the words.
+/// A run is a dynamic only when its text or its glyphs spell one. The Dynamics category corroborates
+/// typed letters that spell one and never promotes other text. If it promoted text, expressive
+/// directions such as "dolce espr." would become dynamics, and the words beside a real dynamic, as
+/// in "più f", would become a second dynamic.
 static std::vector<RunClassification> classifyExpressionRuns(const ResolvedTextExpression& resolved)
 {
     if (!resolved.rawTextCtx) {
         return {};
     }
-    return classifyChunkRuns(collectVisibleExpressionChunks(resolved.rawTextCtx), resolved.categoryType);
+    return classifyChunkRuns(collectVisibleExpressionChunks(resolved.rawTextCtx), resolved.categoryType, resolved.dynamicContext);
 }
 
 static std::optional<ExpressionClassification> makeDynamicExpression(std::vector<RunClassification> runs, CategoryType categoryType)
@@ -640,6 +643,29 @@ static CategoryType categoryTypeForExpression(const musx::dom::MusxInstance<musx
     return categoryTypeFromId(def->categoryId);
 }
 
+static bool hasVisibleEnclosure(const musx::dom::MusxInstance<musx::dom::others::TextExpressionDef>& def)
+{
+    if (!def->hasEnclosure) {
+        return false;
+    }
+    const auto enclosure = def->getEnclosure();
+    return enclosure && enclosure->lineWidth > 0 && enclosure->shape != musx::dom::others::Enclosure::Shape::NoEnclosure;
+}
+
+/// A dynamic belongs to the staff it is drawn on. Tempo categories, rehearsal-mark styles, floating
+/// assignments, and staff lists all mark text that speaks for a whole system or a group of staves.
+static bool isGroupAssigned(CategoryType categoryType, const musx::dom::MusxInstance<musx::dom::others::TextExpressionDef>& def,
+    const musx::dom::MusxInstance<musx::dom::others::MeasureExprAssign>& assignment)
+{
+    if (categoryType == CategoryType::TempoMarks || categoryType == CategoryType::TempoAlterations) {
+        return true;
+    }
+    if (hasExplicitRehearsalMarkStyle(def)) {
+        return true;
+    }
+    return assignment && (isFloatingScope(classifyExpressionScope(assignment)) || assignment->calcIsPartOfStaffListAssignment());
+}
+
 static ResolvedTextExpression resolveTextExpression(const musx::dom::MusxInstance<musx::dom::others::TextExpressionDef>& def,
     const musx::dom::MusxInstance<musx::dom::others::MeasureExprAssign>& assignment = nullptr)
 {
@@ -649,6 +675,11 @@ static ResolvedTextExpression resolveTextExpression(const musx::dom::MusxInstanc
     if (!def) {
         return result;
     }
+    result.dynamicContext = {
+        .filedUnderDynamics = result.categoryType == CategoryType::Dynamics,
+        .enclosed = hasVisibleEnclosure(def),
+        .groupAssigned = isGroupAssigned(result.categoryType, def, assignment),
+    };
     if (const auto textBlock = def->getTextBlock(); !textBlock) {
         result.errorMessage = (LogMsg() << "Text expression " << def->getCmper() << " has non-existent text block " << def->textIdKey).str();
         return result;

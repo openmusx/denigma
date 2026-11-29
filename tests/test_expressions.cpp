@@ -509,8 +509,8 @@ TEST(ExpressionClassification, ClassifiesRelativeDynamicQualifiers)
 
 TEST(ExpressionClassification, DoesNotClassifyDynamicCategoryTextAsADynamic)
 {
-    // The Dynamics category does not make expressive text a dynamic. Only the spelling does, so
-    // "dolce espr." stays text while a level written out as a word is still recognized.
+    // The Dynamics category does not make expressive text a dynamic; it only corroborates a spelling.
+    // "dolce espr." therefore stays text, while a level written out as a word is still recognized.
     for (const std::string_view text : {"dolce", "dolce espr.", "cantabile"}) {
         const auto result = classifyTextExpression(std::string(text), ExpressionCategoryType::Dynamics);
         ASSERT_EQ(result.type, ExpressionType::ExpressiveText) << text;
@@ -945,7 +945,12 @@ TEST(ExpressionClassification, TopStaffAssignmentForcesSystemTextClassification)
     EXPECT_EQ(tempoAlteration.basis, ClassificationBasis::Heuristic);
     EXPECT_EQ(tempoAlteration.tempoAlteration().tempo.text, "rit.");
 
-    const auto dynamicContext = makeTextExpressionContext("mf", ExpressionCategoryType::Misc, {}, true);
+    // A floating assignment speaks for the system, so typed letters there are not a dynamic, but
+    // glyphs still are.
+    const auto typedDynamicContext = makeTextExpressionContext("mf", ExpressionCategoryType::Dynamics, {}, true);
+    EXPECT_NE(classifyExpression(typedDynamicContext.assignment).type, ExpressionType::Dynamic);
+
+    const auto dynamicContext = makeTextExpressionContext("^fontid(0)^size(24)^nfx(0)F", ExpressionCategoryType::Misc, {}, true, "Maestro", 4095);
     const auto dynamic = classifyExpression(dynamicContext.assignment);
     EXPECT_EQ(dynamic.type, ExpressionType::Dynamic);
     EXPECT_EQ(dynamic.basis, ClassificationBasis::Heuristic);
@@ -1543,7 +1548,8 @@ TEST(ExpressionClassification, RecognizesExpressiveTextIndependentlyOfCategory)
     }
     const auto technique = classifyTextExpression("Pizz.", ExpressionCategoryType::ExpressiveText);
     EXPECT_EQ(technique.type, ExpressionType::TechniqueText);
-    EXPECT_EQ(classifyTextExpression("mf", ExpressionCategoryType::Misc).type, ExpressionType::Dynamic);
+    EXPECT_EQ(classifyTextExpression("mf", ExpressionCategoryType::Misc).type, ExpressionType::GenericText);
+    EXPECT_EQ(classifyTextExpression("mf", ExpressionCategoryType::Dynamics).type, ExpressionType::Dynamic);
     EXPECT_EQ(classifyTextExpression("Pizz.", ExpressionCategoryType::Misc).type, ExpressionType::TechniqueText);
 }
 
@@ -1609,4 +1615,61 @@ TEST(ExpressionClassification, RequiresExpressiveCategoryForAmbiguousCharacterTe
             EXPECT_EQ(classifyTextExpression(text, category).type, ExpressionType::GenericText) << text;
         }
     }
+}
+
+TEST(ExpressionClassification, ClassifiesTypedLettersAsADynamicOnlyUnderDynamics)
+{
+    for (const std::string text : {"f", "ff", "più f"}) {
+        EXPECT_EQ(classifyTextExpression(text, ExpressionCategoryType::Misc).type, ExpressionType::GenericText) << text;
+        EXPECT_EQ(classifyTextExpression(text).type, ExpressionType::GenericText) << text;
+        EXPECT_EQ(classifyTextExpression(text, ExpressionCategoryType::Dynamics).type, ExpressionType::Dynamic) << text;
+    }
+    const auto qualified = classifyTextExpression("più f", ExpressionCategoryType::Dynamics);
+    EXPECT_EQ(firstDynamicMark(qualified).dynamic, dynamics::Dynamic::f);
+    EXPECT_EQ(firstDynamicQualifier(qualified).change, dynamics::Change::RelativeIncrease);
+
+    const auto term = classifyTextExpression("forte", ExpressionCategoryType::Misc);
+    EXPECT_EQ(term.type, ExpressionType::Dynamic);
+    EXPECT_EQ(firstDynamicMark(term).dynamic, dynamics::Dynamic::f);
+}
+
+TEST(ExpressionClassification, DoesNotClassifyEnclosedTypedLettersAsADynamic)
+{
+    // A boxed letter is a label, such as a rehearsal letter, even when it spells a dynamic.
+    const std::string enclosure = R"xml(    <textExpressionEnclosure cmper="1">
+      <lineWidth>256</lineWidth>
+      <sides>1</sides>
+    </textExpressionEnclosure>
+)xml";
+    for (const std::string text : {"F", "f"}) {
+        const auto context = makeTextExpressionContext(
+            text, ExpressionCategoryType::Dynamics, {}, false, "Times New Roman", 0, "      <newEnclosure/>\n", {}, 0, {}, enclosure);
+        EXPECT_NE(classifyExpression(context.def).type, ExpressionType::Dynamic) << text;
+    }
+}
+
+TEST(ExpressionClassification, DoesNotClassifyGroupAssignedTypedTextAsADynamic)
+{
+    EXPECT_NE(classifyTextExpression("ff", ExpressionCategoryType::TempoMarks).type, ExpressionType::Dynamic);
+    EXPECT_NE(classifyTextExpression("forte", ExpressionCategoryType::TempoAlterations).type, ExpressionType::Dynamic);
+
+    const auto rehearsalStyled = makeTextExpressionContext(
+        "f", ExpressionCategoryType::Dynamics, {}, false, "Times New Roman", 0, "      <rehearsalMarkStyle>letters</rehearsalMarkStyle>\n");
+    EXPECT_NE(classifyExpression(rehearsalStyled.def).type, ExpressionType::Dynamic);
+
+    const auto staffListContext = makeTextExpressionContext("f", ExpressionCategoryType::Dynamics);
+    auto staffListAssignment =
+        std::make_shared<others::MeasureExprAssign>(staffListContext.document, SCORE_PARTID, EnigmaBase::ShareMode::All, Cmper{1}, Inci{0});
+    staffListAssignment->textExprId = 1;
+    staffListAssignment->staffAssign = 1;
+    staffListAssignment->staffList = 1;
+    EXPECT_NE(classifyExpression(MusxInstance<others::MeasureExprAssign>(staffListAssignment)).type, ExpressionType::Dynamic);
+
+    // The same typed text assigned to one staff is a dynamic.
+    EXPECT_EQ(classifyExpression(makeStaffTextAssignment(staffListContext.document, 1, 1)).type, ExpressionType::Dynamic);
+
+    // Glyphs are a dynamic on their own, whatever the category.
+    const auto glyphContext =
+        makeTextExpressionContext("^fontid(0)^size(24)^nfx(0)f", ExpressionCategoryType::TempoMarks, {}, false, "Maestro", 4095);
+    EXPECT_EQ(classifyExpression(glyphContext.def).type, ExpressionType::Dynamic);
 }

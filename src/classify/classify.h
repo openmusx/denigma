@@ -60,7 +60,8 @@ struct DynamicSpan
     dynamics::Mark mark;
 };
 
-std::vector<DynamicSpan> findDynamicSpans(const musx::util::EnigmaTextChunk& chunk);
+/// Finds the dynamics within a text run, under the same evidence rules as classifyDynamicRun.
+std::vector<DynamicSpan> findDynamicSpans(const musx::util::EnigmaTextChunk& chunk, const dynamics::RunContext& context = {});
 
 /// Returns the SMuFL glyph name for a codepoint in the given font, when resolvable.
 /// SMuFL fonts resolve through the SMuFL glyph tables; legacy fonts resolve through

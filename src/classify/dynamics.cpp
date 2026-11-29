@@ -183,16 +183,31 @@ static void appendDynamicText(
     }
 }
 
+/// How a dynamic is spelled, which decides how much corroboration typed text needs.
+enum class SpellingKind {
+    Letters,       ///< dynamic letters such as "f" or "sfz", which also spell labels, key names, and abbreviations
+    Term,          ///< a written-out term such as "forte" or "sforzando", which names nothing else
+    AmbiguousTerm, ///< a written-out term that also names something else, as "piano" names an instrument
+};
+
+struct Spelling
+{
+    Dynamic dynamic{};
+    SpellingKind kind{};
+};
+
 struct DynamicTokenMatch
 {
     Dynamic dynamic{};
+    SpellingKind kind{};
     size_t start{};
     size_t length{};
 };
 
-static Dynamic classifyExactDynamicToken(std::string_view text)
+/// Classifies a token that may stand within a longer marking, as "pp" does in "sub. pp possibile".
+static std::optional<Spelling> classifyDynamicToken(std::string_view text)
 {
-    static const std::unordered_map<std::string_view, Dynamic> dynamicTokens = {
+    static const std::unordered_map<std::string_view, Dynamic> letterSpellings = {
         {"pppppp", Dynamic::pppppp},
         {"ppppp", Dynamic::ppppp},
         {"pppp", Dynamic::pppp},
@@ -210,57 +225,64 @@ static Dynamic classifyExactDynamicToken(std::string_view text)
         {"fp", Dynamic::fp},
         {"ffp", Dynamic::ffp},
         {"fz", Dynamic::fz},
-        {"forzando", Dynamic::fz},
         {"ffz", Dynamic::ffz},
         {"pf", Dynamic::pf},
         {"sf", Dynamic::sf},
-        {"sforzando", Dynamic::sf},
         {"sfp", Dynamic::sfp},
         {"sfpp", Dynamic::sfpp},
         {"sfz", Dynamic::sfz},
-        {"sforzato", Dynamic::sfz},
-        {"sforzado", Dynamic::sfz},
         {"sffz", Dynamic::sffz},
         {"sfzp", Dynamic::sfzp},
         {"rf", Dynamic::rf},
+        {"rfz", Dynamic::rfz},
+        {"n", Dynamic::n},
+    };
+    static const std::unordered_map<std::string_view, Dynamic> termSpellings = {
+        {"forzando", Dynamic::fz},
+        {"sforzando", Dynamic::sf},
+        {"sforzato", Dynamic::sfz},
+        {"sforzado", Dynamic::sfz},
         {"rinf", Dynamic::rf},
         {"rinf.", Dynamic::rf},
         {"rinforzando", Dynamic::rf},
-        {"rfz", Dynamic::rfz},
-        {"n", Dynamic::n},
         {"niente", Dynamic::n},
     };
-    const auto tokenIt = dynamicTokens.find(text);
-    return tokenIt == dynamicTokens.end() ? Dynamic::None : tokenIt->second;
+    if (const auto letterIt = letterSpellings.find(text); letterIt != letterSpellings.end()) {
+        return Spelling{letterIt->second, SpellingKind::Letters};
+    }
+    if (const auto termIt = termSpellings.find(text); termIt != termSpellings.end()) {
+        return Spelling{termIt->second, SpellingKind::Term};
+    }
+    return std::nullopt;
 }
 
 /// @brief Classifies text that makes up a complete marking, accepting levels spelled as words in
-/// addition to the tokens classifyExactDynamicToken recognizes.
+/// addition to the tokens classifyDynamicToken recognizes.
 ///
 /// "piano" and "forte" name dynamics, but they are also ordinary words, so they may only be read as
 /// dynamics when they are the whole marking. Were they tokens, the delimited-token search would find
 /// a dynamic inside instructions such as "inside the piano" or "col forte".
-static Dynamic classifyCompleteDynamicText(std::string_view text)
+static std::optional<Spelling> classifyCompleteDynamicText(std::string_view text)
 {
-    if (const Dynamic token = classifyExactDynamicToken(text); token != Dynamic::None) {
+    if (const auto token = classifyDynamicToken(text)) {
         return token;
     }
-    static const std::unordered_map<std::string_view, Dynamic> wordSpellings = {
-        {"piano", Dynamic::p},
-        {"pianissimo", Dynamic::pp},
-        {"pianississimo", Dynamic::ppp},
-        {"mezzo piano", Dynamic::mp},
-        {"mezzopiano", Dynamic::mp},
-        {"mezzo forte", Dynamic::mf},
-        {"mezzoforte", Dynamic::mf},
-        {"forte", Dynamic::f},
-        {"fortissimo", Dynamic::ff},
-        {"fortississimo", Dynamic::fff},
-        {"forte piano", Dynamic::fp},
-        {"fortepiano", Dynamic::fp},
+    static const std::unordered_map<std::string_view, Spelling> wordSpellings = {
+        {"piano", {Dynamic::p, SpellingKind::AmbiguousTerm}},
+        {"pianissimo", {Dynamic::pp, SpellingKind::Term}},
+        {"pianississimo", {Dynamic::ppp, SpellingKind::Term}},
+        {"mezzo piano", {Dynamic::mp, SpellingKind::Term}},
+        {"mezzopiano", {Dynamic::mp, SpellingKind::Term}},
+        {"mezzo forte", {Dynamic::mf, SpellingKind::Term}},
+        {"mezzoforte", {Dynamic::mf, SpellingKind::Term}},
+        {"forte", {Dynamic::f, SpellingKind::Term}},
+        {"fortissimo", {Dynamic::ff, SpellingKind::Term}},
+        {"fortississimo", {Dynamic::fff, SpellingKind::Term}},
+        {"forte piano", {Dynamic::fp, SpellingKind::Term}},
+        {"fortepiano", {Dynamic::fp, SpellingKind::Term}},
     };
     const auto spellingIt = wordSpellings.find(text);
-    return spellingIt == wordSpellings.end() ? Dynamic::None : spellingIt->second;
+    return spellingIt == wordSpellings.end() ? std::nullopt : std::optional<Spelling>(spellingIt->second);
 }
 
 static bool isDynamicLikeText(std::string_view text)
@@ -286,9 +308,43 @@ static bool isSpaceDelimitedMatch(const DynamicText& text, const DynamicTokenMat
     return leftDelimited && rightDelimited;
 }
 
-static bool isAcceptedMatch(const DynamicText& text, const DynamicTokenMatch& match)
+/// What a match of typed text is judged against besides its own spelling.
+struct TextEvidence
 {
-    return isSmuflGlyphMatch(text, match) || isSpaceDelimitedMatch(text, match);
+    /// The chunk's font is a symbol font or a SMuFL font, whose code points select glyphs rather than
+    /// letters.
+    bool glyphIndexFont{};
+    RunContext context;
+};
+
+static TextEvidence makeTextEvidence(const musx::util::EnigmaTextChunk& chunk, const RunContext& context)
+{
+    // A symbol font maps code points directly to glyph indices, and a SMuFL font draws its glyphs at
+    // Private Use Area code points. In either one, a character that did not resolve to a dynamic glyph
+    // is not the letter it happens to share a code point with.
+    const auto& font = chunk.styles.font;
+    return {font->calcIsSymbolFont() || font->calcIsSMuFL(), context};
+}
+
+/// Typed dynamic letters also spell rehearsal letters, key names, labels, and the characters of
+/// symbol fonts, so a match that is not entirely glyphs is a dynamic only where nothing argues
+/// against it and, for letters, where the category corroborates it.
+static bool isCorroboratedTextMatch(const DynamicTokenMatch& match, const TextEvidence& evidence)
+{
+    if (evidence.glyphIndexFont || evidence.context.enclosed || evidence.context.groupAssigned) {
+        return false;
+    }
+    switch (match.kind) {
+    case SpellingKind::Term: return true;
+    case SpellingKind::AmbiguousTerm:
+    case SpellingKind::Letters: return evidence.context.filedUnderDynamics;
+    }
+    return false;
+}
+
+static bool isAcceptedMatch(const DynamicText& text, const DynamicTokenMatch& match, const TextEvidence& evidence)
+{
+    return isSmuflGlyphMatch(text, match) || (isSpaceDelimitedMatch(text, match) && isCorroboratedTextMatch(match, evidence));
 }
 
 static std::vector<std::string> matchedGlyphNames(const DynamicText& text, const DynamicTokenMatch& match)
@@ -328,10 +384,14 @@ static std::vector<std::string> knownGlyphNames(const DynamicText& text)
     return result;
 }
 
-static std::vector<DynamicTokenMatch> findDynamicTokens(const DynamicText& text)
+static std::vector<DynamicTokenMatch> findDynamicTokens(const DynamicText& text, const TextEvidence& evidence)
 {
-    if (const Dynamic exact = classifyCompleteDynamicText(text.text); exact != Dynamic::None) {
-        return {DynamicTokenMatch{exact, 0, text.text.size()}};
+    if (const auto exact = classifyCompleteDynamicText(text.text)) {
+        const DynamicTokenMatch match{exact->dynamic, exact->kind, 0, text.text.size()};
+        if (isAcceptedMatch(text, match, evidence)) {
+            return {match};
+        }
+        return {};
     }
 
     std::vector<DynamicTokenMatch> result;
@@ -347,9 +407,9 @@ static std::vector<DynamicTokenMatch> findDynamicTokens(const DynamicText& text)
         }
         if (start < end) {
             const std::string_view token = std::string_view(text.text).substr(start, end - start);
-            if (const Dynamic dynamic = classifyExactDynamicToken(token); dynamic != Dynamic::None) {
-                DynamicTokenMatch match{dynamic, start, end - start};
-                if (isAcceptedMatch(text, match)) {
+            if (const auto spelling = classifyDynamicToken(token)) {
+                const DynamicTokenMatch match{spelling->dynamic, spelling->kind, start, end - start};
+                if (isAcceptedMatch(text, match, evidence)) {
                     result.push_back(match);
                 }
             }
@@ -377,7 +437,7 @@ static std::span<const char> sourceSpanForMatch(const musx::util::EnigmaTextChun
 
 } // namespace
 
-std::optional<Mark> classifyDynamicRun(const musx::util::EnigmaTextChunk& chunk)
+std::optional<Mark> classifyDynamicRun(const musx::util::EnigmaTextChunk& chunk, const RunContext& context)
 {
     if (!chunk.styles.font || chunk.styles.font->hidden) {
         return std::nullopt;
@@ -388,20 +448,32 @@ std::optional<Mark> classifyDynamicRun(const musx::util::EnigmaTextChunk& chunk)
         return std::nullopt;
     }
 
-    if (const Dynamic exact = classifyCompleteDynamicText(normalizedText.text); exact != Dynamic::None) {
-        DynamicTokenMatch match{exact, 0, normalizedText.text.size()};
+    const TextEvidence evidence = makeTextEvidence(chunk, context);
+    if (const auto exact = classifyCompleteDynamicText(normalizedText.text)) {
+        const DynamicTokenMatch match{exact->dynamic, exact->kind, 0, normalizedText.text.size()};
+        if (!isAcceptedMatch(normalizedText, match, evidence)) {
+            return std::nullopt;
+        }
         // Decompose the canonical spelling, not the source text, which may be a word such as "sforzando".
-        return Mark{exact, dynamicComposition(exact), matchedGlyphNames(normalizedText, match)};
+        return Mark{exact->dynamic, dynamicComposition(exact->dynamic), matchedGlyphNames(normalizedText, match)};
     }
     if (isDynamicLikeText(normalizedText.text)) {
-        return Mark{Dynamic::Other, dynamicCompositionFromLetters(normalizedText.text), knownGlyphNames(normalizedText)};
+        const DynamicTokenMatch match{Dynamic::Other, SpellingKind::Letters, 0, normalizedText.text.size()};
+        Composition composition = dynamicCompositionFromLetters(normalizedText.text);
+        if (!isSmuflGlyphMatch(normalizedText, match)) {
+            // Typed letters that decompose to no dynamic, such as a lone "s", are not evidence of one.
+            if (composition.level == Level::None || !isCorroboratedTextMatch(match, evidence)) {
+                return std::nullopt;
+            }
+        }
+        return Mark{Dynamic::Other, std::move(composition), knownGlyphNames(normalizedText)};
     }
     return std::nullopt;
 }
 
 namespace detail {
 
-std::vector<DynamicSpan> findDynamicSpans(const musx::util::EnigmaTextChunk& chunk)
+std::vector<DynamicSpan> findDynamicSpans(const musx::util::EnigmaTextChunk& chunk, const RunContext& context)
 {
     if (!chunk.styles.font || chunk.styles.font->hidden) {
         return {};
@@ -409,7 +481,7 @@ std::vector<DynamicSpan> findDynamicSpans(const musx::util::EnigmaTextChunk& chu
 
     const DynamicText normalizedText = normalizeDynamicText(makeDynamicTextFromChunk(chunk));
     std::vector<DynamicSpan> result;
-    for (const auto& match : findDynamicTokens(normalizedText)) {
+    for (const auto& match : findDynamicTokens(normalizedText, makeTextEvidence(chunk, context))) {
         result.push_back({
             sourceSpanForMatch(chunk, normalizedText, match),
             Mark{match.dynamic, dynamicComposition(match.dynamic), matchedGlyphNames(normalizedText, match)},

@@ -166,6 +166,23 @@ The default assumes the worst about the reader's fonts because Denigma has no wa
 
 This is also why MusicXML does not need to parse metronome markings out of expression text. Finale splits its own chunks at font changes, so "Adagio espressivo ♩ = 84" arrives as three chunks and exports as words, symbol, words: faithful text plus a portable glyph, with `<sound tempo>` carrying the playback.
 
+### Typed letters become a dynamic only with corroboration
+
+The dynamic classifier errs toward words. Characters that resolve to dynamic glyphs in a music font are a dynamic wherever they appear. Typed text is held to more than its spelling, because the letters of a dynamic also spell rehearsal letters, key names, labels, and the characters of symbol fonts. A boxed rehearsal letter "F" and a fthora sign typed as `F` in a Byzantine chant font were both being exported as `<f/>`.
+
+Typed text never counts as a dynamic in any of these cases:
+- in a symbol or SMuFL font, where a character the glyph lookup did not resolve is a glyph index rather than a letter;
+- in an enclosed expression;
+- in a group-assigned expression, meaning one filed under a tempo category, given a rehearsal-mark style, assigned to the top or bottom staff, or assigned through a staff list.
+
+Otherwise the spelling decides what corroboration it needs:
+- Letter spellings, from `pppppp` to `ffffff` and including `mf`, `sfz`, `fp` and `n`, must be filed under the Dynamics category, in which case capitals are accepted as well. Length makes no difference, so `f` and `ff` always classify alike.
+- Written-out terms such as "forte", "sforzando" and "niente" name nothing else and need no category. The exception is "piano", which is also an instrument name.
+
+The category never makes other text a dynamic, so "dolce espr." filed under Dynamics stays words.
+
+The cost is that typed letter dynamics are lost where no category exists, as in legacy MUS files and in Misc. Those files keep their glyph dynamics and their written-out terms. Text exported as words still prints the same letters, whereas a false `<dynamics>` changes playback and misrepresents the score.
+
 ### A displayed metronome number keeps its fractional digits
 
 A metronome equation whose number is written with a decimal point, such as "♩ = 132.5", is classified as a metronome mark and exported with those digits intact. `<per-minute>` is a string in MusicXML, so it carries the printed number as printed. Rounding it would misreport what the page says while gaining nothing.

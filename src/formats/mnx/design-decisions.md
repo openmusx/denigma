@@ -36,6 +36,10 @@ A beat unit that does not survive that comparison is restated as a count of quar
 
 The classifier says what a marking is; whether it attaches to the global measure or to a part measure is MNX's decision, made by expression type in `processGlobalExpressions`. Tempo marks, metronome marks, tempo alterations and rehearsal marks are one marking of the whole score however Finale distributes them, so the global pass handles them once per staff-list assignment group (`classify::groupExpressionAssignments`), whichever staff the assignment sits on. Everything else is a staff marking even when a staff list copies it onto several staves or a category staff list distributes it: a technique text or a multimeasure-rest number on three staves is three staff expressions, and `processExpressions` handles each with its part measure. The presence of a staff group or a floating staff value therefore never routes an expression on its own.
 
+### Typed letters become a dynamic only with corroboration
+
+The dynamic classifier is shared with MusicXML, and the evidence it requires is described under the same heading in the MusicXML design decisions. Typed text it declines as a dynamic is exported as general text.
+
 ## General text
 
 ### Staff text is exported even when its specialized meaning is unavailable
