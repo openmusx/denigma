@@ -246,13 +246,17 @@ The label's own font, size, and styling are dropped, because the element has no 
 
 Omitting is not merely conservative. `mx::core::SmuflWavyLineGlyphName` repairs an unparseable value rather than rejecting it, rewriting an out-of-vocabulary name to a `wiggle` placeholder, so passing one through would silently substitute a different glyph. Losing the override leaves the reader to draw its default trill or vibrato line, which is closer to the source than a wrong glyph.
 
-### A chord symbol with a hidden root is written as words
+### A chord symbol MusicXML cannot represent is written as words
 
-Finale lets a chord hide its root and still show its suffix, which is how a score prints plain text,
-such as "Un." for a unison passage, on the chord-symbol line. `<harmony>` requires a root, numeral,
-or function, and a chord that hides its root offers none. Denigma therefore writes the visible
-suffix as `<words>` in a `<direction>` at the chord's position, in the font of the suffix's first
-element, as Finale's own export does.
+When a chord symbol cannot be represented as `<harmony>`, Denigma writes its visible text as
+`<words>` in a `<direction>` at the chord's position, in the font of the suffix's first element.
+The text stays visible to every reader without claiming harmonic content MusicXML cannot express.
+Finale's own export also writes text in this situation.
+
+A chord that hides its root is the case that arises. Finale lets a chord hide its root and still
+show its suffix, which is how a score prints plain text, such as "Un." for a unison passage, on the
+chord-symbol line. `<harmony>` requires a root, numeral, or function, and a chord that hides its root
+offers none.
 
 A placeholder root, such as `<root-step text="">C</root-step>`, was rejected. It would assert a
 chord the score does not contain, which a reader could play, transpose, or print as "C". The words
