@@ -70,6 +70,15 @@ std::string calcTempoDefId(musx::dom::Cmper measureCmper, musx::dom::Inci inci)
     return calcGlobalMeasureId(measureCmper) + ".tempoDef.inci" + std::to_string(inci);
 }
 
+std::string calcArticulationId(
+    const musx::dom::MusxInstance<musx::dom::details::ArticulationAssign>& assignment, const musx::dom::EntryInfoPtr& entryInfo)
+{
+    ASSERT_IF (!assignment) {
+        return {};
+    }
+    return calcEventId(entryInfo) + ".artic" + std::to_string(assignment->articDef) + ".inci" + std::to_string(assignment->getInci().value_or(0));
+}
+
 std::string calcMeasureTextId(const musx::dom::MusxInstance<musx::dom::details::MeasureTextAssign>& assignment)
 {
     ASSERT_IF (!assignment) {

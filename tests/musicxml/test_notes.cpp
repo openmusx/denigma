@@ -35,6 +35,7 @@
 #include "denigma/classify/noteheads.h"
 #include "denigma/formats/musicxml.h"
 #include "denigma/io/random_access_reader.h"
+#include "formats/enigmaxml/enigmaxml.h"
 #include "formats/musicxml/musicxml.h"
 #include "musicxml_test.h"
 #include "musx/util/Fraction.h"
@@ -1300,6 +1301,122 @@ TEST(MusicXmlNotes, NonArpeggioMarksUseTopAndBottomEndpoints)
     ASSERT_FALSE(placements.empty());
     EXPECT_EQ(std::count(placements.begin(), placements.end(), mx::api::NonArpeggiatePlacement::top),
         std::count(placements.begin(), placements.end(), mx::api::NonArpeggiatePlacement::bottom));
+}
+
+TEST(MusicXmlNotes, ArrowsBesideAChordExportAsArpeggiosOrStrumArrows)
+{
+    setupTestDataPaths();
+    const auto score = createScoreDataFromMusxPath(getInputPath() / "arrow_glyphs.musx");
+    ASSERT_TRUE(score);
+    ASSERT_EQ(score->parts.size(), 1u);
+    const auto& measures = score->parts.front().measures;
+    ASSERT_EQ(measures.size(), 2u);
+
+    // Each measure has four chords, and only the first has its arrow beside it: a wavy arrow in measure 1 and a
+    // straight one in measure 2.
+    const auto collectMarks = [](const mx::api::MeasureData& measure, mx::api::MarkType markType) {
+        std::vector<mx::api::MarkData> marks;
+        for (const auto& staff : measure.staves) {
+            for (const auto& [voiceIndex, voice] : staff.voices) {
+                static_cast<void>(voiceIndex);
+                for (const auto& note : voice.notes) {
+                    for (const auto& mark : note.noteAttachmentData.marks) {
+                        if (mark.markType == markType) {
+                            marks.push_back(mark);
+                        }
+                    }
+                }
+            }
+        }
+        return marks;
+    };
+    const auto rolled = collectMarks(measures[0], mx::api::MarkType::arpeggiateUp);
+    EXPECT_EQ(rolled.size(), 4u) << "every note of the first chord in measure 1";
+    EXPECT_TRUE(collectMarks(measures[0], mx::api::MarkType::arrow).empty());
+
+    const auto arrows = collectMarks(measures[1], mx::api::MarkType::arrow);
+    ASSERT_EQ(arrows.size(), 1u);
+    EXPECT_EQ(arrows.front().name, "arrowOpenUp");
+    EXPECT_EQ(arrows.front().positionData.placement, mx::api::Placement::unspecified);
+    // arrowUpShort is a Finale optional glyph, which a reader could not look up by name.
+    EXPECT_FALSE(arrows.front().choice.arrow().smufl);
+    EXPECT_TRUE(collectMarks(measures[1], mx::api::MarkType::arpeggiateUp).empty());
+}
+
+TEST(MusicXmlNotes, StrumArrowsNameOnlyStandardSmuflGlyphs)
+{
+    setupTestDataPaths();
+    const auto inputPath = getInputPath() / "arpeggio_arrows.enigmaxml";
+    DenigmaContext denigmaContext(DENIGMA_NAME);
+    denigmaContext.inputFilePath = inputPath;
+    const auto inputData = formats::enigmaxml::detail::readEnigmaXmlInputData(inputPath, denigmaContext);
+    const auto score = formats::musicxml::detail::createMusicXmlDocument(inputData, denigmaContext);
+    std::set<std::optional<std::string>> smuflNames;
+    for (const auto& part : score.parts) {
+        for (const auto& measure : part.measures) {
+            for (const auto& staff : measure.staves) {
+                for (const auto& [voiceIndex, voice] : staff.voices) {
+                    static_cast<void>(voiceIndex);
+                    for (const auto& note : voice.notes) {
+                        for (const auto& mark : note.noteAttachmentData.marks) {
+                            if (mark.markType == mx::api::MarkType::arrow) {
+                                smuflNames.insert(mark.choice.arrow().smufl);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // The fixture's strum arrows include SMuFL's black up and open down arrows, its strum-direction glyphs, and
+    // Finale's optional arrows.
+    const std::set<std::optional<std::string>> expected = {std::nullopt, "arrowBlackUp", "arrowOpenDown", "guitarStrumDown", "guitarStrumUp"};
+    EXPECT_EQ(smuflNames, expected);
+}
+
+TEST(MusicXmlNotes, UnrecognizedArticulationsExportAsWordsOrSymbols)
+{
+    setupTestDataPaths();
+    const auto collectDirectionRuns = [](const mx::api::ScoreData& score) {
+        std::vector<std::vector<mx::api::WordsChoice>> runs;
+        for (const auto& part : score.parts) {
+            for (const auto& measure : part.measures) {
+                for (const auto& staff : measure.staves) {
+                    for (const auto& direction : staff.directions) {
+                        for (const auto& directionType : direction.directionTypes) {
+                            if (directionType.isWordsRun()) {
+                                runs.push_back(directionType.wordsRun());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return runs;
+    };
+
+    // The arrows that are neither arpeggios nor strum arrows are Finale optional glyphs, so each is the character in
+    // its own font.
+    const auto finaleScore = createScoreDataFromMusxPath(getInputPath() / "arrow_glyphs.musx");
+    ASSERT_TRUE(finaleScore);
+    const auto finaleRuns = collectDirectionRuns(*finaleScore);
+    ASSERT_EQ(finaleRuns.size(), 6u);
+    for (const auto& run : finaleRuns) {
+        ASSERT_EQ(run.size(), 1u);
+        ASSERT_TRUE(run.front().isWords());
+        EXPECT_EQ(run.front().words().fontData.fontFamily.front(), "Engraver Text T");
+    }
+
+    // A standard SMuFL arrow right of its note is unrecognized too, and its glyph name makes it a symbol.
+    const auto inputPath = getInputPath() / "arpeggio_arrows.enigmaxml";
+    DenigmaContext denigmaContext(DENIGMA_NAME);
+    denigmaContext.inputFilePath = inputPath;
+    const auto inputData = formats::enigmaxml::detail::readEnigmaXmlInputData(inputPath, denigmaContext);
+    const auto smuflScore = formats::musicxml::detail::createMusicXmlDocument(inputData, denigmaContext);
+    const auto smuflRuns = collectDirectionRuns(smuflScore);
+    const auto symbol = std::ranges::find_if(smuflRuns, [](const auto& run) { return run.size() == 1 && run.front().isSymbol(); });
+    ASSERT_NE(symbol, smuflRuns.end());
+    EXPECT_EQ(symbol->front().symbol().smufl, "arrowBlackUp");
 }
 
 TEST(MusicXmlNotes, ArpeggioMarksCoverEveryNoteOfTheRolledChord)

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "producer": {
     "name": "denigma",
     "version": "TEST",
@@ -49,6 +49,38 @@
       }
     },
     {
+      "anchor": "ev130.artic21.inci0",
+      "extent": "partial",
+      "type": "text-formatting",
+      "formatting": {
+        "font": "2",
+        "baseline": 0,
+        "superscript": 0,
+        "tracking": 0,
+        "sourceText": "",
+        "ranges": [
+          {
+            "anchor": "ev130.artic21.inci0.text0",
+            "offset": 0,
+            "length": 1
+          }
+        ]
+      }
+    },
+    {
+      "anchor": "ev130.artic21.inci0",
+      "extent": "partial",
+      "type": "articulation",
+      "articulation": {
+        "kind": "technique",
+        "type": "string-harmonic",
+        "placement": "above",
+        "glyph": "stringsHarmonic",
+        "codePoint": 58900,
+        "font": "2"
+      }
+    },
+    {
       "anchor": "m2.textExp55.inci0",
       "extent": "partial",
       "type": "text-formatting",
@@ -88,6 +120,50 @@
           "type": "arco",
           "text": "arco"
         }
+      }
+    },
+    {
+      "anchor": "ev131.artic22.inci0",
+      "extent": "partial",
+      "type": "text-formatting",
+      "formatting": {
+        "font": "2",
+        "baseline": 0,
+        "superscript": 0,
+        "tracking": 0,
+        "sourceText": "",
+        "ranges": [
+          {
+            "anchor": "ev131.artic22.inci0.text0",
+            "offset": 0,
+            "length": 1
+          }
+        ]
+      }
+    },
+    {
+      "anchor": "ev131.artic22.inci0",
+      "extent": "partial",
+      "type": "articulation",
+      "articulation": {
+        "kind": "technique",
+        "type": "left-hand-pizzicato",
+        "placement": "above",
+        "glyph": "brassMuteClosed",
+        "codePoint": 58853,
+        "font": "2"
+      }
+    },
+    {
+      "anchor": "ev133",
+      "extent": "complete",
+      "type": "articulation",
+      "articulation": {
+        "kind": "technique",
+        "type": "snap-pizzicato",
+        "glyphPlacement": "above",
+        "placement": "above",
+        "shape": "shape-112"
       }
     },
     {
@@ -251,6 +327,38 @@
       }
     },
     {
+      "anchor": "ev153.artic22.inci0",
+      "extent": "partial",
+      "type": "text-formatting",
+      "formatting": {
+        "font": "2",
+        "baseline": 0,
+        "superscript": 0,
+        "tracking": 0,
+        "sourceText": "",
+        "ranges": [
+          {
+            "anchor": "ev153.artic22.inci0.text0",
+            "offset": 0,
+            "length": 1
+          }
+        ]
+      }
+    },
+    {
+      "anchor": "ev153.artic22.inci0",
+      "extent": "partial",
+      "type": "articulation",
+      "articulation": {
+        "kind": "technique",
+        "type": "brass-stopped",
+        "placement": "above",
+        "glyph": "brassMuteClosed",
+        "codePoint": 58853,
+        "font": "2"
+      }
+    },
+    {
       "anchor": "m12.textExp59.inci0",
       "extent": "partial",
       "type": "text-formatting",
@@ -293,6 +401,38 @@
       }
     },
     {
+      "anchor": "ev155.artic21.inci0",
+      "extent": "partial",
+      "type": "text-formatting",
+      "formatting": {
+        "font": "2",
+        "baseline": 0,
+        "superscript": 0,
+        "tracking": 0,
+        "sourceText": "",
+        "ranges": [
+          {
+            "anchor": "ev155.artic21.inci0.text0",
+            "offset": 0,
+            "length": 1
+          }
+        ]
+      }
+    },
+    {
+      "anchor": "ev155.artic21.inci0",
+      "extent": "partial",
+      "type": "articulation",
+      "articulation": {
+        "kind": "technique",
+        "type": "brass-open",
+        "placement": "above",
+        "glyph": "stringsHarmonic",
+        "codePoint": 58900,
+        "font": "2"
+      }
+    },
+    {
       "anchor": "m13.textExp57.inci0",
       "extent": "partial",
       "type": "text-formatting",
@@ -325,6 +465,26 @@
       "hidden": false,
       "isSymbolFont": false,
       "isSmufl": false
+    },
+    "2": {
+      "name": "Finale Maestro",
+      "size": 24,
+      "sizeIsPercent": false,
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "strikeout": false,
+      "absolute": false,
+      "hidden": false,
+      "isSymbolFont": false,
+      "isSmufl": true
+    }
+  },
+  "shapes": {
+    "shape-112": {
+      "unit": "staff-space",
+      "origin": "handle",
+      "svg": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">\n<!-- Generator: MusxDom -->\n<svg version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0.0416667 -1.25 0.792 1.37533\" width=\"0.792\" height=\"1.37533\" xml:space=\"preserve\">\n    <g id=\"MusxDom\">\n        <ellipse cx=\"0.437667\" cy=\"-0.270667\" rx=\"0.396\" ry=\"0.396\" fill=\"none\" stroke=\"rgb(0,0,0)\" stroke-width=\"0.0833333\"/>\n        <path d=\"M 0.416667 -0.375 L 0.416667 -1.25\" fill=\"none\" stroke=\"rgb(0,0,0)\" stroke-width=\"0.0833333\"/>\n    </g>\n</svg>\n"
     }
   }
 }

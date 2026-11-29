@@ -26,6 +26,7 @@
 #include <variant>
 #include <vector>
 
+#include "denigma/classify/articulations.h"
 #include "denigma/classify/chords.h"
 #include "denigma/classify/expressions.h"
 #include "denigma/classify/formatted_text.h"
@@ -141,7 +142,7 @@ struct PageTextGap
 };
 
 using GapPayload = std::variant<ChordSymbolClassification, NoteheadClassification, ExpressionGap, FormattedText, PlaybackOnly, SmartShapeGap,
-    TextFormatting, TextInsert, MeasureTextClassification, PageTextGap>;
+    TextFormatting, TextInsert, MeasureTextClassification, PageTextGap, ArticulationClassification>;
 
 /// @struct Gap
 /// @brief One classified feature omitted, in whole or in part, from a conversion target.

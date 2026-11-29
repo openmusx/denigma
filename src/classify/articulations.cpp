@@ -64,7 +64,20 @@ struct AmbiguousMark
     std::optional<std::string> glyphName;
 };
 
-using PrivateClassification = std::variant<ArticulationClassification, AmbiguousMark>;
+/// An up or down arrow, which is an arpeggio or a strum arrow only where its placement shows it beside the chord.
+struct ArrowMark
+{
+    enum class Shaft {
+        Wavy,    ///< An arpeggio sign with an arrowhead.
+        Straight ///< A strum arrow.
+    };
+
+    StrumArrow::Direction direction{};
+    Shaft shaft{};
+    std::string glyphName;
+};
+
+using PrivateClassification = std::variant<ArticulationClassification, AmbiguousMark, ArrowMark>;
 
 static GlyphStyle glyphStyleFromGlyphName(const std::string_view glyphName)
 {
@@ -101,7 +114,7 @@ static GlyphStyle glyphStyleFromGlyphName(const std::optional<std::string>& glyp
 
 static void setGlyphMetadata(ArticulationClassification& result, std::optional<std::string> glyphName)
 {
-    result.glyphName = std::move(glyphName);
+    result.glyphName = detail::reportedGlyphName(std::move(glyphName));
 }
 
 static ArticulationClassification makeArticulationMark(std::vector<ArticulationType> types, std::optional<std::string> glyphName)
@@ -244,7 +257,7 @@ static std::optional<ArticulationClassification> makeAccordionRegistration(std::
     }
     ArticulationClassification result;
     result.value = std::move(*registration);
-    result.glyphName = std::move(glyphName);
+    setGlyphMetadata(result, std::move(glyphName));
     return result;
 }
 
@@ -454,6 +467,34 @@ static ArticulationClassification classifyShape(const musx::dom::MusxInstance<mu
     return result;
 }
 
+static PrivateClassification classifyWavyArrowUp(std::string glyphName)
+{
+    return ArrowMark{StrumArrow::Direction::Up, ArrowMark::Shaft::Wavy, std::move(glyphName)};
+}
+
+static PrivateClassification classifyWavyArrowDown(std::string glyphName)
+{
+    return ArrowMark{StrumArrow::Direction::Down, ArrowMark::Shaft::Wavy, std::move(glyphName)};
+}
+
+static PrivateClassification classifyStraightArrowUp(std::string glyphName)
+{
+    return ArrowMark{StrumArrow::Direction::Up, ArrowMark::Shaft::Straight, std::move(glyphName)};
+}
+
+static PrivateClassification classifyStraightArrowDown(std::string glyphName)
+{
+    return ArrowMark{StrumArrow::Direction::Down, ArrowMark::Shaft::Straight, std::move(glyphName)};
+}
+
+static ArticulationClassification makeStrumArrow(StrumArrow::Direction direction, std::optional<std::string> glyphName)
+{
+    ArticulationClassification result;
+    result.value = StrumArrow{direction, glyphStyleFromGlyphName(glyphName)};
+    setGlyphMetadata(result, std::move(glyphName));
+    return result;
+}
+
 static PrivateClassification classifyGlyphName(std::string glyphName)
 {
     using GlyphClassifier = PrivateClassification (*)(std::string);
@@ -464,6 +505,31 @@ static PrivateClassification classifyGlyphName(std::string glyphName)
         {"arpeggiatoUp", [](std::string glyphName) -> PrivateClassification { return makeArpeggio(Arpeggio::Type::Up, std::move(glyphName)); }},
         {"arpeggioVerticalSegment",
             [](std::string glyphName) -> PrivateClassification { return makeArpeggio(Arpeggio::Type::VerticalSegment, std::move(glyphName)); }},
+        // Arrows beside a chord (see classifyArrowMark)
+        {"arpeggioArrowUpShort", classifyWavyArrowUp},
+        {"arpeggioArrowUpMedium", classifyWavyArrowUp},
+        {"arpeggioArrowUpLong", classifyWavyArrowUp},
+        {"arpeggioArrowDownShort", classifyWavyArrowDown},
+        {"arpeggioArrowDownMedium", classifyWavyArrowDown},
+        {"arpeggioArrowDownLong", classifyWavyArrowDown},
+        {"arrowUpShort", classifyStraightArrowUp},
+        {"arrowUpMedium", classifyStraightArrowUp},
+        {"arrowUpLong", classifyStraightArrowUp},
+        {"arrowDownShort", classifyStraightArrowDown},
+        {"arrowDownMedium", classifyStraightArrowDown},
+        {"arrowDownLong", classifyStraightArrowDown},
+        {"arrowBlackUp", classifyStraightArrowUp},
+        {"arrowBlackDown", classifyStraightArrowDown},
+        {"arrowWhiteUp", classifyStraightArrowUp},
+        {"arrowWhiteDown", classifyStraightArrowDown},
+        {"arrowOpenUp", classifyStraightArrowUp},
+        {"arrowOpenDown", classifyStraightArrowDown},
+
+        // StrumArrow
+        {"guitarStrumUp",
+            [](std::string glyphName) -> PrivateClassification { return makeStrumArrow(StrumArrow::Direction::Up, std::move(glyphName)); }},
+        {"guitarStrumDown",
+            [](std::string glyphName) -> PrivateClassification { return makeStrumArrow(StrumArrow::Direction::Down, std::move(glyphName)); }},
 
         // ArticulationMarks
         {"articAccentAbove",
@@ -948,6 +1014,10 @@ ArticulationClassification classifyArticulationSymbol(const musx::dom::MusxInsta
     if (auto* ambiguousMark = std::get_if<AmbiguousMark>(&classification)) {
         return makeOtherMark(ambiguousMark->category, ambiguousMark->glyphStyle, std::move(ambiguousMark->glyphName));
     }
+    if (std::holds_alternative<ArrowMark>(classification)) {
+        // Only its placement beside a chord makes an arrow an arpeggio.
+        return {};
+    }
     return std::get<ArticulationClassification>(std::move(classification));
 }
 
@@ -1083,6 +1153,54 @@ static std::optional<EnclosureDelimiter> classifyEnclosureDelimiter(const musx::
     }
 }
 
+/// @brief Classifies an arrow that stands left of the entry with its handle near the top of the chord: a wavy arrow
+/// as an arpeggio, a straight one as a strum arrow. Any other arrow is left unclassified.
+/// @details The window reaches further below the top note than above it, since the handle is the glyph's drawing
+/// origin and the arrow rises from it.
+static ArticulationClassification classifyArrowMark(
+    ArrowMark mark, const musx::dom::MusxInstance<musx::dom::details::ArticulationAssign>& assignment, const musx::dom::EntryInfoPtr& entryInfo)
+{
+    constexpr double MAX_STAFF_POSITIONS_ABOVE_TOP = 2.0;
+    constexpr double MAX_STAFF_POSITIONS_BELOW_TOP = 8.0;
+
+    if (!entryInfo->getEntry()->isNote) {
+        return {};
+    }
+    const auto horizontalOffset = assignment->calcHorizontalOffset(entryInfo);
+    if (!horizontalOffset || horizontalOffset->offset >= 0) {
+        return {};
+    }
+    const auto handlePosition = assignment->calcHandleStaffPosition(entryInfo);
+    if (!handlePosition) {
+        return {};
+    }
+    const double distanceAboveTop = *handlePosition - entryInfo.calcTopBottomStaffPositions().first;
+    if (distanceAboveTop > MAX_STAFF_POSITIONS_ABOVE_TOP || distanceAboveTop < -MAX_STAFF_POSITIONS_BELOW_TOP) {
+        return {};
+    }
+    const bool isUp = mark.direction == StrumArrow::Direction::Up;
+    if (mark.shaft == ArrowMark::Shaft::Wavy) {
+        return makeArpeggio(isUp ? Arpeggio::Type::Up : Arpeggio::Type::Down, std::move(mark.glyphName));
+    }
+    return makeStrumArrow(mark.direction, std::move(mark.glyphName));
+}
+
+/// @brief Classifies the still-unclassified @p result as an #UnrecognizedMark of the symbol its assignment draws, when
+/// that symbol can be determined.
+static void classifyUnrecognizedMark(ArticulationClassification& result, const musx::dom::EntryInfoPtr& entryInfo)
+{
+    const auto symbolContext = result.assignment->calcSelectedSymbolContext(entryInfo);
+    if (!symbolContext) {
+        return;
+    }
+    const auto& symbol = symbolContext->symbol;
+    const auto glyphName = symbol.isShape ? std::nullopt : detail::glyphNameForFont(symbol.font, symbol.character);
+    result.value = UnrecognizedMark{glyphStyleFromGlyphName(glyphName)};
+    result.placement = symbolContext->placement;
+    result.symbol = symbol;
+    setGlyphMetadata(result, glyphName);
+}
+
 /// @brief Classifies one assignment. An assignment that classifies as std::monostate but draws a positioned
 /// enclosure delimiter is added to @p delimiterCandidates under @p resultIndex.
 static ArticulationClassification classifyAssignment(const musx::dom::MusxInstance<musx::dom::details::ArticulationAssign>& assignment,
@@ -1095,10 +1213,18 @@ static ArticulationClassification classifyAssignment(const musx::dom::MusxInstan
         result = makePseudoTie(PseudoTie::Type::TieEnd, tieEnd->shape->calcSlurContour());
     } else if (const auto symbolContext = assignment->calcSelectedSymbolContext(entryInfo)) {
         auto classification = classifySelectedSymbolContext(symbolContext.value());
-        result = std::holds_alternative<AmbiguousMark>(classification)
-                     ? resolveAmbiguousMark(std::get<AmbiguousMark>(std::move(classification)), entryInfo)
-                     : std::get<ArticulationClassification>(std::move(classification));
-        result.placement = symbolContext->placement;
+        if (auto* ambiguousMark = std::get_if<AmbiguousMark>(&classification)) {
+            result = resolveAmbiguousMark(std::move(*ambiguousMark), entryInfo);
+        } else if (auto* arrowMark = std::get_if<ArrowMark>(&classification)) {
+            result = classifyArrowMark(std::move(*arrowMark), assignment, entryInfo);
+        } else {
+            result = std::get<ArticulationClassification>(std::move(classification));
+        }
+        // An arrow classified by its place beside the chord is neither above nor below it.
+        if (!std::holds_alternative<ArrowMark>(classification)) {
+            result.placement = symbolContext->placement;
+        }
+        result.symbol = symbolContext->symbol;
         if (auto* arpeggio = std::get_if<Arpeggio>(&result.value)) {
             arpeggio->candidate = calcArpeggioCandidate(entryInfo, assignment, arpeggio->type);
         }
@@ -1296,6 +1422,12 @@ std::vector<ArticulationClassification> classifyArticulations(
     if (std::any_of(delimiterCandidates.begin(), delimiterCandidates.end(), isOpening)
         && !std::all_of(delimiterCandidates.begin(), delimiterCandidates.end(), isOpening) && (!entry->isNote || !getNotesFromStemSide().empty())) {
         classifyBracketEnclosures(results, delimiterCandidates, entryInfo, getNotesFromStemSide());
+    }
+    // Only now is a delimiter known to have no partner.
+    for (auto& result : results) {
+        if (!result && result.assignment) {
+            classifyUnrecognizedMark(result, entryInfo);
+        }
     }
     return results;
 }

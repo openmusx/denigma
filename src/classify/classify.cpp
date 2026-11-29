@@ -66,6 +66,14 @@ std::optional<std::string> glyphNameForFont(const std::shared_ptr<musx::dom::Fon
     return std::nullopt;
 }
 
+std::optional<std::string> reportedGlyphName(std::optional<std::string> glyphName)
+{
+    if (glyphName && !smufl_mapping::getGlyphInfo(*glyphName)) {
+        return std::nullopt;
+    }
+    return glyphName;
+}
+
 } // namespace detail
 } // namespace classify
 } // namespace denigma

@@ -1,11 +1,24 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "producer": {
     "name": "denigma",
     "version": "TEST",
     "commit": "<commit>"
   },
   "gaps": [
+    {
+      "anchor": "ev81n1",
+      "extent": "complete",
+      "type": "articulation",
+      "articulation": {
+        "kind": "bracket-enclosure",
+        "type": "parentheses",
+        "placement": "below",
+        "glyph": "noteheadParenthesisLeft",
+        "codePoint": 40,
+        "font": "1"
+      }
+    },
     {
       "anchor": "ev45n1",
       "extent": "complete",
@@ -20,7 +33,7 @@
             "lineChar": {
               "codePoint": 60079,
               "glyph": "wiggleGlissando",
-              "font": "1"
+              "font": "2"
             },
             "horizontal": false,
             "startCap": {
@@ -76,7 +89,7 @@
             "lineChar": {
               "codePoint": 60079,
               "glyph": "wiggleGlissando",
-              "font": "1"
+              "font": "2"
             },
             "horizontal": false,
             "startCap": {
@@ -132,7 +145,7 @@
             "lineChar": {
               "codePoint": 60079,
               "glyph": "wiggleGlissando",
-              "font": "1"
+              "font": "2"
             },
             "horizontal": false,
             "startCap": {
@@ -162,7 +175,7 @@
             "lineChar": {
               "codePoint": 60079,
               "glyph": "wiggleGlissando",
-              "font": "1"
+              "font": "2"
             },
             "horizontal": false,
             "startCap": {
@@ -176,7 +189,7 @@
               "runs": [
                 {
                   "text": "rip!",
-                  "font": "2"
+                  "font": "3"
                 }
               ]
             }
@@ -211,7 +224,7 @@
               "runs": [
                 {
                   "text": "port.",
-                  "font": "2"
+                  "font": "3"
                 }
               ]
             }
@@ -236,7 +249,7 @@
             "lineChar": {
               "codePoint": 60079,
               "glyph": "wiggleGlissando",
-              "font": "1"
+              "font": "2"
             },
             "horizontal": false,
             "startCap": {
@@ -266,7 +279,7 @@
             "lineChar": {
               "codePoint": 60087,
               "glyph": "wiggleSquareWaveNarrow",
-              "font": "1"
+              "font": "2"
             },
             "horizontal": false,
             "startCap": {
@@ -348,7 +361,7 @@
             "lineChar": {
               "codePoint": 60079,
               "glyph": "wiggleGlissando",
-              "font": "1"
+              "font": "2"
             },
             "horizontal": false,
             "startCap": {
@@ -362,7 +375,7 @@
               "runs": [
                 {
                   "text": "rip!",
-                  "font": "2"
+                  "font": "3"
                 }
               ]
             }
@@ -387,7 +400,7 @@
             "lineChar": {
               "codePoint": 60079,
               "glyph": "wiggleGlissando",
-              "font": "1"
+              "font": "2"
             },
             "horizontal": false,
             "startCap": {
@@ -401,7 +414,7 @@
               "runs": [
                 {
                   "text": "rip!",
-                  "font": "2"
+                  "font": "3"
                 }
               ]
             }
@@ -426,7 +439,7 @@
             "lineChar": {
               "codePoint": 60079,
               "glyph": "wiggleGlissando",
-              "font": "1"
+              "font": "2"
             },
             "horizontal": false,
             "startCap": {
@@ -440,7 +453,7 @@
               "runs": [
                 {
                   "text": "rip!",
-                  "font": "2"
+                  "font": "3"
                 }
               ]
             }
@@ -519,7 +532,7 @@
             "lineChar": {
               "codePoint": 60079,
               "glyph": "wiggleGlissando",
-              "font": "1"
+              "font": "2"
             },
             "horizontal": false,
             "startCap": {
@@ -533,7 +546,7 @@
               "runs": [
                 {
                   "text": "rip!",
-                  "font": "2"
+                  "font": "3"
                 }
               ]
             }
@@ -547,6 +560,19 @@
   ],
   "fonts": {
     "1": {
+      "name": "Maestro",
+      "size": 36,
+      "sizeIsPercent": false,
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "strikeout": false,
+      "absolute": false,
+      "hidden": false,
+      "isSymbolFont": true,
+      "isSmufl": false
+    },
+    "2": {
       "name": "Finale Maestro",
       "size": 24,
       "sizeIsPercent": false,
@@ -559,7 +585,7 @@
       "isSymbolFont": false,
       "isSmufl": true
     },
-    "2": {
+    "3": {
       "name": "Times New Roman",
       "size": 12,
       "sizeIsPercent": false,

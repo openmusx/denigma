@@ -171,6 +171,9 @@ json gapJson(const classify::Gap& gap, gap_report::ReportTables& tables)
             } else if constexpr (std::is_same_v<Payload, classify::MeasureTextClassification>) {
                 result["type"] = "text-block";
                 result["textBlock"] = gap_report::measureTextJson(payload);
+            } else if constexpr (std::is_same_v<Payload, classify::ArticulationClassification>) {
+                result["type"] = "articulation";
+                result["articulation"] = gap_report::articulationJson(payload, tables);
             } else if constexpr (std::is_same_v<Payload, classify::PageTextGap>) {
                 result["type"] = "page-text";
                 result["pageText"] = gap_report::pageTextJson(payload.classification, tables.fonts);
@@ -187,7 +190,7 @@ json gapJson(const classify::Gap& gap, gap_report::ReportTables& tables)
 
 std::string serializeGapReport(const classify::GapCollector& collector, const GapReportOptions& options)
 {
-    gap_report::ReportTables tables{gap_report::ArrowheadTable(options.glyphMetrics), {}, {}};
+    gap_report::ReportTables tables{gap_report::ArrowheadTable(options.glyphMetrics), {}, {}, gap_report::ShapeTable(options.glyphMetrics)};
     auto gaps = json::array();
     // Page assignment ids depend on one document-wide value, which a consumer cannot recover from the
     // target document; it is written once, and only when it is not 0. See design-decisions.md.
@@ -215,6 +218,9 @@ std::string serializeGapReport(const classify::GapCollector& collector, const Ga
     }
     if (auto fretboardJson = tables.fretboards.toJson(); !fretboardJson.empty()) {
         result["fretboards"] = std::move(fretboardJson);
+    }
+    if (auto shapeJson = tables.shapes.toJson(); !shapeJson.empty()) {
+        result["shapes"] = std::move(shapeJson);
     }
     return result.dump(2);
 }

@@ -24,6 +24,9 @@
 #include <algorithm>
 #include <filesystem>
 #include <memory>
+#include <optional>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include "core/musx_reader.h"
@@ -72,7 +75,7 @@ static FontContext makeFontContext(const std::string& fontName = "Maestro", int 
 }
 
 static void expectNoteSlide(const musx::dom::MusxInstance<FontInfo>& fontInfo, char32_t symbol, articulation::NoteSlide::Type expectedType,
-    bool expectedIntoNote, const std::string& expectedGlyphName)
+    bool expectedIntoNote, const std::optional<std::string>& expectedGlyphName)
 {
     const auto classification = classifyArticulationSymbol(fontInfo, symbol);
     const auto* slide = classification.as<articulation::NoteSlide>();
@@ -81,19 +84,17 @@ static void expectNoteSlide(const musx::dom::MusxInstance<FontInfo>& fontInfo, c
     EXPECT_EQ(slide->isIntoNote(), expectedIntoNote);
     // A glyph alone names no entry, so it names no note either.
     EXPECT_FALSE(slide->note);
-    ASSERT_TRUE(classification.glyphName);
-    EXPECT_EQ(classification.glyphName.value(), expectedGlyphName);
+    EXPECT_EQ(classification.glyphName, expectedGlyphName);
 }
 
 static void expectSingleTechniqueMark(const musx::dom::MusxInstance<FontInfo>& fontInfo, char32_t symbol,
-    articulation::TechniqueMark::Type expectedType, const std::string& expectedGlyphName)
+    articulation::TechniqueMark::Type expectedType, const std::optional<std::string>& expectedGlyphName)
 {
     const auto classification = classifyArticulationSymbol(fontInfo, symbol);
     const auto* technique = classification.as<articulation::TechniqueMark>();
     ASSERT_NE(technique, nullptr);
     EXPECT_EQ(technique->type, expectedType);
-    ASSERT_TRUE(classification.glyphName);
-    EXPECT_EQ(classification.glyphName.value(), expectedGlyphName);
+    EXPECT_EQ(classification.glyphName, expectedGlyphName);
 }
 
 static void expectHarmonMute(const musx::dom::MusxInstance<FontInfo>& fontInfo, char32_t symbol,
@@ -195,13 +196,14 @@ TEST(ArticulationClassification, ClassifiesTechniqueGlyphs)
     const auto fontContext = makeFontContext("Finale Maestro");
     expectSingleTechniqueMark(fontContext.fontInfo, 0xE632, articulation::TechniqueMark::Type::BuzzPizzicato, "pluckedBuzzPizzicato");
     expectSingleTechniqueMark(fontContext.fontInfo, 0xE631, articulation::TechniqueMark::Type::SnapPizzicato, "pluckedSnapPizzicatoAbove");
-    expectSingleTechniqueMark(fontContext.fontInfo, 0xF432, articulation::TechniqueMark::Type::SnapPizzicato, "pluckedSnapPizzicatoBelowGerman");
+    // A Finale optional glyph is recognized but reports no glyph name.
+    expectSingleTechniqueMark(fontContext.fontInfo, 0xF432, articulation::TechniqueMark::Type::SnapPizzicato, std::nullopt);
     expectSingleTechniqueMark(fontContext.fontInfo, 0xE636, articulation::TechniqueMark::Type::Fingernails, "pluckedWithFingernails");
     expectSingleTechniqueMark(fontContext.fontInfo, 0xE5E1, articulation::TechniqueMark::Type::BrassFlip, "brassFlip");
     expectSingleTechniqueMark(fontContext.fontInfo, 0xE5E6, articulation::TechniqueMark::Type::BrassHalfMuted, "brassMuteHalfClosed");
     expectSingleTechniqueMark(fontContext.fontInfo, 0xE5E2, articulation::TechniqueMark::Type::BrassSmear, "brassSmear");
     expectSingleTechniqueMark(fontContext.fontInfo, 0xE5E3, articulation::TechniqueMark::Type::BrassBend, "brassBend");
-    expectSingleTechniqueMark(fontContext.fontInfo, 0xF767, articulation::TechniqueMark::Type::BrassLift, "brassLiftSlight");
+    expectSingleTechniqueMark(fontContext.fontInfo, 0xF767, articulation::TechniqueMark::Type::BrassLift, std::nullopt); // brassLiftSlight
     expectSingleTechniqueMark(fontContext.fontInfo, 0xE624, articulation::TechniqueMark::Type::ThumbPosition, "stringsThumbPosition");
     expectSingleTechniqueMark(fontContext.fontInfo, 0xE625, articulation::TechniqueMark::Type::ThumbPosition, "stringsThumbPositionTurned");
 }
@@ -236,7 +238,7 @@ TEST(ArticulationClassification, ClassifiesBrassArticulationGlyphs)
     expectNoteSlide(fontContext.fontInfo, 0xE5D4, articulation::NoteSlide::Type::Doit, false, "brassDoitShort");
     expectNoteSlide(fontContext.fontInfo, 0xE5D7, articulation::NoteSlide::Type::Falloff, false, "brassFallLipShort");
     expectNoteSlide(fontContext.fontInfo, 0xE5E0, articulation::NoteSlide::Type::Plop, true, "brassPlop");
-    expectNoteSlide(fontContext.fontInfo, 0xF768, articulation::NoteSlide::Type::Falloff, false, "brassFallSlight");
+    expectNoteSlide(fontContext.fontInfo, 0xF768, articulation::NoteSlide::Type::Falloff, false, std::nullopt); // brassFallSlight
 }
 
 TEST(ArticulationClassification, ClassifiesFermatasBreathMarksAndArpeggios)
@@ -257,6 +259,29 @@ TEST(ArticulationClassification, ClassifiesFermatasBreathMarksAndArpeggios)
     const auto* arpeggio = arpeggioClassification.as<articulation::Arpeggio>();
     ASSERT_NE(arpeggio, nullptr);
     EXPECT_EQ(arpeggio->type, articulation::Arpeggio::Type::VerticalSegment);
+}
+
+TEST(ArticulationClassification, LeavesArrowGlyphsUnclassifiedWithoutPlacement)
+{
+    const auto fontContext = makeFontContext("Finale Maestro");
+    for (const char32_t symbol : {0xF770, 0xF773, 0xF776, 0xF779, 0xEB60, 0xEB74}) {
+        EXPECT_FALSE(classifyArticulationSymbol(fontContext.fontInfo, symbol)) << std::hex << static_cast<uint32_t>(symbol);
+    }
+}
+
+TEST(ArticulationClassification, ClassifiesStrumDirectionGlyphs)
+{
+    const auto fontContext = makeFontContext("Finale Maestro");
+    using Direction = articulation::StrumArrow::Direction;
+    for (const auto& [symbol, direction, glyphName] :
+        {std::tuple{char32_t{0xE846}, Direction::Up, "guitarStrumUp"}, std::tuple{char32_t{0xE847}, Direction::Down, "guitarStrumDown"}}) {
+        SCOPED_TRACE(glyphName);
+        const auto classification = classifyArticulationSymbol(fontContext.fontInfo, symbol);
+        const auto* arrow = classification.as<articulation::StrumArrow>();
+        ASSERT_NE(arrow, nullptr);
+        EXPECT_EQ(arrow->direction, direction);
+        EXPECT_EQ(classification.glyphName, std::optional<std::string>(glyphName));
+    }
 }
 
 TEST(ArticulationClassification, ClassifiesCaesuras)
@@ -523,7 +548,7 @@ TEST(ArticulationClassification, ClassifiesRestEnclosures)
     }
 }
 
-TEST(ArticulationClassification, LeavesUnpairedNoteheadDelimitersUnclassified)
+TEST(ArticulationClassification, LeavesUnpairedNoteheadDelimitersUnrecognized)
 {
     const auto document = loadEnclosureFixture();
     ASSERT_TRUE(document);
@@ -558,7 +583,10 @@ TEST(ArticulationClassification, LeavesUnpairedNoteheadDelimitersUnclassified)
         const auto classifications = classifyFixtureCase(document, expected.caseNumber);
         ASSERT_EQ(classifications.size(), expected.assignments) << expected.description;
         for (const auto& classification : classifications) {
-            EXPECT_FALSE(classification) << expected.description;
+            EXPECT_TRUE(classification.is<articulation::UnrecognizedMark>()) << expected.description;
+            ASSERT_TRUE(classification.symbol) << expected.description;
+            EXPECT_FALSE(classification.symbol->isShape) << expected.description;
+            EXPECT_NE(classification.symbol->character, char32_t{}) << expected.description;
         }
     }
 }
@@ -589,7 +617,7 @@ TEST(ArticulationClassification, OmitsHiddenAssignmentsOnRequest)
     const auto halfHidden = classifyVisible(13);
     ASSERT_EQ(halfHidden.size(), 1u);
     EXPECT_FALSE(halfHidden.front().assignment->hide);
-    EXPECT_FALSE(halfHidden.front());
+    EXPECT_TRUE(halfHidden.front().is<articulation::UnrecognizedMark>());
     // Both delimiters are hidden.
     EXPECT_TRUE(classifyVisible(34).empty());
     // A visible enclosure is unaffected.
@@ -751,5 +779,137 @@ TEST(ArticulationClassification, ClassifiesFinaleAuthoredEnclosures)
         }
         std::sort(enclosedNoteIndices.begin(), enclosedNoteIndices.end());
         EXPECT_EQ(enclosedNoteIndices, expected.enclosedNoteIndices) << expected.description;
+    }
+}
+
+namespace {
+
+/// What an arrow on one entry classifies as.
+enum class ArrowResult {
+    Unrecognized,
+    ArpeggioUp,
+    ArpeggioDown,
+    StrumUp,
+    StrumDown
+};
+
+/// Checks that the single classification of @p entryInfo is what @p expected says. An arrow classified by its place
+/// beside the chord has no placement; a strum-direction glyph (@p isStrumGlyph) keeps its assignment's.
+void expectArrowResult(const EntryInfoPtr& entryInfo, ArrowResult expected, bool isStrumGlyph = false)
+{
+    ASSERT_TRUE(entryInfo);
+    const auto classifications = classifyArticulations(entryInfo);
+    ASSERT_EQ(classifications.size(), 1u);
+    const auto& classification = classifications.front();
+    if (expected != ArrowResult::Unrecognized) {
+        const auto symbolContext = classification.assignment->calcSelectedSymbolContext(entryInfo);
+        ASSERT_TRUE(symbolContext);
+        EXPECT_EQ(classification.placement, isStrumGlyph ? symbolContext->placement : musx::dom::VerticalPlacement::NotApplicable);
+    }
+    switch (expected) {
+    case ArrowResult::Unrecognized: EXPECT_TRUE(classification.is<articulation::UnrecognizedMark>()); return;
+    case ArrowResult::StrumUp:
+    case ArrowResult::StrumDown: {
+        const auto* arrow = classification.as<articulation::StrumArrow>();
+        ASSERT_NE(arrow, nullptr);
+        EXPECT_EQ(
+            arrow->direction, expected == ArrowResult::StrumUp ? articulation::StrumArrow::Direction::Up : articulation::StrumArrow::Direction::Down);
+        return;
+    }
+    case ArrowResult::ArpeggioUp:
+    case ArrowResult::ArpeggioDown: {
+        const auto* arpeggio = classification.as<articulation::Arpeggio>();
+        ASSERT_NE(arpeggio, nullptr);
+        EXPECT_EQ(arpeggio->type, expected == ArrowResult::ArpeggioUp ? articulation::Arpeggio::Type::Up : articulation::Arpeggio::Type::Down);
+        ASSERT_TRUE(arpeggio->candidate);
+        EXPECT_TRUE(arpeggio->candidate->topEntry.isSameEntry(entryInfo));
+        EXPECT_TRUE(arpeggio->candidate->bottomEntry.isSameEntry(entryInfo));
+        return;
+    }
+    }
+}
+
+} // namespace
+
+TEST(ArticulationClassification, ClassifiesArrowsByPlacement)
+{
+    // arpeggio_arrows.enigmaxml is notehead_enclosures.enigmaxml with its delimiters replaced by one arrow
+    // articulation on each case entry.
+    setupTestDataPaths();
+    std::vector<char> xml;
+    readFile(getInputPath() / "arpeggio_arrows.enigmaxml", xml);
+    const auto document = musx::factory::DocumentFactory::create<denigma::MusxReader>(xml);
+    ASSERT_TRUE(document);
+    struct Expected
+    {
+        EntryNumber entryNumber;
+        ArrowResult result;
+        const char* description;
+    };
+    // clang-format off
+    const std::vector<Expected> expectedEntries = {
+        { 74, ArrowResult::ArpeggioUp,   "Finale Maestro wavy up on a chord" },
+        { 82, ArrowResult::ArpeggioDown, "Finale Maestro wavy down on a chord" },
+        { 85, ArrowResult::StrumUp,      "Finale Maestro straight up on a chord" },
+        { 86, ArrowResult::StrumDown,    "Finale Maestro straight down on a chord" },
+        { 91, ArrowResult::StrumUp,      "SMuFL black arrow up on a chord" },
+        { 92, ArrowResult::StrumDown,    "SMuFL open arrow down on a chord" },
+        { 64, ArrowResult::ArpeggioUp,   "Engraver Text T wavy up" },
+        { 65, ArrowResult::StrumUp,      "Engraver Text T straight up" },
+        { 63, ArrowResult::StrumUp,      "two staff positions above the top note" },
+        { 66, ArrowResult::StrumUp,      "eight staff positions below the top note" },
+        { 60, ArrowResult::Unrecognized, "right of the entry" },
+        { 61, ArrowResult::Unrecognized, "at the entry origin" },
+        { 62, ArrowResult::Unrecognized, "three staff positions above the top note" },
+        { 67, ArrowResult::Unrecognized, "nine staff positions below the top note" },
+        { 94, ArrowResult::Unrecognized, "on a rest" },
+    };
+    // clang-format on
+    for (const auto& expected : expectedEntries) {
+        SCOPED_TRACE(expected.description);
+        expectArrowResult(EntryInfoPtr::fromEntryNumber(document, SCORE_PARTID, expected.entryNumber), expected.result);
+    }
+    // A strum-direction glyph is a strum arrow wherever it is placed.
+    {
+        SCOPED_TRACE("SMuFL strum up above the note");
+        expectArrowResult(EntryInfoPtr::fromEntryNumber(document, SCORE_PARTID, 68), ArrowResult::StrumUp, true);
+    }
+    {
+        SCOPED_TRACE("SMuFL strum down right of the note");
+        expectArrowResult(EntryInfoPtr::fromEntryNumber(document, SCORE_PARTID, 69), ArrowResult::StrumDown, true);
+    }
+}
+
+TEST(ArticulationClassification, ClassifiesFinaleAuthoredArrows)
+{
+    setupTestDataPaths();
+    const auto inputPath = getInputPath() / "arrow_glyphs.musx";
+    denigma::DenigmaContext denigmaContext(DENIGMA_NAME);
+    denigmaContext.inputFilePath = inputPath;
+    const auto inputData = denigma::formats::enigmaxml::detail::extractMusxInputData(inputPath, denigmaContext);
+    const auto document = denigma::createMusxDocument<denigma::MusxReader>(inputData, denigmaContext);
+    ASSERT_TRUE(document);
+    struct Expected
+    {
+        EntryNumber entryNumber;
+        ArrowResult result;
+        const char* description;
+    };
+    // Each measure places one arrow glyph on each of four identical chords.
+    // clang-format off
+    const std::vector<Expected> expectedEntries = {
+        {  9, ArrowResult::ArpeggioUp,   "m1: wavy, left of the chord near its top" },
+        { 10, ArrowResult::Unrecognized, "m1: wavy, far above the chord" },
+        { 11, ArrowResult::Unrecognized, "m1: wavy, right of the chord" },
+        { 12, ArrowResult::Unrecognized, "m1: wavy, below the chord" },
+        { 13, ArrowResult::StrumUp,      "m2: straight, left of the chord near its top" },
+        { 14, ArrowResult::Unrecognized, "m2: straight, far above the chord" },
+        { 15, ArrowResult::Unrecognized, "m2: straight, right of the chord" },
+        { 16, ArrowResult::Unrecognized, "m2: straight, below the chord" },
+    };
+    // clang-format on
+    for (const auto& expected : expectedEntries) {
+        SCOPED_TRACE(expected.description);
+        expectArrowResult(EntryInfoPtr::fromEntryNumber(document, SCORE_PARTID, expected.entryNumber), expected.result);
     }
 }

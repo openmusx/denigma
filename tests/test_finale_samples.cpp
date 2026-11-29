@@ -63,6 +63,9 @@ constexpr std::string_view tutorial10 = "Tutorials/Tutorial 10.musx";
 constexpr std::string_view allenGenMixup = "Worksheets & Repertoire/Repertoire/Large Ensembles/Allen Gen Mixup USA.musx";
 constexpr std::string_view heyTheresAMouse = "Worksheets & Repertoire/Repertoire/Large Ensembles/Rasmussen Hey Theres a Mouse.musx";
 
+// Arpeggios in the installed files. Carol of the Bells rolls four chords with the Engraver Text T arpeggio arrows.
+constexpr std::string_view carolOfTheBells = "Worksheets & Repertoire/Repertoire/Holiday Patriotic/Guitar-Ukulele/Carol of the Bells.musx";
+
 DocumentPtr loadSample(const std::filesystem::path& path)
 {
     denigma::DenigmaContext denigmaContext(DENIGMA_NAME);
@@ -580,4 +583,38 @@ TEST(FinaleSamples, KitPiecesPlayTheirDeviceKeys)
             EXPECT_EQ(instrument->midiData.unpitched, *expected.midiUnpitched) << sample.path << " " << expected.instrumentName;
         }
     }
+}
+
+TEST(FinaleSamples, ArpeggioArrowGlyphsExportToMnx)
+{
+    const auto root = finaleMusicFilesDir();
+    SKIP_UNLESS_FINALE_MUSIC_FILES(root);
+
+    auto mnxPath = exportSample(root, carolOfTheBells);
+    mnxPath.replace_extension(".mnx");
+    nlohmann::json mnx;
+    openJson(mnxPath, mnx);
+
+    // Each arrow rolls up through its own chord, from the bottom note to the top note.
+    const std::map<size_t, std::pair<std::string, std::string>> expectedSpans = {
+        {21, {"ev276n1", "ev276n5"}},
+        {22, {"ev282n1", "ev282n4"}},
+        {23, {"ev288n1", "ev288n3"}},
+        {24, {"ev293n1", "ev293n3"}},
+    };
+    std::map<size_t, std::pair<std::string, std::string>> spans;
+    const auto& measures = mnx["parts"][0]["measures"];
+    for (size_t index = 0; index < measures.size(); ++index) {
+        const size_t measureNumber = index + 1;
+        if (!expectedSpans.contains(measureNumber)) {
+            continue;
+        }
+        const auto& arpeggios = measures[index].value("arpeggios", nlohmann::json::array());
+        ASSERT_EQ(arpeggios.size(), 1u) << "measure " << measureNumber;
+        const auto& arpeggio = arpeggios[0];
+        EXPECT_EQ(arpeggio.value("direction", ""), "up") << "measure " << measureNumber;
+        EXPECT_TRUE(arpeggio.value("arrow", false)) << "measure " << measureNumber;
+        spans.emplace(measureNumber, std::pair{arpeggio["span"].value("start", ""), arpeggio["span"].value("end", "")});
+    }
+    EXPECT_EQ(spans, expectedSpans);
 }

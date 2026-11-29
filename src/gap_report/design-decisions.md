@@ -138,9 +138,15 @@ Only the standard frame is described. A text block that uses a Shape Designer sh
 
 A custom line's cap may be a Shape Designer arrowhead, which a consumer could not draw from Finale's instruction list without reimplementing Shape Designer. The report therefore embeds the arrowhead as SVG, rendered by `musxdom`'s `SvgConvert` at serialization time, in a report-level `arrowheads` table that each cap references by key. The same shape caps many lines in a typical document, so the table holds each once. Preset arrowheads are embedded the same way so that a consumer needs no knowledge of Finale's presets either.
 
-The key (`custom-<cmper>`, `preset-<name>`) is minted by the serializer from the arrowhead's identity in the source and is the one place the report carries a source identifier. It names nothing in the target document, so the anchor rule does not apply to it; it exists only so that caps can share an image, and a consumer treats it as opaque.
+The key (`custom-<cmper>`, `preset-<name>`) is minted by the serializer from the arrowhead's identity in the source and is, with the shape key below, one of the two places the report carries a source identifier. It names nothing in the target document, so the anchor rule does not apply to it; it exists only so that caps can share an image, and a consumer treats it as opaque.
 
 The image's coordinates are staff spaces at 100% staff size (`SvgConvert::toSvg` with a scaling of `1 / EVPU_PER_SPACE` and no unit suffix), because a notation renderer thinks in spaces and scales a marking with its staff. The `viewBox` is the shape's own bounds in that space, so the shape's origin, which Finale places at the end of the line, stays recoverable; the entry states `unit` and `origin` so a consumer need not know this. Text drawn inside an arrowhead shape is measured through the `GlyphMetricsFn` the front end passes in `GapReportOptions`, or sized heuristically when there is none.
+
+### Articulation shapes are embedded once, as SVG, keyed by a report-internal reference
+
+An articulation drawn by a Shape Designer shape is embedded for the reason arrowheads are, in a report-level `shapes` table that each articulation gap references by key, rendered and scaled the same way. The key (`shape-<cmper>`) is likewise the shape's identity in the source and names nothing in the target. The origin is the articulation's handle, the point Finale positions, and the entry says so with `origin`.
+
+An articulation drawn by a font character needs no image: the gap names its `codePoint` and `font`, as a notehead gap does, and its `glyph` when it has a standard SMuFL name.
 
 ### Reference fixtures are named per conversion
 

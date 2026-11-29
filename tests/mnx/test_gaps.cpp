@@ -1001,3 +1001,51 @@ TEST(MnxGapReport, FloatingStaffListMembersOfStaffTextAreOneGap)
     EXPECT_EQ(placements[0]["anchor"], "m1");
     EXPECT_EQ(placements[0]["placement"], "above");
 }
+
+TEST(MnxGapReport, ArticulationsMnxCannotCarryArePositionedText)
+{
+    setupTestDataPaths();
+    const auto [mnx, report] = convertMusxWithGaps("arrow_glyphs.musx");
+    const auto findText = [&](size_t measureIndex, const std::string& id) -> const nlohmann::json* {
+        const auto& measure = mnx.at("parts").at(0).at("measures").at(measureIndex);
+        if (!measure.contains("text")) {
+            return nullptr;
+        }
+        for (const auto& text : measure.at("text")) {
+            if (text.value("id", "") == id) {
+                return &text;
+            }
+        }
+        return nullptr;
+    };
+
+    // An arrow far above its chord is an unrecognized mark. Its character is a Finale optional glyph with no SMuFL
+    // name, so it is written as the character itself.
+    const auto* unrecognized = findText(0, "ev10.artic1.inci0");
+    ASSERT_NE(unrecognized, nullptr);
+    EXPECT_EQ((*unrecognized)["voice"], "s1layer1");
+    ASSERT_EQ((*unrecognized)["text"].size(), 1u);
+    EXPECT_EQ((*unrecognized)["text"].at(0)["text"], "H");
+    const auto* unrecognizedGap = findGap(report, "ev10.artic1.inci0", "articulation");
+    ASSERT_NE(unrecognizedGap, nullptr);
+    EXPECT_EQ((*unrecognizedGap)["extent"], "partial");
+    EXPECT_EQ((*unrecognizedGap)["articulation"]["kind"], "unrecognized");
+    EXPECT_FALSE((*unrecognizedGap)["articulation"].contains("glyph"));
+    EXPECT_EQ((*unrecognizedGap)["articulation"]["codePoint"], 72);
+    EXPECT_EQ(report["fonts"][(*unrecognizedGap)["articulation"]["font"].get<std::string>()]["name"], "Engraver Text T");
+    EXPECT_NE(findGap(report, "ev10.artic1.inci0", "text-formatting"), nullptr);
+
+    // A strum arrow is recognized, but MNX has no marking for it.
+    const auto* strum = findText(1, "ev13.artic2.inci0");
+    ASSERT_NE(strum, nullptr);
+    EXPECT_FALSE(strum->contains("placement"));
+    const auto* strumGap = findGap(report, "ev13.artic2.inci0", "articulation");
+    ASSERT_NE(strumGap, nullptr);
+    EXPECT_EQ((*strumGap)["extent"], "partial");
+    EXPECT_EQ((*strumGap)["articulation"]["kind"], "strum-arrow");
+    EXPECT_EQ((*strumGap)["articulation"]["direction"], "up");
+
+    // The wavy arrow beside its chord is an arpeggio, which MNX carries.
+    EXPECT_EQ(findText(0, "ev9.artic1.inci0"), nullptr);
+    EXPECT_EQ(findGap(report, "ev9.artic1.inci0", "articulation"), nullptr);
+}
