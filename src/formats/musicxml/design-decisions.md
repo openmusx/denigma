@@ -241,6 +241,16 @@ There is no third case to fall back on. Finale attaches a line to noteheads only
 
 Classification stays neutral about all of this. `classify::smartshape::Glissando` reports the two notes and the line, and `SmartShapeClassification::shapeType` reports the source tool; each exporter decides what to call it, because the vocabulary is MusicXML's, not the source's.
 
+### A straight arrow beside a chord is an `<arrow>`, not an `<arpeggiate>`
+
+A wavy arrow left of a chord is an arpeggio sign and exports as `<arpeggiate>`. A straight one in the same place is a strum arrow and exports as `<technical><arrow>` on the chord's first note, with the direction it points, as does a SMuFL strum-direction glyph wherever it is placed. The two signs do not mean the same thing: an arpeggio's arrow gives the order in which the pitches sound, while a strum arrow may point the way the hand moves, and a downstroke on a guitar sounds from low to high. Writing the arrow as an arrow leaves that interpretation to the reader instead of encoding a roll direction that may be reversed.
+
+A straight arrow carries no placement, because it stands beside the chord rather than above or below it; a strum-direction glyph keeps its placement. The `smufl` attribute names the source glyph only when that is a standard SMuFL glyph: a Finale optional glyph such as `arrowUpShort` is not one a reader can look up, and `arrow-direction` already says which way it points.
+
+### An unrecognized articulation is words at its note
+
+An articulation symbol the classifier does not recognize has no MusicXML element, and `<other-articulation>` would claim it is an articulation. It is written instead as a `<direction>` at its note, with Finale's placement: a `<symbol>` when the classifier names a standard SMuFL glyph, and otherwise the character as `<words>` in its source font. When `--all-fonts-available` vouches for the reader's fonts, the character stays words in its font even when it has a SMuFL name, as text does. A Shape Designer shape has no text form and is not written.
+
 ### An ornament attaches to the note sounding under it
 
 A wavy line's endpoint may fall where no entry begins, since these shapes are beat-attached. Denigma resolves such an endpoint to the note whose duration spans that tick, rather than synthesizing the hidden anchor rest that hosts a floating curve endpoint.

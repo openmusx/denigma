@@ -344,6 +344,27 @@ struct Arpeggio
     std::optional<musx::util::ArpeggioSpanCandidate> candidate;
 };
 
+/// @struct StrumArrow
+/// @brief Classification for an arrow that shows which way to strum a chord.
+/// @details A SMuFL strum-direction glyph is one wherever it is placed. A straight arrow is one only when it stands
+/// left of the chord, near its top, and its #ArticulationClassification::placement is then
+/// `VerticalPlacement::NotApplicable`. The direction is the way the glyph points. Notation conventions differ in how
+/// that relates to the order in which the chord's pitches sound.
+struct StrumArrow
+{
+    /// @enum Direction
+    /// @brief The way the arrow points.
+    enum class Direction {
+        Up,
+        Down
+    };
+
+    /// The way the arrow points.
+    Direction direction{};
+    /// Visual style encoded by the source glyph variant.
+    GlyphStyle glyphStyle{};
+};
+
 /// @struct Ornament
 /// @brief Classification for ornament articulation marks.
 struct Ornament
@@ -483,13 +504,23 @@ struct OtherMark
     GlyphStyle glyphStyle{};
 };
 
+/// @struct UnrecognizedMark
+/// @brief Classification for an assigned articulation symbol that no other classification recognizes.
+/// @details #ArticulationClassification::symbol says what the assignment draws, so that an exporter can still draw it.
+struct UnrecognizedMark
+{
+    /// Visual style encoded by the source glyph variant.
+    GlyphStyle glyphStyle{};
+};
+
 } // namespace articulation
 
 /// Variant payload for articulation classification.
 using ArticulationValue = std::variant<std::monostate, articulation::ArticulationMarks, articulation::TechniqueMark, articulation::HarmonMute,
     articulation::PluckedDamp, articulation::StringMute, articulation::Tremolo, articulation::Fermata, articulation::BreathMark,
-    articulation::Caesura, articulation::Arpeggio, articulation::Ornament, articulation::AccordionRegistration, articulation::VerticalEntryBracket,
-    articulation::NoteSlide, articulation::BracketEnclosure, PseudoTie, articulation::OtherMark>;
+    articulation::Caesura, articulation::Arpeggio, articulation::StrumArrow, articulation::Ornament, articulation::AccordionRegistration,
+    articulation::VerticalEntryBracket, articulation::NoteSlide, articulation::BracketEnclosure, PseudoTie, articulation::OtherMark,
+    articulation::UnrecognizedMark>;
 
 /// @struct ArticulationClassification
 /// @brief Result returned by articulation classification.
@@ -502,7 +533,11 @@ struct ArticulationClassification
     musx::dom::MusxInstance<musx::dom::details::ArticulationAssign> assignment;
     /// Resolved placement of the assigned articulation, when classified from an assignment.
     musx::dom::VerticalPlacement placement{musx::dom::VerticalPlacement::NotApplicable};
-    /// SMuFL glyph name associated with the recognized symbol, when available.
+    /// The symbol the assignment draws, a character in its font or a Shape Designer shape, when classified from an
+    /// assignment whose symbol can be determined. For a #articulation::BracketEnclosure, the opening delimiter's.
+    std::optional<musx::dom::others::ArticulationDef::SelectedSymbol> symbol;
+    /// Standard SMuFL glyph name of the recognized symbol, when it has one. A font's optional glyph, such as one of
+    /// Finale's own, is recognized but has none here.
     std::optional<std::string> glyphName;
 
     /// Returns true when the source was recognized as an articulation.
@@ -531,15 +566,18 @@ struct ArticulationClassificationOptions
 };
 
 /// Classifies the articulation assignments of an entry.
-/// @details The result holds one classification per assignment, in assignment order, including assignments that
-/// classify as std::monostate. Hidden assignments are included unless @p options excludes them, and each
-/// classification's assignment tells whether it is hidden. Excluding hidden assignments does not change how the
-/// visible ones classify. The exception is a #articulation::BracketEnclosure, whose two assignments yield one
-/// classification, at the position of the opening delimiter. A delimiter that does not pair with another classifies
-/// as std::monostate.
+/// @details The result holds one classification per assignment, in assignment order. An assignment that draws a
+/// symbol no other classification recognizes, including a delimiter that pairs with no other, classifies as
+/// #articulation::UnrecognizedMark; one whose symbol cannot be determined classifies as std::monostate. Hidden
+/// assignments are included unless @p options excludes them, and each classification's assignment tells whether it
+/// is hidden. Excluding hidden assignments does not change how the visible ones classify. The exception is a
+/// #articulation::BracketEnclosure, whose two assignments yield one classification, at the position of the opening
+/// delimiter.
 std::vector<ArticulationClassification> classifyArticulations(
     const musx::dom::EntryInfoPtr& entryInfo, const ArticulationClassificationOptions& options = {});
 /// Classifies an articulation symbol from a font and character code.
+/// @details An up or down arrow other than a strum-direction glyph is left unclassified, since only its placement beside
+/// a chord shows it to be an #articulation::Arpeggio or an #articulation::StrumArrow.
 ArticulationClassification classifyArticulationSymbol(const musx::dom::MusxInstance<musx::dom::FontInfo>& fontInfo, char32_t symbol);
 
 } // namespace classify

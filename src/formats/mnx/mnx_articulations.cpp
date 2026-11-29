@@ -19,6 +19,7 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -26,6 +27,8 @@
 #include "core/element_ids.h"
 #include "denigma/classify/articulations.h"
 #include "mnx.h"
+#include "mnx_formatted_text.h"
+#include "mnx_gaps.h"
 #include "mnx_mapping.h"
 
 namespace denigma {
@@ -131,12 +134,23 @@ static std::optional<NoteInfoPtr> findArpeggioBoundaryNoteInCurrentPart(
     return findInEntry(fallbackEntry);
 }
 
+/// The grace index that places a marking at @p entryInfo: its reverse grace index for a grace note, zero for a main
+/// note that grace notes precede, and none otherwise.
+static std::optional<unsigned> calcEntryGraceIndex(const EntryInfoPtr& entryInfo)
+{
+    if (entryInfo->graceIndex) {
+        return entryInfo.calcReverseGraceIndex();
+    }
+    if (auto prevEntry = entryInfo.getPreviousSameV(); prevEntry && prevEntry->graceIndex) {
+        return 0;
+    }
+    return std::nullopt;
+}
+
 static void setArpeggioGraceIndex(mnxdom::RhythmicPosition position, const musx::util::ArpeggioSpanCandidate& candidate)
 {
-    if (candidate.sourceEntry->graceIndex) {
-        position.set_graceIndex(candidate.sourceEntry.calcReverseGraceIndex());
-    } else if (auto prevEntry = candidate.sourceEntry.getPreviousSameV(); prevEntry && prevEntry->graceIndex) {
-        position.set_graceIndex(0);
+    if (const auto graceIndex = calcEntryGraceIndex(candidate.sourceEntry)) {
+        position.set_graceIndex(*graceIndex);
     }
 }
 
@@ -380,6 +394,53 @@ static void appendNoteSlide(mnxdom::sequence::Event& mnxEvent, const classify::a
     }
 }
 
+/// Exports an articulation MNX has no marking for. A character is drawn as positioned text at the event, with a
+/// partial gap for what text loses; anything else is a complete gap on the event. (See design-decisions.md.)
+static void appendArticulationFallback(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxMeasure, const EntryInfoPtr& entryInfo,
+    const classify::ArticulationClassification& classification)
+{
+    auto* const gaps = gapCollectorFor(context);
+    const auto& symbol = classification.symbol;
+    if (!symbol || symbol->isShape || !symbol->font || !classification.assignment) {
+        if (gaps) {
+            gaps->add({core::calcEventId(entryInfo), std::nullopt, std::nullopt}, classification);
+        }
+        return;
+    }
+    classify::text::Run run;
+    run.text = musx::util::EnigmaString::toU8(symbol->font->calcDrawnCharacter(symbol->character));
+    run.font = symbol->font->resolve();
+    if (classification.glyphName) {
+        run.glyphNames.push_back(*classification.glyphName);
+    }
+    classify::FormattedText text;
+    text.plainText = run.text;
+    text.runs.push_back(std::move(run));
+
+    const auto id = core::calcArticulationId(classification.assignment, entryInfo);
+    auto positioned = mnxMeasure.ensure_text().append();
+    context->mnxDocument->assignId(positioned, id);
+    positioned.set_or_clear_type(mnxdom::TextType::General);
+    positioned.set_or_clear_staff(context->mnxPartStaffFromStaff(entryInfo.getStaff()).value_or(1));
+    positioned.set_or_clear_placement(enumConvert<mnxdom::Placement>(classification.placement));
+    // The mark belongs to its event, so it is limited to the event's voice.
+    if (!context->current.voice.empty()) {
+        positioned.set_voice(context->current.voice);
+    }
+    const auto elapsed = entryInfo.calcGlobalElapsedDuration();
+    const auto graceIndex = calcEntryGraceIndex(entryInfo);
+    if (elapsed != 0 || graceIndex) {
+        auto position = positioned.ensure_position(mnxFractionFromFraction(elapsed));
+        if (graceIndex) {
+            position.set_graceIndex(*graceIndex);
+        }
+    }
+    setFormattedText(positioned.text(), text, id, *context->mnxDocument, gaps);
+    if (gaps) {
+        gaps->add({id, std::nullopt, std::nullopt}, classification, classify::GapExtent::Partial);
+    }
+}
+
 void processArticulations(const MnxMusxMappingPtr& context, mnxdom::sequence::Event& mnxEvent, const EntryInfoPtr& musxEntryInfo)
 {
     auto mnxPartMeasure = mnxEvent.getEnclosingElement<mnxdom::part::Measure>();
@@ -396,6 +457,8 @@ void processArticulations(const MnxMusxMappingPtr& context, mnxdom::sequence::Ev
                     if constexpr (std::is_same_v<Value, classify::articulation::Fermata>) {
                         if (auto mnxFermata = makeFermata(classified, classified.glyphStyle, classification.placement)) {
                             mnxEvent.set_fermata(mnxFermata.value());
+                        } else {
+                            appendArticulationFallback(context, mnxPartMeasure.value(), musxEntryInfo, classification);
                         }
                     } else if constexpr (std::is_same_v<Value, classify::articulation::BreathMark>) {
                         mnxEvent.ensure_markings().set_breath(makeBreathMark(classified, classification.placement));
@@ -426,11 +489,27 @@ void processArticulations(const MnxMusxMappingPtr& context, mnxdom::sequence::Ev
                         appendNoteSlide(mnxEvent, classified);
                     } else if constexpr (std::is_same_v<Value, classify::articulation::BracketEnclosure>) {
                         /// @todo Enclose the note or rest once MNX can express a bracket enclosure.
+                        if (auto* const gaps = gapCollectorFor(context)) {
+                            const auto anchorId = classified.note ? core::calcNoteId(classified.note) : core::calcEventId(musxEntryInfo);
+                            gaps->add({anchorId, std::nullopt, std::nullopt}, classification);
+                        }
                     } else if constexpr (std::is_same_v<Value, classify::articulation::TechniqueMark>) {
                         auto mnxMarkings = mnxEvent.ensure_markings();
                         if (auto mnxMarking = createEventMarking(mnxMarkings, classified)) {
                             mnxMarking->set_or_clear_placement(enumConvert<mnxdom::Placement>(classification.placement));
+                        } else {
+                            appendArticulationFallback(context, mnxPartMeasure.value(), musxEntryInfo, classification);
                         }
+                    } else if constexpr (std::is_same_v<Value, classify::articulation::HarmonMute>
+                                         || std::is_same_v<Value, classify::articulation::PluckedDamp>
+                                         || std::is_same_v<Value, classify::articulation::StringMute>
+                                         || std::is_same_v<Value, classify::articulation::Ornament>
+                                         || std::is_same_v<Value, classify::articulation::AccordionRegistration>
+                                         || std::is_same_v<Value, classify::articulation::StrumArrow>
+                                         || std::is_same_v<Value, classify::articulation::OtherMark>
+                                         || std::is_same_v<Value, classify::articulation::UnrecognizedMark>) {
+                        /// @todo Export each of these with its own marking as MNX gains one.
+                        appendArticulationFallback(context, mnxPartMeasure.value(), musxEntryInfo, classification);
                     }
                 },
                 classification.value);

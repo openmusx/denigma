@@ -68,6 +68,10 @@ std::vector<DynamicSpan> findDynamicSpans(const musx::util::EnigmaTextChunk& chu
 /// their font-specific mappings.
 std::optional<std::string> glyphNameForFont(const std::shared_ptr<musx::dom::FontInfo>& font, char32_t codepoint);
 
+/// Returns @p glyphName when it is a standard SMuFL glyph, and nullopt for a font's optional glyph, which a reader
+/// cannot look up by name. A classifier recognizes optional glyphs by name but reports only standard ones.
+std::optional<std::string> reportedGlyphName(std::optional<std::string> glyphName);
+
 /// Recognizes visible expression text that is exactly one simple metronome equation, such as
 /// "♩ = 120", across any number of font runs. Each character is resolved against its own font.
 /// Returns the displayed equation with an empty #expression::MetronomeMark::tempo, which the

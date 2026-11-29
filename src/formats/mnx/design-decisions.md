@@ -96,6 +96,14 @@ MNX has slurs, ties, ottavas, dynamic wedges, arpeggios and non-arpeggio bracket
 
 A beat-attached slur is a gap as well. The MNX slur path hosts the entry-attached slurs Finale normally creates, whose endpoints name their events; a beat-attached slur names positions, and hosting it would mean choosing the events those positions coincide with. That is roadmap work, and until it is done the slur is reported rather than dropped, as is an entry-attached slur whose other end coincides with no event.
 
+### An articulation MNX has no marking for is positioned text at its event
+
+An articulation that MNX cannot mark, whether recognized (a string mute, an ornament, a strum arrow) or not, is still visible in the output when Finale draws it with a font character. It becomes a positioned-text object of type `general` in the part measure, at its event's staff, position, grace index and voice, with Finale's placement. The character is a SMuFL glyph when the classifier names one and otherwise the character itself, with a formatting gap for its font, as staff text is. A partial `articulation` gap anchored to the text carries the classification, which is everything text loses: what the mark means and that it belongs to the event rather than to a beat. This follows the rule for staff text, which is exported even when its specialized meaning is unavailable.
+
+An articulation drawn by a Shape Designer shape has no text form, so it is a complete gap on its event, with the shape embedded in the report. A bracket enclosure is a complete gap on the note it surrounds, because two delimiters around a note are not text at a position.
+
+A strum arrow is text rather than an `arpeggio`. An arpeggio would draw a wavy line the source does not have, and its direction could contradict the strum, since a strum arrow may point the way the hand moves rather than the way the pitches rise (see the MusicXML design decisions). A wavy arrow beside a chord is an arpeggio sign and is exported as one.
+
 ## Lyrics
 
 ### A word extension's extender names a target only when Finale names a later entry

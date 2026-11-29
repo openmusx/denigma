@@ -33,6 +33,7 @@
 #include "denigma/classify/articulations.h"
 #include "mx/api/LevelData.h"
 #include "mx/api/MarkData.h"
+#include "musicxml_formatted_text.h"
 
 using namespace musx::dom;
 
@@ -85,6 +86,20 @@ mx::api::MarkData fallbackMarkData(
     } else {
         markData.name = std::string(fallbackName);
     }
+    return markData;
+}
+
+mx::api::MarkData musicXmlStrumArrow(const classify::articulation::StrumArrow& arrow, const classify::ArticulationClassification& classification)
+{
+    auto markData = musicXmlMark(mx::api::MarkType::arrow, classification.placement);
+    // The mark's name gives the arrow-direction, and the source glyph, when it has a SMuFL name, the exact symbol.
+    switch (arrow.direction) {
+    case classify::articulation::StrumArrow::Direction::Up: markData.name = "arrowOpenUp"; break;
+    case classify::articulation::StrumArrow::Direction::Down: markData.name = "arrowOpenDown"; break;
+    }
+    auto arrowData = mx::api::ArrowMarkData{};
+    arrowData.smufl = classification.glyphName;
+    markData.choice = std::move(arrowData);
     return markData;
 }
 
@@ -146,6 +161,22 @@ mx::api::MarkType musicXmlFermataType(const classify::articulation::Fermata& fer
 }
 
 namespace {
+
+/// The words that draw an articulation's character: a `<symbol>` when the classifier names its SMuFL glyph, and
+/// otherwise the character in its own font. The classification's symbol must be a character.
+std::vector<mx::api::WordsChoice> musicXmlArticulationWords(
+    const MusicXmlMusxMapping& context, const classify::ArticulationClassification& classification)
+{
+    const auto& font = classification.symbol->font;
+    mx::api::WordsData words;
+    words.fontData = context.musicXmlFontDataFromFontInfo(*font, MusicXmlFontFamilyFallback::Music);
+    words.text = musx::util::EnigmaString::toU8(font->calcDrawnCharacter(classification.symbol->character));
+    // A reader vouched to have every font gets the source character itself, as text does. (See design-decisions.md.)
+    if (classification.glyphName && !context.denigmaContext->allFontsAvailable) {
+        return {mx::api::WordsChoice(musicXmlSymbolFromWords(words, font, *classification.glyphName))};
+    }
+    return {mx::api::WordsChoice(std::move(words))};
+}
 
 void appendOrnament(mx::api::NoteData& note, const classify::articulation::Ornament& ornament, VerticalPlacement placement)
 {
@@ -274,6 +305,8 @@ void processArticulations(MusicXmlMusxMapping& context, mx::api::StaffData& staf
                     if (classified.candidate) {
                         appendArpeggioCandidate(context, classified.candidate.value());
                     }
+                } else if constexpr (std::is_same_v<Value, classify::articulation::StrumArrow>) {
+                    note.noteAttachmentData.marks.emplace_back(musicXmlStrumArrow(classified, classification));
                 } else if constexpr (std::is_same_v<Value, classify::articulation::VerticalEntryBracket>) {
                     if (const auto candidate = musx::util::calcNonArpeggioSpanForAssignment(entryInfo, classification.assignment)) {
                         appendArpeggioCandidate(context, candidate.value());
@@ -281,6 +314,13 @@ void processArticulations(MusicXmlMusxMapping& context, mx::api::StaffData& staf
                 } else if constexpr (std::is_same_v<Value, classify::PseudoTie>) {
                     if (classified.type == classify::PseudoTie::Type::LaissezVibrer) {
                         deferPseudoLvTies(context, entryInfo);
+                    }
+                } else if constexpr (std::is_same_v<Value, classify::articulation::UnrecognizedMark>) {
+                    // Words cannot draw a Shape Designer shape.
+                    if (classification.symbol && !classification.symbol->isShape && classification.symbol->font) {
+                        appendDirection(classification.placement, [&](mx::api::DirectionData& direction) {
+                            appendMusicXmlWordsRun(direction, musicXmlArticulationWords(context, classification));
+                        });
                     }
                 } else if constexpr (std::is_same_v<Value, classify::articulation::OtherMark>) {
                     note.noteAttachmentData.marks.emplace_back(fallbackMarkData(musicXmlOtherMarkType(classified), classification, "unmapped mark"));

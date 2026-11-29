@@ -3,6 +3,7 @@
 # this target from a front end (CLI, WASM, tests) that writes reports.
 add_denigma_internal_library(denigma_gap_report
     ${CMAKE_CURRENT_LIST_DIR}/gap_report.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/gap_report_articulations.cpp
     ${CMAKE_CURRENT_LIST_DIR}/gap_report_chords.cpp
     ${CMAKE_CURRENT_LIST_DIR}/gap_report_expressions.cpp
     ${CMAKE_CURRENT_LIST_DIR}/gap_report_formatted_text.cpp

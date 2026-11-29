@@ -23,6 +23,7 @@
 #include <string_view>
 #include <utility>
 
+#include "denigma/classify/articulations.h"
 #include "denigma/classify/chords.h"
 #include "denigma/classify/expressions.h"
 #include "denigma/classify/formatted_text.h"
@@ -102,14 +103,40 @@ private:
     json m_fretboards = json::object();
 };
 
+/// @class ShapeTable
+/// @brief The Shape Designer shapes a report embeds once each, keyed by a reference the payloads that draw them carry.
+///
+/// The key is minted here from the shape's identity in the source and names nothing in the target document; see
+/// design-decisions.md.
+class ShapeTable
+{
+public:
+    explicit ShapeTable(GlyphMetricsFn glyphMetrics)
+        : m_glyphMetrics(std::move(glyphMetrics))
+    {}
+
+    /// @brief Returns the reference of @p shape, adding the image on first use.
+    /// @return An empty string when there is no shape or it renders nothing.
+    std::string reference(const musx::dom::MusxInstance<musx::dom::others::ShapeDef>& shape);
+
+    /// @brief The table as a JSON object, empty when no shape was referenced.
+    [[nodiscard]] json toJson() const;
+
+private:
+    GlyphMetricsFn m_glyphMetrics;
+    std::map<std::string, std::string> m_svgByReference;
+};
+
 /// @brief The report-level tables that payloads reference by key.
 struct ReportTables
 {
     ArrowheadTable arrowheads;
     FontTable fonts;
     FretboardTable fretboards;
+    ShapeTable shapes;
 };
 
+json articulationJson(const classify::ArticulationClassification& articulation, ReportTables& tables);
 json chordJson(const classify::ChordSymbolClassification& chord, FretboardTable& fretboards);
 json noteheadJson(const classify::NoteheadClassification& notehead, FontTable& fonts);
 json expressionJson(const classify::ExpressionClassification& expression, FontTable& fonts);
