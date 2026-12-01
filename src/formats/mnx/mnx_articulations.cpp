@@ -560,6 +560,8 @@ void processArticulations(
                         if (const auto mnxFermata = makeFermata(classified, classified.glyphStyle, classification.placement)) {
                             mnxFullMeasureRest.set_fermata(mnxFermata.value());
                         }
+                    } else if constexpr (std::is_same_v<Value, classify::articulation::BracketEnclosure>) {
+                        mnxFullMeasureRest.ensure_markings().ensure_enclosure(enumConvert<mnxdom::BracketEnclosureSymbol>(classified.type));
                     }
                 },
                 classification.value);

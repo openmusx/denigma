@@ -1050,8 +1050,8 @@ TEST(MusicXmlNotes, NoteheadParenthesesFromEnclosingArticulations)
     const auto score = loadScoreData(outputPath);
     ASSERT_TRUE(score);
 
-    // The fixture's cases occupy entries 60 to 102; see test_articulations.cpp. The hidden enclosure (entry 93) is not
-    // written, and the brackets (entry 70) and the rest cases (entries 94 to 102) are written as levels; see
+    // The fixture's cases occupy entries 60 to 102 and 190; see test_articulations.cpp. The hidden enclosure (entry 93)
+    // is not written, and the brackets (entry 70) and the rest cases (entries 94 to 102 and 190) are written as levels; see
     // LevelFromEnclosingArticulations.
     const std::set<std::string> expectedIds = {
         "ev60n1", // legacy Maestro parentheses
@@ -1112,6 +1112,7 @@ TEST(MusicXmlNotes, LevelFromEnclosingArticulations)
         {"ev97", Kind::Parentheses},  // at the bottom of the rest's window
         {"ev99", Kind::Parentheses},  // just under the top of the rest's window
         {"ev102", Kind::Parentheses}, // delimiters centered on the rest and offset
+        {"ev190", Kind::Parentheses}, // parentheses around a full-measure rest
     };
     std::map<std::string, Kind> actualLevels;
     for (const auto& part : score->parts) {

@@ -102,7 +102,7 @@ A beat-attached slur is a gap as well. The MNX slur path hosts the entry-attache
 
 An articulation that MNX cannot mark, whether recognized (a string mute, an ornament, a strum arrow) or not, is still visible in the output when Finale draws it with a font character. It becomes a positioned-text object of type `general` in the part measure, at its event's staff, position, grace index and voice, with Finale's placement. The character is a SMuFL glyph when the classifier names one and otherwise the character itself, with a formatting gap for its font, as staff text is. A partial `articulation` gap anchored to the text carries the classification, which is everything text loses: what the mark means and that it belongs to the event rather than to a beat. This follows the rule for staff text, which is exported even when its specialized meaning is unavailable.
 
-An articulation drawn by a Shape Designer shape has no text form, so it is a complete gap on its event, with the shape embedded in the report. A bracket enclosure is written as the `markings.enclosure` of the note, kit note, or rest it surrounds. An MNX note enclosure also surrounds the displayed accidental, while Finale's delimiters may sit between the accidental and the notehead; the classifier does not tell the two apart, so every enclosure is written the same way. An enclosure around a full-measure rest is not written, because MNX gives a full-measure rest no markings.
+An articulation drawn by a Shape Designer shape has no text form, so it is a complete gap on its event, with the shape embedded in the report. A bracket enclosure is written as the `markings.enclosure` of the note, kit note, rest, or full-measure rest it surrounds. An MNX note enclosure also surrounds the displayed accidental, while Finale's delimiters may sit between the accidental and the notehead; the classifier does not tell the two apart, so every enclosure is written the same way.
 
 A strum arrow is text rather than an `arpeggio`. An arpeggio would draw a wavy line the source does not have, and its direction could contradict the strum, since a strum arrow may point the way the hand moves rather than the way the pitches rise (see the MusicXML design decisions). A wavy arrow beside a chord is an arpeggio sign and is exported as one.
 
@@ -200,7 +200,7 @@ Each of these is omitted on purpose. Revisit one if Finale data turns out to car
 - `multi-note-tremolo.individualDuration`: derivable from `marks` and `outer`.
 - `ottava.placement`: Finale draws an ottava where convention puts it, which is what `auto` means.
 - `ottava.voice`: Finale ottavas apply to the whole staff.
-- `page.layout` and `system.layoutChanges`: a Finale system has one staff configuration, and each system already names its layout.
+- `page.layout`: each system already names its layout.
 - `dynamic-group.visuallyContinues`: the spec asks readers to derive it from `position` and `end`.
 - `dynamic-group.staffEnd`: Finale hairpins do not cross staves.
 - `slur.sideEnd`: Finale has no mid-slur side change.

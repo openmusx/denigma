@@ -582,8 +582,9 @@ TEST(MnxSequences, StrippedUnderscoresWriteAnUntargetedExtender)
 
 TEST(MnxSequences, BracketEnclosuresFromEnclosingArticulations)
 {
-    // The fixture's cases occupy entries 60 to 102; see test_articulations.cpp. The hidden enclosure (entry 93) is not
-    // written. An enclosure around a note is on the note, and one around a rest is on the rest. The fixture overfills
+    // The fixture's cases occupy entries 60 to 102 and 190; see test_articulations.cpp. The hidden enclosure (entry 93)
+    // is not written. An enclosure around a note is on the note, and one around a rest is on the rest. Entry 190 is a
+    // full-measure rest, which has no id, so it is keyed by its measure. The fixture overfills
     // a measure, so it is exported without validation.
     setupTestDataPaths();
     std::filesystem::path inputPath;
@@ -618,6 +619,7 @@ TEST(MnxSequences, BracketEnclosuresFromEnclosingArticulations)
         {"ev97", "parentheses"},   // at the bottom of the rest's window
         {"ev99", "parentheses"},   // just under the top of the rest's window
         {"ev102", "parentheses"},  // delimiters centered on the rest and offset
+        {"P1.m14", "parentheses"}, // parentheses around a full-measure rest
     };
     std::map<std::string, std::string> actualEnclosures;
     const auto collect = [&](const std::string& id, const nlohmann::json& object) {
@@ -645,6 +647,9 @@ TEST(MnxSequences, BracketEnclosuresFromEnclosingArticulations)
         for (const auto& measure : part["measures"]) {
             for (const auto& sequence : measure["sequences"]) {
                 collectContent(sequence["content"]);
+                if (sequence.contains("fullMeasure")) {
+                    collect(measure["id"].get<std::string>(), sequence["fullMeasure"]);
+                }
             }
         }
     }

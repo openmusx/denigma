@@ -2786,6 +2786,10 @@
       <startEntry>187</startEntry>
       <endEntry>189</endEntry>
     </frameSpec>
+    <frameSpec cmper="58" inci="0">
+      <startEntry>190</startEntry>
+      <endEntry>190</endEntry>
+    </frameSpec>
     <fretInst cmper="1">
       <numFrets>20</numFrets>
       <numStrings>6</numStrings>
@@ -3569,6 +3573,18 @@
     </measSpec>
     <measSpec cmper="13" part="1" shared="true"/>
     <measSpec cmper="13" part="2" shared="true"/>
+    <measSpec cmper="14">
+      <width>288</width>
+      <beats>3</beats>
+      <divbeat>1024</divbeat>
+      <dispBeats>5</dispBeats>
+      <dispDivbeat>512</dispDivbeat>
+      <posMode>beatchartPlusPos</posMode>
+      <barline>normal</barline>
+      <leftBarline>default</leftBarline>
+    </measSpec>
+    <measSpec cmper="14" part="1" shared="true"/>
+    <measSpec cmper="14" part="2" shared="true"/>
     <measExprAssign cmper="8" inci="0">
       <textExprID>4</textExprID>
       <horzEvpuOff>-66</horzEvpuOff>
@@ -4431,7 +4447,7 @@
     </staffSystemSpec>
     <staffSystemSpec cmper="1" part="1" shared="false">
       <startMeas>1</startMeas>
-      <endMeas>14</endMeas>
+      <endMeas>15</endMeas>
       <horzPercent>29333</horzPercent>
       <ssysPercent>100</ssysPercent>
       <staffHeight>5248</staffHeight>
@@ -4443,7 +4459,7 @@
     </staffSystemSpec>
     <staffSystemSpec cmper="1" part="2" shared="false">
       <startMeas>1</startMeas>
-      <endMeas>14</endMeas>
+      <endMeas>15</endMeas>
       <horzPercent>29292</horzPercent>
       <ssysPercent>100</ssysPercent>
       <staffHeight>5248</staffHeight>
@@ -4467,7 +4483,7 @@
     </staffSystemSpec>
     <staffSystemSpec cmper="3">
       <startMeas>12</startMeas>
-      <endMeas>14</endMeas>
+      <endMeas>15</endMeas>
       <horzPercent>40851</horzPercent>
       <ssysPercent>100</ssysPercent>
       <staffHeight>5248</staffHeight>
@@ -5677,6 +5693,18 @@
       <vertOff>-6</vertOff>
       <numSlursAvoided>-1</numSlursAvoided>
     </articAssign>
+    <articAssign entnum="190" inci="0">
+      <articDef>1</articDef>
+      <horzOff>-21</horzOff>
+      <vertOff>-6</vertOff>
+      <numSlursAvoided>-1</numSlursAvoided>
+    </articAssign>
+    <articAssign entnum="190" inci="1">
+      <articDef>2</articDef>
+      <horzOff>34</horzOff>
+      <vertOff>-6</vertOff>
+      <numSlursAvoided>-1</numSlursAvoided>
+    </articAssign>
     <baselinesChords cmper1="0" cmper2="0">
       <basedisp>144</basedisp>
     </baselinesChords>
@@ -5971,6 +5999,11 @@
       <clefID>0</clefID>
       <clefPercent>75</clefPercent>
       <frame1>27</frame1>
+    </gfhold>
+    <gfhold cmper1="1" cmper2="14">
+      <clefID>0</clefID>
+      <clefPercent>75</clefPercent>
+      <frame1>58</frame1>
     </gfhold>
     <gfhold cmper1="2" cmper2="1">
       <clefID>0</clefID>
@@ -8380,7 +8413,7 @@
         <isValid/>
       </note>
     </entry>
-    <entry entnum="189" prev="188" next="0">
+    <entry entnum="189" prev="188" next="190">
       <dura>1024</dura>
       <numNotes>1</numNotes>
       <isValid/>
@@ -8393,6 +8426,15 @@
         <harmAlt>0</harmAlt>
         <isValid/>
       </note>
+    </entry>
+    <entry entnum="190" prev="189" next="0">
+      <dura>4096</dura>
+      <numNotes>0</numNotes>
+      <isValid/>
+      <floatRest/>
+      <articDetail/>
+      <beam/>
+      <sorted/>
     </entry>
   </entries>
   <texts>
