@@ -413,6 +413,34 @@ TEST(MusicXmlLyrics, PlaceholderAndDuplicateSyllables)
     }
 }
 
+TEST(MusicXmlLyrics, StandardSymbolFontLyricsAreUnicodeText)
+{
+    setupTestDataPaths();
+
+    // symbol_font_text.enigmaxml sets lyric_placeholders.enigmaxml's Verse 1 in Symbol, as Greek typed
+    // in that font, and its Verse 2 in SymbolGreek, a symbol font no published table describes.
+    const auto score = loadScoreData(exportMusicXmlFixture("symbol_font_text.enigmaxml"));
+    ASSERT_TRUE(score.has_value());
+    ASSERT_FALSE(score->parts.empty());
+
+    const auto hasFamily = [](const mx::api::FontData& font, std::string_view family) {
+        return std::find(font.fontFamily.begin(), font.fontFamily.end(), family) != font.fontFamily.end();
+    };
+    for (const auto& lyricFont : score->defaults.lyricFonts) {
+        EXPECT_FALSE(hasFamily(lyricFont.font, "Symbol")) << "Symbol text is exported as Unicode, so no font is named for it";
+    }
+
+    const auto& note = firstNoteAt(*score, 0, 0);
+    const auto& verse1 = findLyric(note.lyrics, "verse", "1");
+    EXPECT_EQ(verse1.text, "\xCE\x9A\xCF\x85"); // Κυ
+    EXPECT_FALSE(hasFamily(verse1.printData.fontData, "Symbol"));
+    EXPECT_EQ(findLyric(firstNoteAt(*score, 0, 1).lyrics, "verse", "1").text, "\xCF\x81\xCE\xB9"); // ρι
+
+    const auto& verse2 = findLyric(note.lyrics, "verse", "2");
+    EXPECT_EQ(verse2.text, "as");
+    EXPECT_TRUE(hasFamily(verse2.printData.fontData, "SymbolGreek")) << "unmapped symbol text keeps its font";
+}
+
 TEST(MusicXmlLyrics, StrippedUnderscoresWriteABareExtend)
 {
     setupTestDataPaths();

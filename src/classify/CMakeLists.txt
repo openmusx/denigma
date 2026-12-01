@@ -24,7 +24,8 @@ set(DENIGMA_CLASSIFY_SOURCES
 
 # The dependencies here are deliberately kept as light as possible.
 # Be careful about adding dependencies to this or to its dependencies.
-# Classifiers intentionally depend on musxdom plus smufl_mapping. They should
+# Classifiers intentionally depend on musxdom plus smufl_mapping (and denigma_symbol_fonts,
+# which adds nothing else). They should
 # not depend on json, pugixml, text metrics, zip, or full denigma_utils.
 
 add_denigma_internal_library(denigma_classify MUSX_PCH ${DENIGMA_CLASSIFY_SOURCES})
@@ -34,5 +35,6 @@ target_link_libraries(denigma_classify
         musx
     PRIVATE
         smufl_mapping
+        denigma_symbol_fonts
         denigma_utf8
 )

@@ -23,6 +23,7 @@
 #include "musicxml.h"
 
 #include <algorithm>
+#include <set>
 #include <string>
 #include <utility>
 #include <variant>
@@ -30,6 +31,7 @@
 #include "denigma/classify/chords.h"
 #include "musicxml_formatted_text.h"
 #include "utils/stringutils.h"
+#include "utils/symbol_fonts.h"
 
 #include "mx/api/ChordData.h"
 #include "mx/api/DirectionData.h"
@@ -160,6 +162,15 @@ void processChords(MusicXmlMusxMapping& context, mx::api::StaffData& staff, cons
     for (const auto& [assignment, position, classification] : classify::classifyChordAssignments(assignments, keySignature, keyContext)) {
         const auto& suffix = classification.suffix;
         if (classification.showSuffix && suffix.hasUnrecognizedGlyphs) {
+            std::set<std::string> unmappedFonts;
+            for (const auto& element : assignment->getChordSuffix()) {
+                if (element->font && !element->isNumber && utils::isUnmappedSymbolCharacter(*element->font, element->symbol)) {
+                    unmappedFonts.insert(element->font->getName());
+                }
+            }
+            for (const auto& fontName : unmappedFonts) {
+                ++context.unmappedSymbolTextCounts[fontName];
+            }
             context.logMessage(
                 LogMsg() << "Chord suffix " << assignment->suffixId << " in measure " << musxMeasure->getCmper() << " contains unrecognized glyphs.",
                 MessageSeverity::Verbose);
@@ -170,20 +181,27 @@ void processChords(MusicXmlMusxMapping& context, mx::api::StaffData& staff, cons
 
         // <harmony> requires a root, so a chord that hides its root shows only printed text. Its
         // visible suffix becomes words; see the unrepresentable-chord entry in design-decisions.md.
+        // Each stretch of the suffix in its own font becomes its own words, so a symbol-font glyph
+        // keeps the font it is drawn in.
         if (!classification.showRoot) {
-            auto words = mx::api::WordsData{};
+            std::vector<mx::api::WordsData> runs;
             if (classification.showSuffix) {
-                words.text = suffix.calcText();
+                for (const auto& fontRun : suffix.fontRuns) {
+                    if (fontRun.text.empty()) {
+                        continue;
+                    }
+                    auto& words = runs.emplace_back();
+                    words.text = fontRun.text;
+                    if (fontRun.font) {
+                        words.fontData = context.musicXmlFontDataFromFontInfo(*fontRun.font);
+                    }
+                }
             }
-            if (words.text.empty()) {
+            if (runs.empty()) {
                 continue;
             }
-            const auto suffixElements = assignment->getChordSuffix();
-            if (!suffixElements.empty() && suffixElements.front()->font) {
-                words.fontData = context.musicXmlFontDataFromFontInfo(*suffixElements.front()->font);
-            }
             direction.placement = mx::api::Placement::above;
-            appendMusicXmlWordsRun(direction, std::vector<mx::api::WordsData>{std::move(words)});
+            appendMusicXmlWordsRun(direction, std::move(runs));
             staff.directions.emplace_back(std::move(direction));
             continue;
         }
@@ -198,6 +216,12 @@ void processChords(MusicXmlMusxMapping& context, mx::api::StaffData& staff, cons
         chord.chordKind = suffix.quality ? enumConvert<mx::api::ChordKind>(*suffix.quality) : mx::api::ChordKind::other;
         if (classification.showSuffix) {
             chord.text = suffix.calcText();
+            // A suffix character no Unicode character stands for reads as intended only in its own
+            // font, so the kind names that font. A suffix that changes font cannot name one, and an
+            // ordinary suffix is left to the reader's chord-symbol style.
+            if (suffix.hasUnrecognizedGlyphs && suffix.fontRuns.size() == 1 && suffix.fontRuns.front().font) {
+                chord.componentFonts.kind = context.musicXmlFontDataFromFontInfo(*suffix.fontRuns.front().font);
+            }
             for (const auto& degree : suffix.degrees) {
                 auto extension = mx::api::Extension{};
                 extension.extensionType = enumConvert<mx::api::ExtensionType>(degree.type);

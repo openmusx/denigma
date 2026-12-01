@@ -31,6 +31,7 @@
 #include <utility>
 
 #include "smufl_mapping.h"
+#include "utils/symbol_fonts.h"
 
 namespace denigma {
 namespace classify {
@@ -473,6 +474,55 @@ void classifyText(ChordSuffixClassification& result)
     }
 }
 
+/// The Unicode text one suffix element draws, including its prefix.
+struct ChordSuffixElementText
+{
+    std::string text;
+    /// True when the text is the element's own character code, which reads as intended only in the
+    /// element's font. False when a glyph mapping turned the code into the Unicode character it draws.
+    bool usesFontCode{};
+};
+
+/// Sets @p hasUnrecognizedGlyphs when the element is a glyph no known mapping resolves.
+ChordSuffixElementText chordSuffixElementText(const musx::dom::others::ChordSuffixElement& element, bool& hasUnrecognizedGlyphs)
+{
+    std::string result = prefixText(element.prefix);
+    const auto resolved = [&result](std::string_view text) { return ChordSuffixElementText{result.append(text), false}; };
+    if (element.isNumber) {
+        return {result + std::to_string(static_cast<uint32_t>(element.symbol)), true};
+    }
+
+    const char32_t drawnSymbol = element.font ? element.font->calcDrawnCharacter(element.symbol) : element.symbol;
+    if (element.font && !element.font->calcIsSMuFL()) {
+        const auto glyphs = smufl_mapping::getAllLegacyGlyphInfo(element.font->getName(), drawnSymbol);
+        for (const auto* glyph : glyphs) {
+            if (const auto text = unicodeTextForGlyph(glyph->name)) {
+                return resolved(*text);
+            }
+        }
+    }
+    const auto glyphName = element.font ? smufl_mapping::getGlyphNameForFont(element.font->getName(), drawnSymbol, element.font->calcIsSMuFL(),
+                                              smufl_mapping::SmuflGlyphSource::Finale)
+                                        : nullptr;
+    if (glyphName) {
+        if (const auto text = unicodeTextForGlyph(*glyphName)) {
+            return resolved(*text);
+        }
+    }
+    if (element.font) {
+        if (const auto character = utils::standardSymbolFontCharacter(*element.font, element.symbol)) {
+            return resolved(musx::util::EnigmaString::toU8(*character));
+        }
+        if (utils::isUnmappedSymbolCharacter(*element.font, element.symbol)) {
+            hasUnrecognizedGlyphs = true;
+        }
+    }
+    if (element.symbol >= 0xE000 && element.symbol <= 0xF8FF) {
+        hasUnrecognizedGlyphs = true;
+    }
+    return {result + musx::util::EnigmaString::toU8(element.symbol), true};
+}
+
 } // namespace
 
 std::string ChordSuffixClassification::calcText() const
@@ -495,6 +545,7 @@ ChordSuffixClassification classifyChordSuffix(const musx::dom::MusxInstanceList<
 {
     ChordSuffixClassification result;
     std::optional<musx::dom::Evpu> previousVerticalOffset;
+    std::string leadingResolvedText;
     for (const auto& element : suffix) {
         const auto position = suffixStringPosition(element->ydisp, element->font);
         if (!previousVerticalOffset || *previousVerticalOffset != element->ydisp) {
@@ -502,40 +553,29 @@ ChordSuffixClassification classifyChordSuffix(const musx::dom::MusxInstanceList<
         }
         previousVerticalOffset = element->ydisp;
         auto& string = result.strings.back().text;
-        string += prefixText(element->prefix);
-        if (element->isNumber) {
-            string += std::to_string(static_cast<uint32_t>(element->symbol));
+        const auto elementText = chordSuffixElementText(*element, result.hasUnrecognizedGlyphs);
+        string += elementText.text;
+        // Unicode text reads the same in any font, so a resolved glyph joins the run beside it. A
+        // character code starts a new run where its font changes.
+        auto& runs = result.fontRuns;
+        if (!elementText.usesFontCode) {
+            if (runs.empty()) {
+                leadingResolvedText += elementText.text;
+            } else {
+                runs.back().text += elementText.text;
+            }
             continue;
         }
-
-        const char32_t drawnSymbol = element->font ? element->font->calcDrawnCharacter(element->symbol) : element->symbol;
-        if (element->font && !element->font->calcIsSMuFL()) {
-            bool resolvedLegacyGlyph{};
-            const auto glyphs = smufl_mapping::getAllLegacyGlyphInfo(element->font->getName(), drawnSymbol);
-            for (const auto* glyph : glyphs) {
-                if (const auto text = unicodeTextForGlyph(glyph->name)) {
-                    string += *text;
-                    resolvedLegacyGlyph = true;
-                    break;
-                }
-            }
-            if (resolvedLegacyGlyph) {
-                continue;
-            }
+        const auto sameFont = [&](const chord::SuffixFontRun& run) {
+            return run.font == element->font || (run.font && element->font && run.font->isSame(*element->font));
+        };
+        if (runs.empty() || !sameFont(runs.back())) {
+            runs.push_back(chord::SuffixFontRun{std::exchange(leadingResolvedText, {}), element->font});
         }
-        const auto glyphName = element->font ? smufl_mapping::getGlyphNameForFont(element->font->getName(), drawnSymbol, element->font->calcIsSMuFL(),
-                                                   smufl_mapping::SmuflGlyphSource::Finale)
-                                             : nullptr;
-        if (glyphName) {
-            if (const auto text = unicodeTextForGlyph(*glyphName)) {
-                string += *text;
-                continue;
-            }
-        }
-        if (element->symbol >= 0xE000 && element->symbol <= 0xF8FF) {
-            result.hasUnrecognizedGlyphs = true;
-        }
-        string += musx::util::EnigmaString::toU8(element->symbol);
+        runs.back().text += elementText.text;
+    }
+    if (!leadingResolvedText.empty()) {
+        result.fontRuns.push_back(chord::SuffixFontRun{std::move(leadingResolvedText), suffix.empty() ? nullptr : suffix.front()->font});
     }
     const auto text = result.calcText();
     result.hasOuterParentheses = hasOuterParentheses(text);

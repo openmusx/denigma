@@ -110,6 +110,7 @@ target_link_libraries(denigma_musicxml
     PRIVATE
         denigma_format_enigmaxml
         denigma_font_names
+        denigma_symbol_fonts
         mx
         musx
 )

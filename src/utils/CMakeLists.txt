@@ -16,6 +16,19 @@ target_link_libraries(denigma_font_names
         smufl_mapping
 )
 
+# Symbol-font text: the standard symbol-font tables and the test for glyph codes no Unicode
+# character stands for. Classifiers use it, so it stays as light as they are.
+add_denigma_internal_library(denigma_symbol_fonts MUSX_PCH
+    ${CMAKE_CURRENT_LIST_DIR}/symbol_fonts.cpp
+)
+target_link_libraries(denigma_symbol_fonts
+    PUBLIC
+        musx
+    PRIVATE
+        denigma_utf8
+        smufl_mapping
+)
+
 add_denigma_internal_library(denigma_smufl_support MUSX_PCH
     ${CMAKE_CURRENT_LIST_DIR}/smufl_support.cpp
 )

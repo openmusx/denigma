@@ -1491,6 +1491,66 @@ TEST(FormattedTextClassification, DropsHiddenTextAndSplitsWithinAChunk)
     EXPECT_EQ(text.runs[2].text, "b");
 }
 
+TEST(FormattedTextClassification, ConvertsStandardSymbolFontText)
+{
+    const auto context = makeTextExpressionContext(
+        "^fontid(0)^size(12)^nfx(0)Kurie elehson", ExpressionCategoryType::Misc, {}, false, "Symbol", others::FontDefinition::SYMBOL_CHARSET_MAC);
+    const auto text = classifyFormattedText(context.def->getRawTextCtx(SCORE_PARTID));
+
+    const std::string greek = musx::util::EnigmaString::fromU8(u8"\u039A\u03C5\u03C1\u03B9\u03B5 \u03B5\u03BB\u03B5\u03B7\u03C3\u03BF\u03BD");
+    EXPECT_EQ(text.plainText, greek);
+    ASSERT_EQ(text.runs.size(), 1);
+    EXPECT_EQ(text.runs[0].text, greek);
+    EXPECT_EQ(text.runs[0].symbolText, text::SymbolText::Converted);
+    EXPECT_FALSE(text.runs[0].isGlyphRun());
+}
+
+TEST(FormattedTextClassification, FlagsStandardSymbolFontCodesWithoutAUnicodeCharacter)
+{
+    // Symbol's 0x60 is a radical extender, a glyph fragment with no Unicode character of its own.
+    const auto context = makeTextExpressionContext(
+        "^fontid(0)^size(12)^nfx(0)a`b", ExpressionCategoryType::Misc, {}, false, "Symbol", others::FontDefinition::SYMBOL_CHARSET_MAC);
+    const auto text = classifyFormattedText(context.def->getRawTextCtx(SCORE_PARTID));
+
+    ASSERT_EQ(text.runs.size(), 1);
+    EXPECT_EQ(text.runs[0].text, musx::util::EnigmaString::fromU8(u8"\u03B1`\u03B2"));
+    EXPECT_EQ(text.runs[0].symbolText, text::SymbolText::Unmapped);
+}
+
+TEST(FormattedTextClassification, FlagsTextInAnUndescribedSymbolFont)
+{
+    const auto context = makeTextExpressionContext(
+        "^fontid(0)^size(12)^nfx(0)#Anw scw'men", ExpressionCategoryType::Misc, {}, false, "SymbolGreek", others::FontDefinition::SYMBOL_CHARSET_MAC);
+    const auto text = classifyFormattedText(context.def->getRawTextCtx(SCORE_PARTID));
+
+    ASSERT_EQ(text.runs.size(), 1);
+    EXPECT_EQ(text.runs[0].text, "#Anw scw'men");
+    EXPECT_EQ(text.runs[0].symbolText, text::SymbolText::Unmapped);
+}
+
+TEST(FormattedTextClassification, TreatsTextInADescribedLegacyMusicFontAsText)
+{
+    // A legacy music font that smufl-mapping describes draws ordinary text where its table names no glyph.
+    const auto context = makeTextExpressionContext(
+        "^fontid(0)^size(12)^nfx(0)Swing", ExpressionCategoryType::Misc, {}, false, "JazzText", others::FontDefinition::SYMBOL_CHARSET_MAC);
+    const auto text = classifyFormattedText(context.def->getRawTextCtx(SCORE_PARTID));
+
+    ASSERT_FALSE(text.runs.empty());
+    for (const auto& run : text.runs) {
+        EXPECT_EQ(run.symbolText, text::SymbolText::None) << run.text;
+    }
+}
+
+TEST(FormattedTextClassification, LeavesAFontNamedSymbolWithATextCharsetAlone)
+{
+    const auto context = makeTextExpressionContext("^fontid(0)^size(12)^nfx(0)Kurie", ExpressionCategoryType::Misc, {}, false, "Symbol");
+    const auto text = classifyFormattedText(context.def->getRawTextCtx(SCORE_PARTID));
+
+    ASSERT_EQ(text.runs.size(), 1);
+    EXPECT_EQ(text.runs[0].text, "Kurie");
+    EXPECT_EQ(text.runs[0].symbolText, text::SymbolText::None);
+}
+
 TEST(FormattedTextClassification, ReportsInsertsAsTheirOwnRuns)
 {
     const auto context = makeTextExpressionContext(

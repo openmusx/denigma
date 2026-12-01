@@ -205,6 +205,12 @@ The numerals may also be a music font's own digit glyphs, such as Maestro's smal
 
 When any digit of a metronome number comes from a music font's digit glyph rather than an ASCII digit, Denigma writes no font on `<metronome>` or `<per-minute>`. `<per-minute>` can only hold ASCII digits, and the source font draws something else at those codepoints (in Maestro, its large time-signature numerals), so naming it would show the wrong glyphs to a reader that has the font. Its point size is a music-font size and would misstate the text size for a reader that does not. The reader's default metronome style shows the number as intended. Finale's own export names the legacy font here; this is a deliberate difference. A number typed as ASCII digits keeps its font as usual, since that font then draws exactly what the page shows.
 
+### Text in a standard symbol font becomes the Unicode it draws
+
+A symbol font's character codes select glyphs. As text, they are whatever Latin-1 characters share those codes, so Greek typed in Symbol reads "Kurie" everywhere except in a program that has a symbol-encoded Symbol font and draws the text with it. When a published vendor table defines a symbol font's encoding, Denigma exports the text as the Unicode characters the font draws, and names no font family for it, since naming the font would ask a reader that has it to draw that Unicode in a symbol encoding. Only Symbol and Zapf Dingbats qualify; their tables are Adobe's, from unicode.org. A code the table assigns only a Corporate Use code point is left as its code.
+
+No other symbol font is converted. A font's encoding is a fact only its vendor can state, so a mapping Denigma wrote for any other font would be a guess that Denigma must maintain indefinitely, and fonts like this are effectively unlimited. Wingdings has no published mapping file, and fonts such as SymbolGreek encode Greek with context-dependent diacritics that no character table can express. Their text keeps its codes and its font family, as Finale's own export does, so a reader that has the font still draws it and a post-processor can find it by font name. Each such font is reported once per export with a count of its runs, and the gap report marks those runs `unmapped`. A legacy music font that smufl-mapping describes is never reported: its table names its music glyphs, and the characters it does not name are ordinary text. A chord suffix in such a font names it on `<kind>`, which Finale's export does not, when the whole suffix is in that font. An ordinary suffix names no font, so the reader's own chord-symbol style still applies, and a suffix that changes font partway cannot name one, since `<kind>` holds the whole suffix as one string.
+
 ### Words keep the spaces at their ends
 
 A `<words>` element whose text begins or ends with a space is written with `xml:space="preserve"`. Finale splits text at every font change and Denigma splits it again around music-font characters, so the space separating "Adagio espressivo" from the ♩ that follows, or "più" from its dynamic, is the last character of a run. An importer that trims the ends of each element would join the two. Leading and trailing line breaks do not count: they are returns left at the end of Finale text, and an importer is better left free to drop them.
@@ -276,9 +282,17 @@ Omitting is not merely conservative. `mx::core::SmuflWavyLineGlyphName` repairs 
 ### A chord symbol MusicXML cannot represent is written as words
 
 When a chord symbol cannot be represented as `<harmony>`, Denigma writes its visible text as
-`<words>` in a `<direction>` at the chord's position, in the font of the suffix's first element.
-The text stays visible to every reader without claiming harmonic content MusicXML cannot express.
-Finale's own export also writes text in this situation.
+`<words>` in a `<direction>` at the chord's position. The text stays visible to every reader
+without claiming harmonic content MusicXML cannot express. Finale's own export also writes text in
+this situation.
+
+Each stretch of the suffix in one font becomes its own `<words>`, in that font. A suffix can change
+font partway, such as a letter in a text font followed by an arrow in a symbol font. Finale's export
+writes the whole suffix in the first font, which turns the arrow into whatever letter its code is in
+the text font. Keeping each font lets a reader that has the symbol font draw the arrow, and keeps the
+font name for anyone who post-processes the text. A glyph that Denigma resolves to Unicode, such as
+a flat in a music font, reads the same in any font, so it stays in the words beside it rather than
+starting words of its own in the music font.
 
 A chord that hides its root is the case that arises. Finale lets a chord hide its root and still
 show its suffix, which is how a score prints plain text, such as "Un." for a unison passage, on the

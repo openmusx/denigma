@@ -571,6 +571,14 @@ TEST(MnxSequences, PlaceholderAndDuplicateSyllables)
     EXPECT_EQ(lyricLinesOf(mnx, "ev25")["v2"], nlohmann::json::parse(R"({"text": "", "extender": {"target": "ev27"}})"));
 }
 
+TEST(MnxSequences, StandardSymbolFontLyricsAreUnicodeText)
+{
+    // See tests/musicxml/test_lyrics.cpp for symbol_font_text.enigmaxml.
+    const auto mnx = exportMnxFixture("symbol_font_text.enigmaxml");
+    EXPECT_EQ(lyricLinesOf(mnx, "ev17")["v1"]["text"], "\xCE\x9A\xCF\x85"); // Κυ
+    EXPECT_EQ(lyricLinesOf(mnx, "ev17")["v2"]["text"], "as");
+}
+
 TEST(MnxSequences, StrippedUnderscoresWriteAnUntargetedExtender)
 {
     // See tests/test_lyrics.cpp for lyric_underscores.enigmaxml.

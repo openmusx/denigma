@@ -59,11 +59,21 @@ struct Insert
     std::vector<std::string> parameters;
 };
 
+/// @enum SymbolText
+/// @brief How a text run's characters relate to a symbol font, whose character codes select glyphs.
+enum class SymbolText {
+    None,      ///< The run's font is not a symbol font, or every character in it is ordinary text.
+    Converted, ///< The run's font is a standard symbol font, and #Run::text is the Unicode text it draws.
+    Unmapped   ///< #Run::text holds glyph codes that no Unicode character stands for; only the source font draws them.
+               ///< In a standard symbol font, the characters its table does map are converted around them.
+};
+
 /// @struct Run
 /// @brief One stretch of formatted text in a single font, holding either text or music glyphs.
 struct Run
 {
     /// @brief Visible UTF-8 text of the run. For a glyph run, the source characters the glyphs came from.
+    /// For a run whose #symbolText is SymbolText::Converted, the Unicode text the font draws.
     std::string text;
     /// @brief Document-independent snapshot of the run's font.
     musx::dom::ResolvedFontInfo font;
@@ -78,6 +88,8 @@ struct Run
     int tracking{};
     /// @brief Parser chunk ordinal; split runs from one substitution share this value.
     size_t sourceChunk{};
+    /// @brief For a text run, how its characters relate to a symbol font. Always SymbolText::None for a glyph run.
+    SymbolText symbolText{SymbolText::None};
 
     /// @brief True when the run is music glyphs rather than text.
     [[nodiscard]] bool isGlyphRun() const noexcept { return !glyphNames.empty(); }

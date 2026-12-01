@@ -788,6 +788,89 @@ TEST(MusicXmlChordFixture, HiddenRootWritesTheSuffixAsWords)
     EXPECT_FALSE(hasAny(collect(allHidden, "direction[direction-type/words]", "direction-type/words")));
 }
 
+TEST(MusicXmlChordFixture, HiddenRootWordsKeepEachSuffixFont)
+{
+    setupTestDataPaths();
+    // The fixture's hidden-root chord spells "Un." in one font. Drawing its period in Wingdings
+    // instead gives a suffix that changes font partway, as an ison letter with an arrow does.
+    const auto xml = convertEditedMusicXmlFixture("chords.musx", [](pugi::xml_document& source) {
+        auto fonts = source.select_node("//others/fontName[last()]").node();
+        ASSERT_TRUE(fonts);
+        auto wingdings = fonts.parent().insert_child_after("fontName", fonts);
+        wingdings.append_attribute("cmper") = "900";
+        wingdings.append_child("charsetBank").text() = "Mac";
+        wingdings.append_child("charsetVal").text() = "4095";
+        wingdings.append_child("name").text() = "Wingdings";
+        auto period = source.select_node("//chordSuffix[@cmper='180'][@inci='2']").node();
+        ASSERT_TRUE(period);
+        period.child("suffix").text() = "226";
+        period.child("fontID").text() = "900";
+    });
+    pugi::xml_document document;
+    ASSERT_TRUE(document.load_string(xml.c_str()));
+
+    const auto words = document.select_nodes("//direction/direction-type[words]");
+    ASSERT_EQ(words.size(), 1);
+    const auto runs = words.first().node().select_nodes("words");
+    ASSERT_EQ(runs.size(), 2);
+    const auto first = runs[0].node();
+    const auto second = runs[1].node();
+    EXPECT_STREQ(first.text().get(), "Un");
+    EXPECT_STRNE(first.attribute("font-family").value(), "Wingdings");
+    // Wingdings has no Unicode table, so the glyph code stays in the font that draws it.
+    EXPECT_STREQ(second.text().get(), "\xC3\xA2");
+    EXPECT_STREQ(second.attribute("font-family").value(), "Wingdings");
+}
+
+TEST(MusicXmlChordFixture, SymbolFontSuffixNamesItsFontOnKind)
+{
+    setupTestDataPaths();
+    const auto addWingdings = [](pugi::xml_document& source) {
+        auto fonts = source.select_node("//others/fontName[last()]").node();
+        ASSERT_TRUE(fonts);
+        auto wingdings = fonts.parent().insert_child_after("fontName", fonts);
+        wingdings.append_attribute("cmper") = "900";
+        wingdings.append_child("charsetBank").text() = "Mac";
+        wingdings.append_child("charsetVal").text() = "4095";
+        wingdings.append_child("name").text() = "Wingdings";
+    };
+    // The fixture's "Un." chord, with its root shown and its suffix moved into Wingdings.
+    const auto showRootWithSuffixFonts = [&](std::initializer_list<const char*> fontIds) {
+        return [&addWingdings, fontIds](pugi::xml_document& source) {
+            addWingdings(source);
+            auto assignment = source.select_node("//chordAssign[suffix='180']").node();
+            ASSERT_TRUE(assignment);
+            assignment.append_child("showRoot");
+            int index = 0;
+            for (const auto* fontId : fontIds) {
+                const auto path = "//chordSuffix[@cmper='180'][@inci='" + std::to_string(index++) + "']";
+                auto element = source.select_node(path.c_str()).node();
+                ASSERT_TRUE(element);
+                element.child("fontID").text() = fontId;
+            }
+        };
+    };
+    const auto kindOfUn = [](const std::string& xml) {
+        pugi::xml_document document;
+        EXPECT_TRUE(document.load_string(xml.c_str()));
+        return document.select_node("//harmony/kind[@text='Un.']").node();
+    };
+
+    const auto allWingdings = kindOfUn(convertEditedMusicXmlFixture("chords.musx", showRootWithSuffixFonts({"900", "900", "900"})));
+    ASSERT_TRUE(allWingdings);
+    EXPECT_STREQ(allWingdings.attribute("font-family").value(), "Wingdings");
+
+    // A suffix that changes font cannot name one font for the whole kind.
+    const auto mixed = kindOfUn(convertEditedMusicXmlFixture("chords.musx", showRootWithSuffixFonts({"27", "27", "900"})));
+    ASSERT_TRUE(mixed);
+    EXPECT_FALSE(mixed.attribute("font-family"));
+
+    // An ordinary suffix leaves its font to the reader's chord-symbol style.
+    const auto ordinary = kindOfUn(convertEditedMusicXmlFixture("chords.musx", showRootWithSuffixFonts({})));
+    ASSERT_TRUE(ordinary);
+    EXPECT_FALSE(ordinary.attribute("font-family"));
+}
+
 TEST(MusicXmlMeasures, HiddenEndingIsNotPrinted)
 {
     setupTestDataPaths();

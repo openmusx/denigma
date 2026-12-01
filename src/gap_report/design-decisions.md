@@ -120,6 +120,10 @@ Version 4 adds the report-level `fretboards` table and the optional `fretboard` 
 
 Every text run names its font, and a document uses a handful of fonts across thousands of runs, so writing the font object at each run made fonts most of a text-heavy report. The report therefore carries a `fonts` table, and a run, a formatting gap, a notehead or a line character names its font by key. The table follows the arrowhead table: the key (`<n>`, numbered from 1 in order of first use, with no prefix because it always sits in a field named `font`) is minted by the serializer, names nothing in the target document, and is opaque to a consumer.
 
+### A text run states how it relates to a symbol font
+
+A run's optional `symbolText` is `converted` when the run's font is a standard symbol font and its text is the Unicode that font draws, and `unmapped` when the text holds symbol-font codes that no Unicode character stands for, so it displays as intended only where that font is installed. A run with neither omits the key. `unmapped` is what a consumer needs in order to find text that the source font alone can show, which the font table's `isSymbolFont` cannot tell it: most symbol-font text is music glyphs or ordinary text that exports correctly. The MusicXML design decisions explain which fonts are converted.
+
 ### Fretboards are written once, in a report-level table
 
 In Finale a fretboard belongs to the chord assignment: the chord shows it or does not, and the diagram comes from a fretboard group shared by every chord on the same root. A fretboard is therefore not a gap of its own. The chord-symbol gap names it with a `fretboard` key, and the report's `fretboards` table holds each distinct fretboard once. The table follows the fonts table. The key (`<n>`, numbered from 1 in order of first use) is minted by the serializer, names nothing in the target document, and is opaque to a consumer. As with fonts, fretboards that serialize identically share a key, so no source identifier reaches the report.
