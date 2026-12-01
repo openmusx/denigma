@@ -273,7 +273,7 @@ mnxdom::sequence::Note createNormalNote(const MnxMusxMappingPtr& context, mnxdom
         auto acciDisp = mnxNote.ensure_accidentalDisplay(musxNote->showAcci);
         acciDisp.set_or_clear_force(musxNote->freezeAcci);
         if (musxNote->parenAcci) {
-            acciDisp.ensure_enclosure(mnxdom::AccidentalEnclosureSymbol::Parentheses);
+            acciDisp.ensure_enclosure(mnxdom::BracketEnclosureSymbol::Parentheses);
         }
     }
     const auto musxEntry = musxNote.getEntryInfo()->getEntry();

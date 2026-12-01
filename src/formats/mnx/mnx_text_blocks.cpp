@@ -51,8 +51,7 @@ void processMeasureTexts(const MnxMusxMappingPtr& context, const MusxInstance<ot
         const auto id = core::calcMeasureTextId(assignment);
         auto positioned = mnxMeasure.ensure_text().append();
         context->mnxDocument->assignId(positioned, id);
-        positioned.set_or_clear_staff(mnxStaffNumber.value_or(1));
-        positioned.set_or_clear_placement(enumConvert<mnxdom::Placement>(classification.placement));
+        setMultiStaffPosition(positioned, mnxStaffNumber, classification.placement, std::nullopt, MnxStaffPolicy::AlwaysInMultistaff);
         if (classification.position != musx::util::Fraction{}) {
             positioned.ensure_position(mnxFractionFromFraction(classification.position));
         }

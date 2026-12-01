@@ -441,7 +441,7 @@ namespace {
 /// Loads notehead_enclosures.enigmaxml, derived from timesigs_independent.musx. Each case is one entry with delimiter
 /// articulations offset relative to what they may enclose, mostly quarter notes with manually positioned delimiters.
 /// Other cases cover chords with a second, grace notes, delimiters centered by Finale, whole and double whole notes,
-/// hidden delimiters, and rests.
+/// hidden delimiters, and rests. Entry 190, alone in the last measure, is an enclosed full-measure rest.
 DocumentPtr loadEnclosureFixture()
 {
     setupTestDataPaths();
@@ -534,6 +534,7 @@ TEST(ArticulationClassification, ClassifiesRestEnclosures)
         { 38, Type::Parentheses, "at the bottom of the rest's window" },
         { 40, Type::Parentheses, "just under the top of the rest's window" },
         { 43, Type::Parentheses, "delimiters centered on the rest and offset" },
+        { 131, Type::Parentheses, "parentheses around a full-measure rest" },
     };
     // clang-format on
     for (const auto& expected : expectedEnclosures) {

@@ -38,6 +38,14 @@ clef's line is not restated, and a reader places the notes off by the distance t
 (`custom_staves_1.musx`, measures 3, 5 and 6). Finale's own export does the same. Write the clef with
 its new line where the line changes.
 
+## Notehead brackets
+
+MusicXML 4.0 has no notehead brackets, so brackets around a note are written as `<level bracket="yes"/>` (see
+design-decisions.md). w3c-cg/musicxml#736, still open as of 2026-12-01, adds `bracket` to `<notehead>` in MusicXML 4.1 and says that
+notehead parentheses and brackets enclose any displayed accidentals and augmentation dots, as the MNX bracket enclosure
+does. Once it merges and `mx::api` can write the attribute, write brackets around a note as `<notehead bracket="yes">`.
+An enclosed rest keeps `<level>`, because a rest has no notehead.
+
 ## Hidden staves
 
 Open question: how to export a staff that Finale hides. A staff can be hidden by its own Force Hide

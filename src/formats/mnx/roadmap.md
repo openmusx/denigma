@@ -38,3 +38,16 @@ Recognized technique text remains general text with a partial expression gap. MN
 ## Custom text-frame shapes in the gap report
 
 A text block can be framed by a Shape Designer shape instead of the standard rectangle, and the text-block gaps say only `hasCustomShape`. The report already embeds Shape Designer arrowheads as SVG in a report-level table keyed by a reference (see the gap report's design decisions), and a frame shape could go in the same kind of table, with the frame naming its key. Two questions come first. Whether Finale scales the shape to the frame or draws it at its own size has to be established from fixtures before any geometry is reported. And the arrowhead table's unit, staff spaces, suits measure text but not page text, which lives in page space; whichever unit is used, the entry states it with `unit` and `origin`, as arrowheads do.
+
+## Staff changes within a system
+
+MNX schema 63 adds `system.staffChanges`, which replaces the sources of one layout staff from a start position, and
+optionally until an end position, within the system. The exporter writes none, so every system shows the sources of
+its layout throughout.
+
+## Tablature
+
+MNX schema 63 adds `note.tab` (string and optional fret) and `part-measure.stringConfigs` (the tuning of each string).
+The exporter writes neither, so the notes of a Finale tablature staff carry only their pitch. `mnxdom` does not model
+`stringConfigs` yet (see its `MNX_GAPS.md`), so a note's string cannot yet be paired with a tuning in the same
+document.

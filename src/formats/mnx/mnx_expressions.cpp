@@ -298,12 +298,9 @@ void appendGeneralText(const MnxMusxMappingPtr& context, mnxdom::part::Measure& 
     auto positioned = mnxMeasure.ensure_text().append();
     context->mnxDocument->assignId(positioned, id);
     positioned.set_or_clear_type(enumConvert<mnxdom::TextType>(classification.type));
-    positioned.set_or_clear_staff(mnxStaffNumber.value_or(1));
-    positioned.set_or_clear_placement(enumConvert<mnxdom::Placement>(placement));
     const auto entryInfo = asgn->calcAssociatedEntry();
-    if (const auto voice = calcExpressionVoice(asgn, mnxStaffNumber, entryInfo)) {
-        positioned.set_voice(*voice);
-    }
+    setMultiStaffPosition(
+        positioned, mnxStaffNumber, placement, calcExpressionVoice(asgn, mnxStaffNumber, entryInfo), MnxStaffPolicy::OmitFirstUnlessVoiced);
     if (asgn->eduPosition) {
         positioned.ensure_position(mnxFractionFromEdu(asgn->eduPosition));
     }
@@ -382,13 +379,8 @@ void appendDynamic(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxM
     if (const auto graceIndex = calcExpressionGraceIndex(context, asgn, entryInfo)) {
         mnxDynamic.position().set_graceIndex(*graceIndex);
     }
-    mnxDynamic.set_or_clear_placement(mnxMultiStaffPlacementFromVerticalPlacement(mnxStaffNumber, placement));
-    if (const auto voice = calcExpressionVoice(asgn, mnxStaffNumber, entryInfo)) {
-        mnxDynamic.set_staff(mnxStaffNumber.value_or(1));
-        mnxDynamic.set_voice(*voice);
-    } else if (mnxStaffNumber > 1) { // we get better import results not specifying the 1st staff number: this could become an option
-        mnxDynamic.set_staff(mnxStaffNumber.value());
-    }
+    setMultiStaffPosition(
+        mnxDynamic, mnxStaffNumber, placement, calcExpressionVoice(asgn, mnxStaffNumber, entryInfo), MnxStaffPolicy::OmitFirstUnlessVoiced);
 }
 
 void attachFermata(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxMeasure, std::optional<int> mnxStaffNumber,

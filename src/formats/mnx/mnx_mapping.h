@@ -23,6 +23,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <string>
 
 #include "core/denigma.h"
 #include "denigma/classify/expressions.h"
@@ -56,6 +57,43 @@ mnxdom::FractionValue mnxFractionFromSmartShapeEndPoint(const MusxInstance<smart
 int mnxStaffPosition(const MusxInstance<others::Staff>& staff, int musxStaffPosition);
 
 mnxdom::MultiStaffPlacement mnxMultiStaffPlacementFromVerticalPlacement(const std::optional<int>& mnxStaffNumber, VerticalPlacement placement);
+
+/// @brief When an object positioned against a part's staves names its staff.
+enum class MnxStaffPolicy {
+    OmitFirstUnlessVoiced, ///< Staff 1 is omitted, so the object applies to the whole part, unless a voice is named.
+    AlwaysInMultistaff,    ///< Every staff of a multistaff part is named, because the object belongs to that staff alone.
+};
+
+/// @brief Sets the placement, staff, and voice of a part-measure dynamic or positioned text.
+/// @param mnxObject The dynamic or positioned text.
+/// @param mnxStaffNumber The staff within the part, or nullopt for a single-staff part.
+/// @param placement The placement relative to that staff.
+/// @param voice The voice the object is limited to, if any.
+/// @param staffPolicy Whether staff 1 of a multistaff part is named when no voice is.
+template <typename MnxObject>
+void setMultiStaffPosition(MnxObject& mnxObject, const std::optional<int>& mnxStaffNumber, VerticalPlacement placement,
+    const std::optional<std::string>& voice, MnxStaffPolicy staffPolicy)
+{
+    mnxObject.set_or_clear_placement(mnxMultiStaffPlacementFromVerticalPlacement(mnxStaffNumber, placement));
+    if (voice) {
+        mnxObject.set_staff(mnxStaffNumber.value_or(1));
+        mnxObject.set_voice(*voice);
+        return;
+    }
+    switch (staffPolicy) {
+    case MnxStaffPolicy::OmitFirstUnlessVoiced:
+        // Importers handle a part-wide object on staff 1 better than one naming it.
+        if (mnxStaffNumber > 1) {
+            mnxObject.set_staff(mnxStaffNumber.value());
+        }
+        break;
+    case MnxStaffPolicy::AlwaysInMultistaff:
+        if (mnxStaffNumber) {
+            mnxObject.set_staff(mnxStaffNumber.value());
+        }
+        break;
+    }
+}
 
 } // namespace detail
 } // namespace mnx
