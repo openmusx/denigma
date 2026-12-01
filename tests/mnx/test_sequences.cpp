@@ -23,6 +23,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <set>
 #include <string>
 
@@ -577,4 +578,75 @@ TEST(MnxSequences, StrippedUnderscoresWriteAnUntargetedExtender)
     const auto lines = lyricLinesOf(mnx, "ev13");
     EXPECT_EQ(lines["v1"], nlohmann::json::parse(R"({"text": "It", "type": "whole", "extender": {}})")) << lines.dump(4);
     EXPECT_EQ(lines["v2"], nlohmann::json::parse(R"({"text": "", "extender": {}})")) << lines.dump(4);
+}
+
+TEST(MnxSequences, BracketEnclosuresFromEnclosingArticulations)
+{
+    // The fixture's cases occupy entries 60 to 102; see test_articulations.cpp. The hidden enclosure (entry 93) is not
+    // written. An enclosure around a note is on the note, and one around a rest is on the rest. The fixture overfills
+    // a measure, so it is exported without validation.
+    setupTestDataPaths();
+    std::filesystem::path inputPath;
+    copyInputToOutput("notehead_enclosures.enigmaxml", inputPath);
+    ArgList args = {DENIGMA_NAME, "export", pathString(inputPath), "--mnx", "--no-validate"};
+    checkStderr({"Processing", pathString(inputPath.filename())},
+        [&]() { EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0) << "export to mnx: " << pathString(inputPath); });
+    nlohmann::json mnx;
+    openJson(inputPath.parent_path() / (inputPath.stem().string() + ".mnx"), mnx);
+    const std::map<std::string, std::string> expectedEnclosures = {
+        {"ev60n1", "parentheses"}, // legacy Maestro parentheses
+        {"ev61n1", "parentheses"}, // closing delimiter at the vertical tolerance from the opening
+        {"ev63n1", "parentheses"}, // at the bottom of the note's window
+        {"ev65n1", "parentheses"}, // just under the top of the note's window
+        {"ev70n1", "brackets"},    // brackets around a note
+        {"ev74n1", "parentheses"}, // lower note of a chord with a second
+        {"ev74n2", "parentheses"}, // upper note of a chord with a second
+        {"ev75n1", "parentheses"}, // SMuFL notehead parentheses
+        {"ev76n1", "parentheses"}, // SMuFL accidental parentheses
+        {"ev78n1", "parentheses"}, // closing delimiter assigned first
+        {"ev79n1", "parentheses"}, // grace note
+        {"ev80n1", "parentheses"}, // closing delimiter right of a grace-size notehead's center
+        {"ev82n1", "parentheses"}, // lower note of a chord with a second, closer to the handle than the upper note
+        {"ev83n1", "parentheses"}, // delimiters centered on the notehead and offset
+        {"ev85n1", "parentheses"}, // centered delimiters on a second drawn left of the primary notehead column
+        {"ev87n1", "parentheses"}, // closing delimiter right of a whole notehead's center
+        {"ev89n1", "parentheses"}, // closing delimiter right of a double whole notehead's center
+        {"ev91n1", "parentheses"}, // manually positioned delimiters on a second drawn left of the primary notehead column
+        {"ev94", "parentheses"},   // parentheses around a floating rest
+        {"ev95", "parentheses"},   // parentheses around a positioned rest
+        {"ev96", "brackets"},      // brackets around a rest
+        {"ev97", "parentheses"},   // at the bottom of the rest's window
+        {"ev99", "parentheses"},   // just under the top of the rest's window
+        {"ev102", "parentheses"},  // delimiters centered on the rest and offset
+    };
+    std::map<std::string, std::string> actualEnclosures;
+    const auto collect = [&](const std::string& id, const nlohmann::json& object) {
+        if (object.contains("markings") && object["markings"].contains("enclosure")) {
+            actualEnclosures.emplace(id, object["markings"]["enclosure"]["symbol"].get<std::string>());
+        }
+    };
+    // Grace notes and tuplets nest their events in content of their own.
+    const std::function<void(const nlohmann::json&)> collectContent = [&](const nlohmann::json& contents) {
+        for (const auto& content : contents) {
+            if (content.contains("content")) {
+                collectContent(content["content"]);
+            }
+            if (content.contains("rest")) {
+                collect(content["id"].get<std::string>(), content["rest"]);
+            }
+            for (const auto* key : {"notes", "kitNotes"}) {
+                for (const auto& note : content.value(key, nlohmann::json::array())) {
+                    collect(note["id"].get<std::string>(), note);
+                }
+            }
+        }
+    };
+    for (const auto& part : mnx["parts"]) {
+        for (const auto& measure : part["measures"]) {
+            for (const auto& sequence : measure["sequences"]) {
+                collectContent(sequence["content"]);
+            }
+        }
+    }
+    EXPECT_EQ(actualEnclosures, expectedEnclosures);
 }

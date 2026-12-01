@@ -4,7 +4,7 @@
 # FORCE keeps these pins authoritative over stale values cached by earlier
 # configures (including in consumer build trees that FetchContent denigma).
 
-set(MNXDOM_GIT_TAG_OR_BRANCH "068f414e0c152783d81e40d301a0cddbaf20a7d2" CACHE STRING "" FORCE)
+set(MNXDOM_GIT_TAG_OR_BRANCH "de5bebba563ed50b9f0b613075c5c572e1d8e214" CACHE STRING "" FORCE)
 set(MUSXDOM_GIT_TAG_OR_BRANCH "937af8682b4491a53edb9b01e2453684ed1b26b5" CACHE STRING "" FORCE)
 set(SMUFL_MAPPING_GIT_TAG_OR_BRANCH "1b8fbe43d82328f56111c76dd515a3c4a0032971" CACHE STRING "" FORCE)
 set(MX_GIT_TAG_OR_BRANCH "9fb573808552229595b2fda074a661809ecf061e" CACHE STRING "" FORCE)

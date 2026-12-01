@@ -45,10 +45,8 @@ void appendHairpin(const MnxMusxMappingPtr&, mnxdom::part::Measure& mnxMeasure, 
     /// @todo Perhaps get smarter about setting start/end grace index using situational heuristics
     mnxDynamic.position().set_graceIndex(0);        // always after grace notes
     mnxDynamic.end().position().set_graceIndex(0);  // always after grace notes
-    mnxDynamic.set_or_clear_placement(mnxMultiStaffPlacementFromVerticalPlacement(mnxStaffNumber, shape->calcVerticalPlacementForBeatAttached()));
-    if (mnxStaffNumber > 1) { // we get better import results not specifying the 1st staff number: this could become an option
-        mnxDynamic.set_staff(mnxStaffNumber.value());
-    }
+    setMultiStaffPosition(
+        mnxDynamic, mnxStaffNumber, shape->calcVerticalPlacementForBeatAttached(), std::nullopt, MnxStaffPolicy::OmitFirstUnlessVoiced);
 }
 
 /// @brief A hidden shape draws nothing, so losing it loses nothing.

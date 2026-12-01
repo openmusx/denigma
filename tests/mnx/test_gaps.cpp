@@ -260,7 +260,8 @@ TEST(MnxGapReport, MusxToMnxJsonExportsStaffTextWithFormattingAndSemanticGaps)
     EXPECT_EQ(text["text"][0]["text"], "pizz.");
     EXPECT_FALSE(text.contains("type"));
     EXPECT_FALSE(text.contains("position"));
-    EXPECT_FALSE(text.contains("staff"));
+    // Text limited to a voice names its staff, as a dynamic does.
+    EXPECT_EQ(text["staff"], 1);
     EXPECT_FALSE(text["text"][0].contains("style"));
 
     const auto report = nlohmann::json::parse(denigma::serializeGapReport(collector, {{"denigma", "TEST", "abc123"}, {}}));

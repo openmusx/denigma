@@ -76,6 +76,11 @@ BEGIN_ENUM_CONVERSION(details::Bracket::BracketStyle, mnxdom::LayoutSymbol)
     case details::Bracket::BracketStyle::Unknown7: return mnxdom::LayoutSymbol::NoSymbol;
 END_ENUM_CONVERSION
 
+BEGIN_ENUM_CONVERSION(classify::articulation::BracketEnclosure::Type, mnxdom::BracketEnclosureSymbol)
+    case classify::articulation::BracketEnclosure::Type::Parentheses: return mnxdom::BracketEnclosureSymbol::Parentheses;
+    case classify::articulation::BracketEnclosure::Type::Brackets: return mnxdom::BracketEnclosureSymbol::Brackets;
+END_ENUM_CONVERSION
+
 BEGIN_ENUM_CONVERSION(classify::articulation::BreathMark::Type, mnxdom::BreathMarkSymbol)
     case classify::articulation::BreathMark::Type::Unspecified: return mnxdom::BreathMarkSymbol::Auto;
     case classify::articulation::BreathMark::Type::Comma: return mnxdom::BreathMarkSymbol::Comma;

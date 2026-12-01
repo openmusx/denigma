@@ -394,6 +394,37 @@ static void appendNoteSlide(mnxdom::sequence::Event& mnxEvent, const classify::a
     }
 }
 
+/// Encloses the note, kit note, or rest of the event that the enclosure surrounds. Returns false when the event has
+/// no such target.
+static bool appendBracketEnclosure(mnxdom::sequence::Event& mnxEvent, const classify::articulation::BracketEnclosure& enclosure)
+{
+    const auto symbol = enumConvert<mnxdom::BracketEnclosureSymbol>(enclosure.type);
+    if (!enclosure.note) {
+        if (auto mnxRest = mnxEvent.rest()) {
+            mnxRest->ensure_markings().ensure_enclosure(symbol);
+            return true;
+        }
+        return false;
+    }
+    const auto noteId = core::calcNoteId(enclosure.note);
+    const auto encloseIn = [&](auto mnxNotes) {
+        if (mnxNotes) {
+            for (size_t x = 0; x < mnxNotes->size(); x++) {
+                if (auto mnxNote = mnxNotes->at(x); mnxNote.id_or("") == noteId) {
+                    mnxNote.ensure_markings().ensure_enclosure(symbol);
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    // The enclosed note is either a regular note or a kit note, so it is looked for in each list.
+    if (encloseIn(mnxEvent.notes())) {
+        return true;
+    }
+    return encloseIn(mnxEvent.kitNotes());
+}
+
 /// Exports an articulation MNX has no marking for. A character is drawn as positioned text at the event, with a
 /// partial gap for what text loses; anything else is a complete gap on the event. (See design-decisions.md.)
 static void appendArticulationFallback(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxMeasure, const EntryInfoPtr& entryInfo,
@@ -421,12 +452,10 @@ static void appendArticulationFallback(const MnxMusxMappingPtr& context, mnxdom:
     auto positioned = mnxMeasure.ensure_text().append();
     context->mnxDocument->assignId(positioned, id);
     positioned.set_or_clear_type(mnxdom::TextType::General);
-    positioned.set_or_clear_staff(context->mnxPartStaffFromStaff(entryInfo.getStaff()).value_or(1));
-    positioned.set_or_clear_placement(enumConvert<mnxdom::Placement>(classification.placement));
+    const auto mnxStaffNumber = context->currPartStaves.size() > 1 ? context->mnxPartStaffFromStaff(entryInfo.getStaff()) : std::optional<int>{};
     // The mark belongs to its event, so it is limited to the event's voice.
-    if (!context->current.voice.empty()) {
-        positioned.set_voice(context->current.voice);
-    }
+    const auto voice = context->current.voice.empty() ? std::optional<std::string>{} : std::optional<std::string>{context->current.voice};
+    setMultiStaffPosition(positioned, mnxStaffNumber, classification.placement, voice, MnxStaffPolicy::AlwaysInMultistaff);
     const auto elapsed = entryInfo.calcGlobalElapsedDuration();
     const auto graceIndex = calcEntryGraceIndex(entryInfo);
     if (elapsed != 0 || graceIndex) {
@@ -488,7 +517,9 @@ void processArticulations(const MnxMusxMappingPtr& context, mnxdom::sequence::Ev
                     } else if constexpr (std::is_same_v<Value, classify::articulation::NoteSlide>) {
                         appendNoteSlide(mnxEvent, classified);
                     } else if constexpr (std::is_same_v<Value, classify::articulation::BracketEnclosure>) {
-                        /// @todo Enclose the note or rest once MNX can express a bracket enclosure.
+                        if (appendBracketEnclosure(mnxEvent, classified)) {
+                            return;
+                        }
                         if (auto* const gaps = gapCollectorFor(context)) {
                             const auto anchorId = classified.note ? core::calcNoteId(classified.note) : core::calcEventId(musxEntryInfo);
                             gaps->add({anchorId, std::nullopt, std::nullopt}, classification);

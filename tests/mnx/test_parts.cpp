@@ -31,6 +31,7 @@
 #include "core/musx_reader.h"
 #include "denigma/classify/staff_states.h"
 #include "denigma/formats/mnx.h"
+#include "formats/mnx/mnx.h"
 #include "mnxdom.h"
 #include "test_utils.h"
 #include "gtest/gtest.h"
@@ -408,6 +409,73 @@ TEST(MnxParts, DynamicAccentAffixes)
     EXPECT_EQ(accent.accentPrefix(), mnx::DynamicPrefix::None);
     EXPECT_EQ(accent.accentSuffix(), mnx::DynamicSuffix::z);
     EXPECT_FALSE(accent.residualValue().has_value());
+}
+
+TEST(MnxParts, MultistaffTextAndDynamicPositions)
+{
+    setupTestDataPaths();
+    std::filesystem::path inputPath;
+    copyInputToOutput("slurs_2staves.musx", inputPath);
+    ArgList args = {DENIGMA_NAME, "export", pathString(inputPath), "--mnx"};
+    checkStderr({"Processing", pathString(inputPath.filename()), "!validation error"},
+        [&]() { EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0) << "export to mnx: " << pathString(inputPath); });
+
+    auto doc = mnx::Document::create(inputPath.parent_path() / "slurs_2staves.mnx");
+    auto measures = doc.parts()[0].measures();
+    ASSERT_GE(measures.size(), 3);
+
+    // Measure 1 has a dynamic above staff 2, and measure 3 one below staff 1: both are between the staves.
+    ASSERT_TRUE(measures[0].dynamics().has_value());
+    EXPECT_EQ(measures[0].dynamics().value()[0].staff(), 2);
+    EXPECT_EQ(measures[0].dynamics().value()[0].placement(), mnx::MultiStaffPlacement::Between);
+    ASSERT_TRUE(measures[2].dynamics().has_value());
+    EXPECT_FALSE(measures[2].dynamics().value()[0].staff().has_value());
+    EXPECT_EQ(measures[2].dynamics().value()[0].placement(), mnx::MultiStaffPlacement::Between);
+
+    // Expression text follows the same rule as dynamics: staff 1 is omitted.
+    ASSERT_TRUE(measures[2].text().has_value());
+    auto texts = measures[2].text().value();
+    ASSERT_EQ(texts.size(), 2);
+    EXPECT_EQ(texts[0].id_or(""), "m3.textExp4.inci2");
+    EXPECT_FALSE(texts[0].staff().has_value());
+    EXPECT_EQ(texts[0].placement(), mnx::MultiStaffPlacement::Between);
+    EXPECT_EQ(texts[1].id_or(""), "m3.textExp2.inci0");
+    EXPECT_EQ(texts[1].staff(), 2);
+    EXPECT_EQ(texts[1].placement(), mnx::MultiStaffPlacement::Below);
+}
+
+TEST(MnxParts, StaffPolicies)
+{
+    using namespace denigma::formats::mnx::detail;
+    const auto positioned = [](std::optional<int> staff, VerticalPlacement placement, std::optional<std::string> voice, MnxStaffPolicy policy) {
+        mnx::Document doc;
+        auto measure = doc.parts().append().measures().append();
+        auto text = measure.ensure_text().append();
+        setMultiStaffPosition(text, staff, placement, voice, policy);
+        return nlohmann::json::parse(text.dump());
+    };
+    using enum MnxStaffPolicy;
+
+    auto json = positioned(1, VerticalPlacement::Below, std::nullopt, OmitFirstUnlessVoiced);
+    EXPECT_FALSE(json.contains("staff"));
+    EXPECT_EQ(json["placement"], "between");
+
+    json = positioned(1, VerticalPlacement::Above, std::nullopt, AlwaysInMultistaff);
+    EXPECT_EQ(json["staff"], 1);
+    EXPECT_EQ(json["placement"], "above");
+
+    json = positioned(2, VerticalPlacement::Above, std::nullopt, AlwaysInMultistaff);
+    EXPECT_EQ(json["staff"], 2);
+    EXPECT_EQ(json["placement"], "between");
+
+    // A single-staff part never names its staff unless a voice is named.
+    json = positioned(std::nullopt, VerticalPlacement::Below, std::nullopt, AlwaysInMultistaff);
+    EXPECT_FALSE(json.contains("staff"));
+    EXPECT_EQ(json["placement"], "below");
+
+    json = positioned(1, VerticalPlacement::Above, "v1", OmitFirstUnlessVoiced);
+    EXPECT_EQ(json["staff"], 1);
+    EXPECT_EQ(json["voice"], "v1");
 }
 
 TEST(MnxParts, DynamicsGraceIndices)
