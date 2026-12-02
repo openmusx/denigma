@@ -25,6 +25,7 @@
 #include <utility>
 
 #include "utils/font_names.h"
+#include "utils/symbol_fonts.h"
 
 namespace denigma {
 namespace formats {
@@ -74,8 +75,10 @@ mx::api::FontData MusicXmlMusxMapping::musicXmlFontDataFromFontInfo(
     const musx::dom::FontInfo& fontInfo, MusicXmlFontFamilyFallback fallback, MusicXmlFontScaling fontScaling) const
 {
     mx::api::FontData result;
+    // A standard symbol font's text is exported as the Unicode it draws (see #musicXmlTextForFont), so
+    // naming the font would only ask a reader that has it to draw that Unicode in a symbol encoding.
     const auto fontName = fontInfo.getName();
-    if (!fontName.empty()) {
+    if (!fontName.empty() && !utils::isStandardSymbolFont(fontInfo)) {
         result.fontFamily.emplace_back(fontName);
     }
     if (const auto fallbackName = musicXmlFontFamilyFallbackName(fallback); !fallbackName.empty()) {
@@ -113,6 +116,17 @@ mx::api::FontData MusicXmlMusxMapping::musicXmlFontDataFromFontInfo(
     return result;
 }
 
+std::string MusicXmlMusxMapping::musicXmlTextForFont(const musx::dom::FontInfo& fontInfo, std::string text) const
+{
+    if (utils::hasUnmappedSymbolCharacters(fontInfo, text)) {
+        ++unmappedSymbolTextCounts[fontInfo.getName()];
+    }
+    if (auto converted = utils::standardSymbolFontText(fontInfo, text)) {
+        return std::move(*converted);
+    }
+    return text;
+}
+
 void parseMusicXmlFormattedText(
     const MusicXmlMusxMapping& context, const musx::util::EnigmaParsingContext& text, const MusicXmlFormattedTextOptions& options)
 {
@@ -123,7 +137,8 @@ void parseMusicXmlFormattedText(
                 throw std::logic_error("MusicXML formatted text chunk has no font data.");
             }
             if (options.onChunk) {
-                options.onChunk(context.musicXmlFontDataFromFontInfo(*styles.font, options.fallback), chunk);
+                options.onChunk(
+                    context.musicXmlFontDataFromFontInfo(*styles.font, options.fallback), context.musicXmlTextForFont(*styles.font, chunk));
             }
             return true;
         },
@@ -141,7 +156,7 @@ std::optional<mx::api::WordsData> musicXmlWordsFromEnigmaTextChunk(
     }
     mx::api::WordsData result;
     result.fontData = context.musicXmlFontDataFromFontInfo(*chunk.styles.font, options.fallback);
-    result.text = chunk.text;
+    result.text = context.musicXmlTextForFont(*chunk.styles.font, chunk.text);
     return result;
 }
 
@@ -190,7 +205,16 @@ mx::api::LyricData musicXmlLyricFromSyllable(const MusicXmlMusxMapping& context,
         throw std::logic_error("MusicXML lyric syllable produced no elision runs.");
     }
 
-    result.text = runs.front().text();
+    const auto exportedText = [&context](const musx::dom::LyricsSyllableInfo::ElisionRun& run) {
+        std::string text;
+        run.iterateStyles([&](const std::string& chunk, const musx::util::EnigmaStyles& styles) -> bool {
+            text += styles.font ? context.musicXmlTextForFont(*styles.font, chunk) : chunk;
+            return true;
+        });
+        return text;
+    };
+
+    result.text = exportedText(runs.front());
     result.syllabic = lyricSyllabicForRun(runs.front().hasHyphenBefore, runs.front().hasHyphenAfter);
 
     // mx::api::LyricData carries one font for the whole lyric (continuations have no font field
@@ -212,7 +236,7 @@ mx::api::LyricData musicXmlLyricFromSyllable(const MusicXmlMusxMapping& context,
 
     for (size_t i = 1; i < runs.size(); ++i) {
         mx::api::LyricTextSegment segment;
-        segment.text = runs[i].text();
+        segment.text = exportedText(runs[i]);
         segment.syllabic = lyricSyllabicForRun(runs[i].hasHyphenBefore, runs[i].hasHyphenAfter);
         if (runs[i].joinMarker) {
             segment.elisionText = musx::util::EnigmaString::toU8(*runs[i].joinMarker);
@@ -447,7 +471,7 @@ std::optional<MusicXmlPageTextContent> musicXmlPageTextContentFromEnigmaText(
     };
 
     text.parseEnigmaText(
-        [&](const std::string& chunk, const musx::util::EnigmaStyles& styles) -> bool {
+        [&](const std::string& sourceChunk, const musx::util::EnigmaStyles& styles) -> bool {
             ASSERT_IF (!styles.font) {
                 throw std::logic_error("MusicXML page text chunk has no font data.");
             }
@@ -455,6 +479,7 @@ std::optional<MusicXmlPageTextContent> musicXmlPageTextContentFromEnigmaText(
                 return true;
             }
             const auto fontData = context.musicXmlFontDataFromFontInfo(*styles.font, options.fallback, MusicXmlFontScaling::Page);
+            const auto chunk = context.musicXmlTextForFont(*styles.font, sourceChunk);
             if (!chunk.empty()) {
                 if (!result.segments.empty() && result.segments.back().fontData == fontData) {
                     result.segments.back().text += chunk;

@@ -22,6 +22,7 @@
 #include "gtest/gtest.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -50,14 +51,16 @@ constexpr int SUFFIX_FONT_SIZE = 12;
 constexpr Evpu STACKED_OFFSET = Evpu(SUFFIX_FONT_SIZE * musx::dom::EVPU_PER_POINT);
 constexpr Evpu NUDGE_OFFSET = Evpu(SUFFIX_FONT_SIZE * musx::dom::EVPU_PER_POINT / 4.0);
 
-FontContext makeFontContext(const std::string& fontName)
+FontContext makeFontContext(const std::string& fontName, uint32_t charsetVal = 0)
 {
     std::string xml = R"xml(<?xml version="1.0" encoding="UTF-8"?>
 <finale>
   <others>
     <fontName cmper="1">
       <charsetBank>Mac</charsetBank>
-      <charsetVal>0</charsetVal>
+      <charsetVal>)xml";
+    xml += std::to_string(charsetVal);
+    xml += R"xml(</charsetVal>
       <pitch>0</pitch>
       <family>0</family>
       <name>)xml";
@@ -158,6 +161,76 @@ TEST(ChordSuffixClassifier, TreatsCompoundPlusSuffixesAsMajorAddChords)
     ASSERT_EQ(majorAddTwo.degrees.size(), 1);
     EXPECT_EQ(majorAddTwo.degrees.front().value, 2);
     EXPECT_EQ(majorAddTwo.degrees.front().type, denigma::classify::chord::Degree::Type::Add);
+}
+
+TEST(ChordSuffixClassifier, ConvertsStandardSymbolFontCharacters)
+{
+    const auto context = makeFontContext("Symbol", others::FontDefinition::SYMBOL_CHARSET_MAC);
+    const auto classification = denigma::classify::classifyChordSuffix(makeSuffix(context, 0xAF));
+
+    EXPECT_EQ(classification.calcText(), musx::util::EnigmaString::fromU8(u8"\u2193"));
+    EXPECT_FALSE(classification.hasUnrecognizedGlyphs);
+}
+
+TEST(ChordSuffixClassifier, FlagsUnmappedSymbolFontCharacters)
+{
+    const auto context = makeFontContext("Wingdings", others::FontDefinition::SYMBOL_CHARSET_MAC);
+    const auto classification = denigma::classify::classifyChordSuffix(makeSuffix(context, 0xE2));
+
+    // The glyph code is kept, since nothing says which character it draws.
+    EXPECT_EQ(classification.calcText(), musx::util::EnigmaString::fromU8(u8"\u00E2"));
+    EXPECT_TRUE(classification.hasUnrecognizedGlyphs);
+}
+
+TEST(ChordSuffixClassifier, SplitsTheSuffixWhereItsFontChanges)
+{
+    // An ison letter in a text font followed by an arrow in a symbol font, as hymn collections write it.
+    const std::string xml = R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<finale>
+  <others>
+    <fontName cmper="1"><charsetBank>Mac</charsetBank><charsetVal>0</charsetVal><name>Arial</name></fontName>
+    <fontName cmper="2"><charsetBank>Mac</charsetBank><charsetVal>4095</charsetVal><name>Wingdings</name></fontName>
+    <fontName cmper="3"><charsetBank>Mac</charsetBank><charsetVal>4095</charsetVal><name>Symbol</name></fontName>
+  </others>
+</finale>)xml";
+    std::vector<char> buffer(xml.begin(), xml.end());
+    const auto document = musx::factory::DocumentFactory::create<denigma::MusxReader>(buffer);
+    const auto makeFont = [&document](Cmper fontId) {
+        auto font = std::make_shared<FontInfo>(document);
+        font->fontId = fontId;
+        font->fontSize = SUFFIX_FONT_SIZE;
+        return font;
+    };
+    const FontContext arial{document, makeFont(1)};
+    const FontContext secondArial{document, makeFont(1)};
+    const FontContext wingdings{document, makeFont(2)};
+    const FontContext symbol{document, makeFont(3)};
+
+    auto suffix = makeSuffix(arial, U'D');
+    appendSuffixElement(suffix, secondArial, U'x', 1);
+    appendSuffixElement(suffix, symbol, 0xAF, 2);
+    appendSuffixElement(suffix, wingdings, 0xE2, 3);
+    const auto classification = denigma::classify::classifyChordSuffix(suffix);
+
+    // Separate font records with the same font share a run, and the Symbol arrow, which is Unicode
+    // text once mapped, joins the run before it.
+    ASSERT_EQ(classification.fontRuns.size(), 2);
+    EXPECT_EQ(classification.fontRuns[0].text, "Dx\xE2\x86\x93");
+    ASSERT_TRUE(classification.fontRuns[0].font);
+    EXPECT_EQ(classification.fontRuns[0].font->getName(), "Arial");
+    EXPECT_EQ(classification.fontRuns[1].text, musx::util::EnigmaString::fromU8(u8"\u00E2"));
+    ASSERT_TRUE(classification.fontRuns[1].font);
+    EXPECT_EQ(classification.fontRuns[1].font->getName(), "Wingdings");
+    EXPECT_EQ(classification.fontRuns[0].text + classification.fontRuns[1].text, classification.calcText());
+}
+
+TEST(ChordSuffixClassifier, LeavesAFontNamedSymbolWithATextCharsetAlone)
+{
+    const auto context = makeFontContext("Symbol");
+    const auto classification = denigma::classify::classifyChordSuffix(makeSuffix(context, 0xAF));
+
+    EXPECT_EQ(classification.calcText(), musx::util::EnigmaString::fromU8(u8"\u00AF"));
+    EXPECT_FALSE(classification.hasUnrecognizedGlyphs);
 }
 
 TEST(ChordSuffixClassifier, KeepsBarePlusAsAugmented)

@@ -170,7 +170,7 @@ std::vector<mx::api::WordsChoice> musicXmlArticulationWords(
     const auto& font = classification.symbol->font;
     mx::api::WordsData words;
     words.fontData = context.musicXmlFontDataFromFontInfo(*font, MusicXmlFontFamilyFallback::Music);
-    words.text = musx::util::EnigmaString::toU8(font->calcDrawnCharacter(classification.symbol->character));
+    words.text = context.musicXmlTextForFont(*font, musx::util::EnigmaString::toU8(font->calcDrawnCharacter(classification.symbol->character)));
     // A reader vouched to have every font gets the source character itself, as text does. (See design-decisions.md.)
     if (classification.glyphName && !context.denigmaContext->allFontsAvailable) {
         return {mx::api::WordsChoice(musicXmlSymbolFromWords(words, font, *classification.glyphName))};

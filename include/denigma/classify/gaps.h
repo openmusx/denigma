@@ -170,11 +170,15 @@ public:
     /// Keeps @p document alive for the collector's lifetime.
     void retainDocument(musx::dom::DocumentPtr document) { m_documents.push_back(std::move(document)); }
 
+    // Both adders construct the gap in place from the payload itself. Pushing a temporary Gap instead
+    // moves its variant, and GCC 15 at -O3 then reports a false-positive maybe-uninitialized error in
+    // the move of an alternative the variant does not hold.
+
     /// Adds one typed gap.
     template <typename Payload>
     void add(GapAnchor anchor, Payload payload, GapExtent extent = GapExtent::Complete)
     {
-        m_gaps.push_back({std::move(anchor), extent, GapPayload(std::move(payload))});
+        m_gaps.emplace_back(std::move(anchor), extent, std::move(payload));
     }
 
     /// Adds one typed gap that belongs to no target object, located by its payload alone, as page text
@@ -182,7 +186,7 @@ public:
     template <typename Payload>
     void addUnanchored(Payload payload, GapExtent extent = GapExtent::Complete)
     {
-        m_gaps.push_back({std::nullopt, extent, GapPayload(std::move(payload))});
+        m_gaps.emplace_back(std::nullopt, extent, std::move(payload));
     }
 
     /// Returns collected gaps in source traversal order.

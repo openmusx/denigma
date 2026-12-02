@@ -29,6 +29,7 @@
 
 #include "classify/classify.h"
 #include "core/denigma.h"
+#include "utils/symbol_fonts.h"
 #include "utils/utf8_iterator.h"
 
 namespace denigma {
@@ -87,7 +88,15 @@ FormattedText classifyFormattedText(const musx::util::EnigmaParsingContext& text
             auto& run = appendRun();
             run.text = chunk.text;
             run.glyphNames.push_back(std::move(*accidentalGlyph));
+        } else if (auto converted = utils::standardSymbolFontText(*chunk.styles.font, chunk.text)) {
+            auto& run = appendRun();
+            run.text = std::move(*converted);
+            run.symbolText =
+                utils::hasUnmappedSymbolCharacters(*chunk.styles.font, chunk.text) ? text::SymbolText::Unmapped : text::SymbolText::Converted;
+            result.plainText += run.text;
+            continue;
         } else {
+            const size_t firstRun = result.runs.size();
             bool chunkStart = true;
             for (utils::Utf8Iterator iter(chunk.text); !iter.atEnd(); iter.next()) {
                 auto glyphName = detail::glyphNameForFont(chunk.styles.font, iter->codepoint);
@@ -99,6 +108,12 @@ FormattedText classifyFormattedText(const musx::util::EnigmaParsingContext& text
                 result.runs.back().text.append(chunk.text, iter.offset(), iter->byteCount);
                 if (glyphName) {
                     result.runs.back().glyphNames.push_back(std::move(*glyphName));
+                }
+            }
+            for (size_t index = firstRun; index < result.runs.size(); ++index) {
+                auto& run = result.runs[index];
+                if (!run.isGlyphRun() && utils::hasUnmappedSymbolCharacters(*chunk.styles.font, run.text)) {
+                    run.symbolText = text::SymbolText::Unmapped;
                 }
             }
         }

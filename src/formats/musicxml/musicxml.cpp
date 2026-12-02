@@ -94,6 +94,13 @@ mx::api::ScoreData createMusicXmlDocumentFromDocument(const musx::dom::DocumentP
             MessageSeverity::Info);
     }
 
+    for (const auto& [fontName, count] : context.unmappedSymbolTextCounts) {
+        denigmaContext.logMessage(LogMsg() << "exported " << count << " text run(s) in symbol font \"" << fontName
+                                           << "\" as the font's own character codes, which no Unicode character stands for;"
+                                           << " they display as intended only where that font is installed.",
+            MessageSeverity::Info);
+    }
+
     context.musicXmlScore->sort();
     return *context.musicXmlScore;
 }

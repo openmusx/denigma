@@ -21,6 +21,7 @@
  */
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -119,6 +120,19 @@ struct SuffixString
     Position position{Position::Inline};  ///< The string's position relative to the suffix baseline.
 };
 
+/// @struct SuffixFontRun
+/// @brief A stretch of chord-suffix text that reads as intended in one font.
+///
+/// A suffix may change font from glyph to glyph, such as a letter in a text font followed by an arrow
+/// in a symbol font. A consumer that can give each stretch of text its own font uses these runs.
+/// A glyph that a font mapping resolved to Unicode text, such as a flat in a music font, does not
+/// depend on its font, so it joins the run beside it instead of starting its own.
+struct SuffixFontRun
+{
+    std::string text;                                ///< The run's text as Unicode, as it appears in the suffix's strings.
+    std::shared_ptr<const musx::dom::FontInfo> font; ///< The font of the run's character codes. Null when they have none.
+};
+
 } // namespace chord
 
 /// @struct ChordSuffixClassification
@@ -127,6 +141,9 @@ struct ChordSuffixClassification
 {
     /// The suffix's logical strings in Finale's source order. (See @ref chord::SuffixString.)
     std::vector<chord::SuffixString> strings;
+    /// The suffix's text split where a character's font changes, in Finale's source order. Joined, the
+    /// runs give the same text as #calcText. (See @ref chord::SuffixFontRun.)
+    std::vector<chord::SuffixFontRun> fontRuns;
     /// The recognized harmonic quality, or std::nullopt when the suffix text could not be parsed.
     std::optional<chord::Quality> quality;
     /// Degrees the suffix applies on top of #quality, in source order.
@@ -137,8 +154,9 @@ struct ChordSuffixClassification
     bool stackDegrees{};
     /// True when a single pair of parentheses encloses the entire suffix text.
     bool hasOuterParentheses{};
-    /// True when the suffix contains a private-use character that no known font mapping resolved.
-    /// The character is preserved in #strings, but it may not render outside its original font.
+    /// True when the suffix contains a private-use character, or a symbol-font glyph code, that no known
+    /// font mapping resolved. The character is preserved in #strings, but it may not render outside its
+    /// original font.
     bool hasUnrecognizedGlyphs{};
 
     /// @brief Concatenates the classified strings in Finale's source order.

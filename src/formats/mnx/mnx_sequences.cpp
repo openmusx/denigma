@@ -35,6 +35,7 @@
 #include "mnx_noteheads.h"
 #include "mnx_smartshapes.h"
 #include "utils/smufl_support.h"
+#include "utils/symbol_fonts.h"
 
 namespace denigma {
 namespace formats {
@@ -440,8 +441,8 @@ static void createLyrics(const MnxMusxMappingPtr& context, mnxdom::sequence::Eve
             auto mnxLyrics = mnxEvent.ensure_lyrics();
             auto mnxLyricsLines = mnxLyrics.ensure_lines();
             // A blank syllable is kept only for its extension, so it exports no text of its own.
-            auto mnxLyricLine = mnxLyricsLines.append(
-                calcLyricLineId(std::string(T::TextType::XmlNodeName), lyr->lyricNumber), line.blank ? std::string() : syllable->syllable);
+            auto mnxLyricLine = mnxLyricsLines.append(calcLyricLineId(std::string(T::TextType::XmlNodeName), lyr->lyricNumber),
+                line.blank ? std::string() : utils::standardSymbolFontSyllableText(*syllable));
             if (!line.blank) {
                 mnxLyricLine.set_type(mnxLineTypeFromLyric(syllable));
             }

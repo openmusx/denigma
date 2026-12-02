@@ -20,6 +20,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <set>
 #include <stdexcept>
@@ -193,6 +194,11 @@ struct MusicXmlMusxMapping
     /// #clearCurrent leaves it alone.
     int fontFretboardChordCount{};
 
+    /// Text chunks exported as symbol-font glyph codes that no Unicode character stands for, by font
+    /// name, for the export log. Document-scoped, so #clearCurrent leaves it alone. Mutable because
+    /// text is exported through const references to the mapping.
+    mutable std::map<std::string, int> unmappedSymbolTextCounts;
+
     MusicXmlTimingPlan timing;
     MusicXmlCurrentLocation current;
     MusicXmlLayoutState layout;
@@ -240,6 +246,11 @@ struct MusicXmlMusxMapping
     mx::api::FontData musicXmlFontDataFromFontInfo(const musx::dom::FontInfo& fontInfo,
         MusicXmlFontFamilyFallback fallback = MusicXmlFontFamilyFallback::None,
         MusicXmlFontScaling fontScaling = MusicXmlFontScaling::StaffSpace) const;
+
+    /// Returns @p text, set in @p fontInfo, as it is exported. Text in a standard symbol font becomes the
+    /// Unicode text it draws, matching #musicXmlFontDataFromFontInfo, which names no family for that font.
+    /// Text with symbol-font glyph codes no Unicode character stands for is counted in #unmappedSymbolTextCounts.
+    std::string musicXmlTextForFont(const musx::dom::FontInfo& fontInfo, std::string text) const;
 
     void logMessage(LogMsg&& msg, MessageSeverity severity = MessageSeverity::Info) const { denigmaContext->logMessage(std::move(msg), severity); }
 };

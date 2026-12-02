@@ -79,6 +79,7 @@ target_link_libraries(denigma_mnx
         musx
     PRIVATE
         denigma_format_enigmaxml
+        denigma_symbol_fonts
         mnxdom
         pugixml
 )

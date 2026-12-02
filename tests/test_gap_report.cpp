@@ -139,7 +139,11 @@ TEST(GapReport, SerializesExtentPlacementsAndExpressionPayloads)
     denigma::classify::FormattedText text;
     text.runs.push_back({"x", {}, {"metNoteQuarterUp"}, std::nullopt});
     text.runs.push_back({"7", {}, {}, denigma::classify::text::Insert{denigma::classify::text::Insert::Kind::Other, "page", {"1"}}});
-    text.plainText = "x7";
+    text.runs.push_back({"Anw", {}, {}, std::nullopt});
+    text.runs.back().symbolText = denigma::classify::text::SymbolText::Unmapped;
+    text.runs.push_back({"\xCE\xB1", {}, {}, std::nullopt});
+    text.runs.back().symbolText = denigma::classify::text::SymbolText::Converted;
+    text.plainText = "x7Anw\xCE\xB1";
     collector.add({"m2", std::nullopt, musx::util::Fraction{1, 4}}, text);
 
     const auto report = nlohmann::json::parse(denigma::serializeGapReport(collector, producer));
@@ -170,12 +174,15 @@ TEST(GapReport, SerializesExtentPlacementsAndExpressionPayloads)
     const auto& textGap = report["gaps"][2];
     EXPECT_EQ(textGap["type"], "formatted-text");
     EXPECT_EQ(textGap["extent"], "complete");
-    EXPECT_EQ(textGap["text"]["plain"], "x7");
+    EXPECT_EQ(textGap["text"]["plain"], "x7Anw\xCE\xB1");
     EXPECT_EQ(textGap["text"]["runs"][0]["glyphs"][0], "metNoteQuarterUp");
     EXPECT_FALSE(textGap["text"]["runs"][0].contains("insert"));
     EXPECT_EQ(textGap["text"]["runs"][1]["insert"]["kind"], "other");
     EXPECT_EQ(textGap["text"]["runs"][1]["insert"]["command"], "page");
     EXPECT_EQ(textGap["text"]["runs"][1]["insert"]["parameters"][0], "1");
+    EXPECT_FALSE(textGap["text"]["runs"][1].contains("symbolText"));
+    EXPECT_EQ(textGap["text"]["runs"][2]["symbolText"], "unmapped");
+    EXPECT_EQ(textGap["text"]["runs"][3]["symbolText"], "converted");
 }
 
 TEST(GapReport, SerializesSmartShapeSpansAndPresetArrowheads)

@@ -42,6 +42,16 @@ std::string_view insertKindName(classify::text::Insert::Kind kind)
     return "unknown";
 }
 
+std::string_view gapReportSymbolTextName(classify::text::SymbolText symbolText)
+{
+    switch (symbolText) {
+    case classify::text::SymbolText::None: return {};
+    case classify::text::SymbolText::Converted: return "converted";
+    case classify::text::SymbolText::Unmapped: return "unmapped";
+    }
+    return {};
+}
+
 } // namespace
 
 json insertJson(const classify::text::Insert& insert)
@@ -89,6 +99,9 @@ json formattedTextJson(const classify::FormattedText& text, FontTable& fonts)
         }
         if (run.isGlyphRun()) {
             item["glyphs"] = run.glyphNames;
+        }
+        if (const auto symbolText = gapReportSymbolTextName(run.symbolText); !symbolText.empty()) {
+            item["symbolText"] = symbolText;
         }
         if (run.insert) {
             item["insert"] = insertJson(*run.insert);
