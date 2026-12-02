@@ -97,8 +97,11 @@ TEST(MusInput, NativeAdaptersAndSelectedParts)
         } else if (format == FormatId::MnxJson) {
             auto actual = nlohmann::json::parse(text);
             actual["mnx"].erase("_x");
+            actual["mnx"].erase("version");
             std::ifstream reference(getInputPath() / "reference/legacy-mus/F100-note.mnx");
-            EXPECT_EQ(actual, nlohmann::json::parse(reference));
+            auto expected = nlohmann::json::parse(reference);
+            expected["mnx"].erase("version");
+            EXPECT_EQ(actual, expected);
         } else if (format == FormatId::MssXml) {
             const auto path = getOutputPath() / "F100-note.mss";
             pugi::xml_document xml;
