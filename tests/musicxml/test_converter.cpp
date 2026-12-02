@@ -21,6 +21,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <optional>
 #include <span>
 #include <sstream>
 #include <string>
@@ -835,40 +836,46 @@ TEST(MusicXmlChordFixture, SymbolFontSuffixNamesItsFontOnKind)
         wingdings.append_child("name").text() = "Wingdings";
     };
     // The fixture's "Un." chord, with its root shown and its suffix moved into Wingdings.
-    const auto showRootWithSuffixFonts = [&](std::initializer_list<const char*> fontIds) {
+    const auto showRootWithSuffixFonts = [&](std::vector<std::string> fontIds) {
         return [&addWingdings, fontIds](pugi::xml_document& source) {
             addWingdings(source);
             auto assignment = source.select_node("//chordAssign[suffix='180']").node();
             ASSERT_TRUE(assignment);
             assignment.append_child("showRoot");
             int index = 0;
-            for (const auto* fontId : fontIds) {
+            for (const auto& fontId : fontIds) {
                 const auto path = "//chordSuffix[@cmper='180'][@inci='" + std::to_string(index++) + "']";
                 auto element = source.select_node(path.c_str()).node();
                 ASSERT_TRUE(element);
-                element.child("fontID").text() = fontId;
+                element.child("fontID").text() = fontId.c_str();
             }
         };
     };
-    const auto kindOfUn = [](const std::string& xml) {
+    // The font family named on the "Un." chord's <kind>: empty when it names none, and std::nullopt
+    // when there is no such kind.
+    const auto kindFontOfUn = [](const std::string& xml) -> std::optional<std::string> {
         pugi::xml_document document;
         EXPECT_TRUE(document.load_string(xml.c_str()));
-        return document.select_node("//harmony/kind[@text='Un.']").node();
+        const auto kind = document.select_node("//harmony/kind[@text='Un.']").node();
+        if (!kind) {
+            return std::nullopt;
+        }
+        return std::string(kind.attribute("font-family").value());
     };
 
-    const auto allWingdings = kindOfUn(convertEditedMusicXmlFixture("chords.musx", showRootWithSuffixFonts({"900", "900", "900"})));
-    ASSERT_TRUE(allWingdings);
-    EXPECT_STREQ(allWingdings.attribute("font-family").value(), "Wingdings");
+    const auto allWingdings = kindFontOfUn(convertEditedMusicXmlFixture("chords.musx", showRootWithSuffixFonts({"900", "900", "900"})));
+    ASSERT_TRUE(allWingdings.has_value());
+    EXPECT_EQ(*allWingdings, "Wingdings");
 
     // A suffix that changes font cannot name one font for the whole kind.
-    const auto mixed = kindOfUn(convertEditedMusicXmlFixture("chords.musx", showRootWithSuffixFonts({"27", "27", "900"})));
-    ASSERT_TRUE(mixed);
-    EXPECT_FALSE(mixed.attribute("font-family"));
+    const auto mixed = kindFontOfUn(convertEditedMusicXmlFixture("chords.musx", showRootWithSuffixFonts({"27", "27", "900"})));
+    ASSERT_TRUE(mixed.has_value());
+    EXPECT_EQ(*mixed, "");
 
     // An ordinary suffix leaves its font to the reader's chord-symbol style.
-    const auto ordinary = kindOfUn(convertEditedMusicXmlFixture("chords.musx", showRootWithSuffixFonts({})));
-    ASSERT_TRUE(ordinary);
-    EXPECT_FALSE(ordinary.attribute("font-family"));
+    const auto ordinary = kindFontOfUn(convertEditedMusicXmlFixture("chords.musx", showRootWithSuffixFonts({})));
+    ASSERT_TRUE(ordinary.has_value());
+    EXPECT_EQ(*ordinary, "");
 }
 
 TEST(MusicXmlMeasures, HiddenEndingIsNotPrinted)
