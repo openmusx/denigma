@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "producer": {
     "name": "denigma",
     "version": "TEST",
@@ -49,27 +49,8 @@
       }
     },
     {
-      "anchor": "ev130.artic21.inci0",
-      "extent": "partial",
-      "type": "text-formatting",
-      "formatting": {
-        "font": "2",
-        "baseline": 0,
-        "superscript": 0,
-        "tracking": 0,
-        "sourceText": "",
-        "ranges": [
-          {
-            "anchor": "ev130.artic21.inci0.text0",
-            "offset": 0,
-            "length": 1
-          }
-        ]
-      }
-    },
-    {
-      "anchor": "ev130.artic21.inci0",
-      "extent": "partial",
+      "anchor": "ev130",
+      "extent": "complete",
       "type": "articulation",
       "articulation": {
         "kind": "technique",
@@ -123,27 +104,8 @@
       }
     },
     {
-      "anchor": "ev131.artic22.inci0",
-      "extent": "partial",
-      "type": "text-formatting",
-      "formatting": {
-        "font": "2",
-        "baseline": 0,
-        "superscript": 0,
-        "tracking": 0,
-        "sourceText": "",
-        "ranges": [
-          {
-            "anchor": "ev131.artic22.inci0.text0",
-            "offset": 0,
-            "length": 1
-          }
-        ]
-      }
-    },
-    {
-      "anchor": "ev131.artic22.inci0",
-      "extent": "partial",
+      "anchor": "ev131",
+      "extent": "complete",
       "type": "articulation",
       "articulation": {
         "kind": "technique",
@@ -327,27 +289,8 @@
       }
     },
     {
-      "anchor": "ev153.artic22.inci0",
-      "extent": "partial",
-      "type": "text-formatting",
-      "formatting": {
-        "font": "2",
-        "baseline": 0,
-        "superscript": 0,
-        "tracking": 0,
-        "sourceText": "",
-        "ranges": [
-          {
-            "anchor": "ev153.artic22.inci0.text0",
-            "offset": 0,
-            "length": 1
-          }
-        ]
-      }
-    },
-    {
-      "anchor": "ev153.artic22.inci0",
-      "extent": "partial",
+      "anchor": "ev153",
+      "extent": "complete",
       "type": "articulation",
       "articulation": {
         "kind": "technique",
@@ -401,27 +344,8 @@
       }
     },
     {
-      "anchor": "ev155.artic21.inci0",
-      "extent": "partial",
-      "type": "text-formatting",
-      "formatting": {
-        "font": "2",
-        "baseline": 0,
-        "superscript": 0,
-        "tracking": 0,
-        "sourceText": "",
-        "ranges": [
-          {
-            "anchor": "ev155.artic21.inci0.text0",
-            "offset": 0,
-            "length": 1
-          }
-        ]
-      }
-    },
-    {
-      "anchor": "ev155.artic21.inci0",
-      "extent": "partial",
+      "anchor": "ev155",
+      "extent": "complete",
       "type": "articulation",
       "articulation": {
         "kind": "technique",

@@ -44,6 +44,7 @@ DenigmaContext makeMnxContext(const Options& options, const std::filesystem::pat
     context.noValidate = !options.common.validate;
     context.verbose = options.common.verbose;
     context.quiet = options.common.quiet;
+    context.dropUnknownArticulations = options.common.dropUnknownArticulations;
     context.indentSpaces = options.indentSpaces;
     context.cueLayer = options.cueLayer;
     context.mnxSchema = options.schema;

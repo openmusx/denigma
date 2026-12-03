@@ -98,13 +98,21 @@ MNX has slurs, ties, ottavas, dynamic wedges, arpeggios and non-arpeggio bracket
 
 A beat-attached slur is a gap as well. The MNX slur path hosts the entry-attached slurs Finale normally creates, whose endpoints name their events; a beat-attached slur names positions, and hosting it would mean choosing the events those positions coincide with. That is roadmap work, and until it is done the slur is reported rather than dropped, as is an entry-attached slur whose other end coincides with no event.
 
-### An articulation MNX has no marking for is positioned text at its event
+### An articulation MNX has no marking for is a complete gap on its event
 
-An articulation that MNX cannot mark, whether recognized (a string mute, an ornament, a strum arrow) or not, is still visible in the output when Finale draws it with a font character. It becomes a positioned-text object of type `general` in the part measure, at its event's staff, position, grace index and voice, with Finale's placement. The character is a SMuFL glyph when the classifier names one and otherwise the character itself, with a formatting gap for its font, as staff text is. A partial `articulation` gap anchored to the text carries the classification, which is everything text loses: what the mark means and that it belongs to the event rather than to a beat. This follows the rule for staff text, which is exported even when its specialized meaning is unavailable.
+An articulation that MNX cannot mark, whether recognized (a string mute, an ornament, a strum arrow, one end of an enclosure around several entries) or not, is a complete `articulation` gap anchored to its event. It writes nothing to the document. The gap carries the classification, the character and its font, or the Shape Designer shape embedded in the report, which is everything a consumer needs to draw the mark. Positioned text would carry only the glyph: it would lose what a recognized mark means and that it belongs to the event rather than to a beat, and for an unrecognized mark in a font the reader lacks it prints a stray character, as legacy files drawing music symbols with text-font code points showed. With `--drop-unknown-artics`, an unrecognized mark is left out of the report as well; a recognized one is still reported.
 
-An articulation drawn by a Shape Designer shape has no text form, so it is a complete gap on its event, with the shape embedded in the report. A bracket enclosure is written as the `markings.enclosure` of the note, kit note, rest, or full-measure rest it surrounds. An MNX note enclosure also surrounds the displayed accidental, while Finale's delimiters may sit between the accidental and the notehead; the classifier does not tell the two apart, so every enclosure is written the same way.
+A bracket enclosure is written as the `markings.enclosure` of the note, kit note, rest, or full-measure rest it surrounds. An MNX note enclosure also surrounds the displayed accidental, while Finale's delimiters may sit between the accidental and the notehead; the classifier does not tell the two apart, so every enclosure is written the same way. MNX has no enclosure around several events (w3c-cg/mnx#156), so each end of one is a gap.
 
-A strum arrow is text rather than an `arpeggio`. An arpeggio would draw a wavy line the source does not have, and its direction could contradict the strum, since a strum arrow may point the way the hand moves rather than the way the pitches rise (see the MusicXML design decisions). A wavy arrow beside a chord is an arpeggio sign and is exported as one.
+A strum arrow is a gap rather than an `arpeggio`. An arpeggio would draw a wavy line the source does not have, and its direction could contradict the strum, since a strum arrow may point the way the hand moves rather than the way the pitches rise (see the MusicXML design decisions). A wavy arrow beside a chord is an arpeggio sign and is exported as one.
+
+### A parenthesized accidental drawn as an articulation is the note's accidental
+
+The classifier gives a parenthesized accidental glyph to the note it stands beside whose alteration it matches (`classify::articulation::ParenthesizedAccidental` documents the rule). The glyph stands for the note's accidental, so the note's `accidentalDisplay` is shown, forced, and enclosed in parentheses, and the note carries exactly one accidental even where Finale would also draw its own.
+
+### MNX has no courtesy status for an accidental
+
+Denigma knows whether an accidental restates the alteration already in force, from musxdom's accidental calculation, and MusicXML writes it as `cautionary`. MNX's `accidentalDisplay` has no such property: the MNX group decided against a `cautionary` attribute (w3c-cg/mnx#331), and `force` already says the accidental was set deliberately. The courtesy status is therefore not exported to MNX.
 
 ## Lyrics
 

@@ -271,6 +271,8 @@ mnxdom::sequence::Note createNormalNote(const MnxMusxMappingPtr& context, mnxdom
     auto mnxNote = mnxEvent.ensure_notes().append(
         mnxdom::sequence::Pitch::make(enumConvert<mnxdom::NoteStep>(properties.noteName), octave, properties.alteration));
     if (musxNote->freezeAcci || musxNote->parenAcci) {
+        /// @todo Set the accidental's courtesy status from musxNote.calcAccidentalIsCourtesy() if MNX gains a property
+        /// for it.
         auto acciDisp = mnxNote.ensure_accidentalDisplay(musxNote->showAcci);
         acciDisp.set_or_clear_force(musxNote->freezeAcci);
         if (musxNote->parenAcci) {

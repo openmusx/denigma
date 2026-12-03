@@ -1099,7 +1099,8 @@ TEST(MusicXmlNotes, LevelFromEnclosingArticulations)
     ASSERT_TRUE(score);
 
     // Brackets around a note, and any enclosure around a rest, are written as <level>, which keeps brackets as
-    // brackets. Parentheses around a note stay notehead parentheses.
+    // brackets. Parentheses around a note stay notehead parentheses. One end of an enclosure around several entries is
+    // a level that starts or stops on the entry's first note.
     enum class Kind {
         Parentheses,
         Brackets
@@ -1113,7 +1114,10 @@ TEST(MusicXmlNotes, LevelFromEnclosingArticulations)
         {"ev99", Kind::Parentheses},  // just under the top of the rest's window
         {"ev102", Kind::Parentheses}, // delimiters centered on the rest and offset
         {"ev190", Kind::Parentheses}, // parentheses around a full-measure rest
+        {"ev69n1", Kind::Parentheses}, // lone opening delimiter
+        {"ev72n1", Kind::Parentheses}, // visible opening delimiter whose closing delimiter is hidden
     };
+    const std::set<std::string> spanningStarts = {"ev69n1", "ev72n1"};
     std::map<std::string, Kind> actualLevels;
     for (const auto& part : score->parts) {
         for (const auto& measure : part.measures) {
@@ -1129,7 +1133,10 @@ TEST(MusicXmlNotes, LevelFromEnclosingArticulations)
                         const bool parentheses = note.level->parentheses == mx::api::Bool::yes;
                         const bool brackets = note.level->bracket == mx::api::Bool::yes;
                         EXPECT_NE(parentheses, brackets) << note.id->value();
-                        EXPECT_TRUE(brackets || note.isRest) << note.id->value();
+                        const bool isSpanningStart = spanningStarts.contains(note.id->value());
+                        EXPECT_TRUE(brackets || note.isRest || isSpanningStart) << note.id->value();
+                        EXPECT_EQ(note.level->type, isSpanningStart ? mx::api::LevelType::start : mx::api::LevelType::unspecified)
+                            << note.id->value();
                         actualLevels.emplace(note.id->value(), brackets ? Kind::Brackets : Kind::Parentheses);
                     }
                 }
@@ -1418,6 +1425,15 @@ TEST(MusicXmlNotes, UnrecognizedArticulationsExportAsWordsOrSymbols)
     const auto symbol = std::ranges::find_if(smuflRuns, [](const auto& run) { return run.size() == 1 && run.front().isSymbol(); });
     ASSERT_NE(symbol, smuflRuns.end());
     EXPECT_EQ(symbol->front().symbol().smufl, "arrowBlackUp");
+
+    // Dropping unknown articulations leaves the unrecognized arrow out.
+    denigmaContext.dropUnknownArticulations = true;
+    const auto droppedSmuflScore = formats::musicxml::detail::createMusicXmlDocument(inputData, denigmaContext);
+    const auto droppedRuns = collectDirectionRuns(droppedSmuflScore);
+    EXPECT_EQ(std::ranges::find_if(droppedRuns,
+                  [](const auto& run) { return run.size() == 1 && run.front().isSymbol() && run.front().symbol().smufl == "arrowBlackUp"; }),
+        droppedRuns.end());
+    EXPECT_LT(droppedRuns.size(), smuflRuns.size());
 }
 
 TEST(MusicXmlNotes, ArpeggioMarksCoverEveryNoteOfTheRolledChord)
@@ -2045,5 +2061,76 @@ TEST(MusicXmlNotes, PercussionKitNotesAreUnpitchedKitPieces)
     // Every note names one instrument, and the reference confirms which.
     for (const auto& note : actualNotes) {
         EXPECT_FALSE(note.instrumentName.empty());
+    }
+}
+
+TEST(MusicXmlNotes, ParenthesizedAccidentalArticulationsBecomeTheNotesAccidental)
+{
+    setupTestDataPaths();
+    const auto score = createScoreDataFromMusxPath(getInputPath() / "artic_accis.musx");
+    ASSERT_TRUE(score);
+    std::map<std::string, mx::api::NoteData> notes;
+    size_t directionCount = 0;
+    for (const auto& part : score->parts) {
+        for (const auto& measure : part.measures) {
+            for (const auto& staff : measure.staves) {
+                directionCount += staff.directions.size();
+                for (const auto& [voiceIndex, voice] : staff.voices) {
+                    for (const auto& note : voice.notes) {
+                        if (note.id) {
+                            notes.emplace(note.id->value(), note);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // The glyphs are the notes' accidentals, not text.
+    EXPECT_EQ(directionCount, 0u);
+    const auto expectAccidental = [&](const std::string& id, bool expectedCautionary) {
+        ASSERT_TRUE(notes.contains(id)) << id;
+        const auto& pitch = notes.at(id).pitchData;
+        EXPECT_EQ(pitch.accidental, mx::api::Accidental::flat) << id;
+        EXPECT_TRUE(pitch.isAccidentalParenthetical) << id;
+        EXPECT_EQ(pitch.isAccidentalCautionary, expectedCautionary) << id;
+    };
+    expectAccidental("ev5n1", true);   // courtesy from the key signature
+    expectAccidental("ev13n1", false); // needed after a B-natural, with its own accidental frozen off
+    // The B-natural's accidental is Finale's own and not frozen, so it is left to the reader.
+    ASSERT_TRUE(notes.contains("ev12n1"));
+    EXPECT_EQ(notes.at("ev12n1").pitchData.accidental, mx::api::Accidental::none);
+}
+
+TEST(MusicXmlNotes, SpanningEnclosuresBecomeLevelStartAndStop)
+{
+    setupTestDataPaths();
+    const auto score = createScoreDataFromMusxPath(getInputPath() / "artic_enclosures.musx");
+    ASSERT_TRUE(score);
+    std::map<std::string, mx::api::NoteData> notes;
+    for (const auto& part : score->parts) {
+        for (const auto& measure : part.measures) {
+            for (const auto& staff : measure.staves) {
+                for (const auto& [voiceIndex, voice] : staff.voices) {
+                    for (const auto& note : voice.notes) {
+                        if (note.id) {
+                            notes.emplace(note.id->value(), note);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    const auto expectLevel = [&](const std::string& id, mx::api::LevelType expectedType) {
+        ASSERT_TRUE(notes.contains(id)) << id;
+        const auto& level = notes.at(id).level;
+        ASSERT_TRUE(level.has_value()) << id;
+        EXPECT_EQ(level->type, expectedType) << id;
+        EXPECT_EQ(level->parentheses, mx::api::Bool::yes) << id;
+    };
+    expectLevel("ev5n1", mx::api::LevelType::start);
+    expectLevel("ev7n1", mx::api::LevelType::stop);
+    for (const auto* id : {"ev6n1", "ev13n1", "ev14n1", "ev15n1"}) {
+        ASSERT_TRUE(notes.contains(id)) << id;
+        EXPECT_FALSE(notes.at(id).level.has_value()) << id;
     }
 }

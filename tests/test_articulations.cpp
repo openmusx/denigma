@@ -208,6 +208,40 @@ TEST(ArticulationClassification, ClassifiesTechniqueGlyphs)
     expectSingleTechniqueMark(fontContext.fontInfo, 0xE625, articulation::TechniqueMark::Type::ThumbPosition, "stringsThumbPositionTurned");
 }
 
+TEST(ArticulationClassification, ClassifiesParenthesizedAccidentalGlyphs)
+{
+    using Accidental = articulation::ParenthesizedAccidental::Accidental;
+    const auto expectAccidental = [](const MusxInstance<FontInfo>& fontInfo, char32_t symbol, Accidental expected) {
+        const auto classification = classifyArticulationSymbol(fontInfo, symbol);
+        const auto* accidental = classification.as<articulation::ParenthesizedAccidental>();
+        ASSERT_NE(accidental, nullptr) << static_cast<std::uint32_t>(symbol);
+        EXPECT_EQ(accidental->accidental, expected) << static_cast<std::uint32_t>(symbol);
+        // A glyph alone names no entry, so it names no note either.
+        EXPECT_FALSE(accidental->note) << static_cast<std::uint32_t>(symbol);
+        // Each is a Finale optional glyph, recognized but with no standard SMuFL name.
+        EXPECT_FALSE(classification.glyphName) << static_cast<std::uint32_t>(symbol);
+    };
+    // Legacy Maestro draws them at ASCII and Latin-1 code points.
+    const auto legacy = makeFontContext("Maestro");
+    expectAccidental(legacy.fontInfo, U'[', Accidental::Sharp);   // accidentalSharpParenthesesSmall
+    expectAccidental(legacy.fontInfo, U'{', Accidental::Flat);    // accidentalFlatParenthesesSmall
+    expectAccidental(legacy.fontInfo, U'\u00D2', Accidental::Natural); // accidentalNaturalParenthesesSmall
+    expectAccidental(legacy.fontInfo, U'A', Accidental::Flat);    // accidentalFlatParens
+    expectAccidental(legacy.fontInfo, U'N', Accidental::Natural); // accidentalNaturalParens
+    // Finale Maestro draws all ten at its optional code points.
+    const auto smufl = makeFontContext("Finale Maestro");
+    expectAccidental(smufl.fontInfo, 0xF5D9, Accidental::DoubleFlat);  // accidentalDoubleFlatParens
+    expectAccidental(smufl.fontInfo, 0xF5D5, Accidental::Flat);        // accidentalFlatParens
+    expectAccidental(smufl.fontInfo, 0xF5D6, Accidental::Natural);     // accidentalNaturalParens
+    expectAccidental(smufl.fontInfo, 0xF5D7, Accidental::Sharp);       // accidentalSharpParens
+    expectAccidental(smufl.fontInfo, 0xF5D8, Accidental::DoubleSharp); // accidentalDoubleSharpParens
+    expectAccidental(smufl.fontInfo, 0xF719, Accidental::DoubleFlat);  // accidentalDoubleFlatParenthesesSmall
+    expectAccidental(smufl.fontInfo, 0xF718, Accidental::Flat);        // accidentalFlatParenthesesSmall
+    expectAccidental(smufl.fontInfo, 0xF717, Accidental::Natural);     // accidentalNaturalParenthesesSmall
+    expectAccidental(smufl.fontInfo, 0xF716, Accidental::Sharp);       // accidentalSharpParenthesesSmall
+    expectAccidental(smufl.fontInfo, 0xF715, Accidental::DoubleSharp); // accidentalDoubleSharpParenthesesSmall
+}
+
 TEST(ArticulationClassification, ClassifiesHarmonMuteGlyphs)
 {
     const auto fontContext = makeFontContext("Finale Maestro");
@@ -566,9 +600,7 @@ TEST(ArticulationClassification, LeavesUnpairedNoteheadDelimitersUnrecognized)
         { 7,  2, "at the top of the note's window" },
         { 8,  2, "opening delimiter not left of the entry" },
         { 9,  2, "closing delimiter not right of the notehead's center" },
-        { 10, 1, "lone opening delimiter" },
         { 12, 2, "delimiters in different fonts" },
-        { 13, 2, "hidden closing delimiter" },
         { 14, 2, "automatically positioned opening delimiter" },
         { 18, 2, "a bracket closed by a parenthesis" },
         { 22, 2, "closing delimiter not right of a grace-size notehead's center" },
@@ -590,6 +622,30 @@ TEST(ArticulationClassification, LeavesUnpairedNoteheadDelimitersUnrecognized)
             EXPECT_NE(classification.symbol->character, char32_t{}) << expected.description;
         }
     }
+}
+
+TEST(ArticulationClassification, ClassifiesSpanningEnclosureEnds)
+{
+    const auto document = loadEnclosureFixture();
+    ASSERT_TRUE(document);
+    using Side = articulation::SpanningEnclosure::Side;
+    // A lone opening delimiter left of the entry opens an enclosure around several entries.
+    const auto lone = classifyFixtureCase(document, 10);
+    ASSERT_EQ(lone.size(), 1u);
+    const auto* opening = lone.front().as<articulation::SpanningEnclosure>();
+    ASSERT_NE(opening, nullptr);
+    EXPECT_EQ(opening->side, Side::Opening);
+    EXPECT_EQ(opening->type, articulation::BracketEnclosure::Type::Parentheses);
+    // A visible opening and a hidden closing delimiter do not pair, and neither has an unpaired partner of its own
+    // hidden state, so each ends an enclosure around several entries.
+    const auto halfHidden = classifyFixtureCase(document, 13);
+    ASSERT_EQ(halfHidden.size(), 2u);
+    const auto* visibleEnd = halfHidden[0].as<articulation::SpanningEnclosure>();
+    ASSERT_NE(visibleEnd, nullptr);
+    EXPECT_EQ(visibleEnd->side, Side::Opening);
+    const auto* hiddenEnd = halfHidden[1].as<articulation::SpanningEnclosure>();
+    ASSERT_NE(hiddenEnd, nullptr);
+    EXPECT_EQ(hiddenEnd->side, Side::Closing);
 }
 
 TEST(ArticulationClassification, ReturnsHiddenAssignments)
@@ -614,11 +670,12 @@ TEST(ArticulationClassification, OmitsHiddenAssignmentsOnRequest)
         EXPECT_TRUE(entryInfo) << "case " << caseNumber;
         return classifyArticulations(entryInfo, {.includeHidden = false});
     };
-    // Only the closing delimiter is hidden, so the visible opening delimiter remains, still unpaired.
+    // Only the closing delimiter is hidden, so the visible opening delimiter remains, classified as it is when hidden
+    // assignments are included.
     const auto halfHidden = classifyVisible(13);
     ASSERT_EQ(halfHidden.size(), 1u);
     EXPECT_FALSE(halfHidden.front().assignment->hide);
-    EXPECT_TRUE(halfHidden.front().is<articulation::UnrecognizedMark>());
+    EXPECT_TRUE(halfHidden.front().is<articulation::SpanningEnclosure>());
     // Both delimiters are hidden.
     EXPECT_TRUE(classifyVisible(34).empty());
     // A visible enclosure is unaffected.
@@ -913,4 +970,74 @@ TEST(ArticulationClassification, ClassifiesFinaleAuthoredArrows)
         SCOPED_TRACE(expected.description);
         expectArrowResult(EntryInfoPtr::fromEntryNumber(document, SCORE_PARTID, expected.entryNumber), expected.result);
     }
+}
+
+namespace {
+
+DocumentPtr loadMusxFixture(const std::string& fileName)
+{
+    setupTestDataPaths();
+    const auto inputPath = getInputPath() / fileName;
+    denigma::DenigmaContext denigmaContext(DENIGMA_NAME);
+    denigmaContext.inputFilePath = inputPath;
+    const auto inputData = denigma::formats::enigmaxml::detail::extractMusxInputData(inputPath, denigmaContext);
+    return denigma::createMusxDocument<denigma::MusxReader>(inputData, denigmaContext);
+}
+
+std::vector<ArticulationClassification> classifyEntry(const DocumentPtr& document, EntryNumber entryNumber)
+{
+    const auto entryInfo = EntryInfoPtr::fromEntryNumber(document, SCORE_PARTID, entryNumber);
+    EXPECT_TRUE(entryInfo) << "entry " << entryNumber;
+    return entryInfo ? classifyArticulations(entryInfo) : std::vector<ArticulationClassification>{};
+}
+
+} // namespace
+
+TEST(ArticulationClassification, ClassifiesParenthesizedAccidentalsOnTheirNotes)
+{
+    // artic_accis.musx is in F major. Each measure has one Maestro parenthesized flat beside a B-flat.
+    const auto document = loadMusxFixture("artic_accis.musx");
+    ASSERT_TRUE(document);
+    const auto expectFlat = [&](EntryNumber entryNumber, bool expectedCourtesy) {
+        const auto classifications = classifyEntry(document, entryNumber);
+        ASSERT_EQ(classifications.size(), 1u) << "entry " << entryNumber;
+        const auto* accidental = classifications[0].as<articulation::ParenthesizedAccidental>();
+        ASSERT_NE(accidental, nullptr) << "entry " << entryNumber;
+        EXPECT_EQ(accidental->accidental, articulation::ParenthesizedAccidental::Accidental::Flat);
+        ASSERT_TRUE(accidental->note) << "entry " << entryNumber;
+        EXPECT_EQ(accidental->note.getEntryInfo()->getEntry()->getEntryNumber(), entryNumber);
+        EXPECT_EQ(accidental->note.getNoteIndex(), 0u);
+        EXPECT_EQ(accidental->isCourtesy, expectedCourtesy) << "entry " << entryNumber;
+    };
+    // The key signature's flat is in force, so the glyph is a courtesy.
+    expectFlat(5, true);
+    // A B-natural earlier in the measure cancels the key's flat, so the B-flat needs its accidental, which is frozen off
+    // and replaced by the glyph.
+    expectFlat(13, false);
+}
+
+TEST(ArticulationClassification, ClassifiesSpanningEnclosuresAcrossEntries)
+{
+    const auto document = loadMusxFixture("artic_enclosures.musx");
+    ASSERT_TRUE(document);
+    using Side = articulation::SpanningEnclosure::Side;
+    const auto expectEnd = [&](EntryNumber entryNumber, Side expectedSide) {
+        const auto classifications = classifyEntry(document, entryNumber);
+        ASSERT_EQ(classifications.size(), 1u) << "entry " << entryNumber;
+        const auto* end = classifications[0].as<articulation::SpanningEnclosure>();
+        ASSERT_NE(end, nullptr) << "entry " << entryNumber;
+        EXPECT_EQ(end->type, articulation::BracketEnclosure::Type::Parentheses);
+        EXPECT_EQ(end->side, expectedSide);
+    };
+    const auto expectUnrecognized = [&](EntryNumber entryNumber) {
+        const auto classifications = classifyEntry(document, entryNumber);
+        ASSERT_EQ(classifications.size(), 1u) << "entry " << entryNumber;
+        EXPECT_TRUE(classifications[0].is<articulation::UnrecognizedMark>()) << "entry " << entryNumber;
+    };
+    // Measure 1: an opening left of its entry and a closing right of a later one.
+    expectEnd(5, Side::Opening);
+    expectEnd(7, Side::Closing);
+    // Measure 2: the same delimiters on the wrong sides of their entries.
+    expectUnrecognized(13);
+    expectUnrecognized(15);
 }

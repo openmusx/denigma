@@ -270,6 +270,36 @@ void processArticulations(MusicXmlMusxMapping& context, mx::api::StaffData& staf
                         }
                         target.level = std::move(level);
                     }
+                } else if constexpr (std::is_same_v<Value, classify::articulation::SpanningEnclosure>) {
+                    // One end of an enclosure around several entries is an editorial level that starts or stops on
+                    // the entry's first note. (See design-decisions.md.)
+                    if (note.level) {
+                        context.logMessage(
+                            LogMsg() << "Entry " << entry->getEntryNumber()
+                                     << " already has an editorial level, so one end of an enclosure around several entries is not written.",
+                            MessageSeverity::Info);
+                        return;
+                    }
+                    mx::api::LevelData level;
+                    level.type = classified.side == classify::articulation::SpanningEnclosure::Side::Opening ? mx::api::LevelType::start
+                                                                                                             : mx::api::LevelType::stop;
+                    if (classified.type == classify::articulation::BracketEnclosure::Type::Brackets) {
+                        level.bracket = mx::api::Bool::yes;
+                    } else {
+                        level.parentheses = mx::api::Bool::yes;
+                    }
+                    note.level = std::move(level);
+                } else if constexpr (std::is_same_v<Value, classify::articulation::ParenthesizedAccidental>) {
+                    // The glyph stands for the note's accidental, so the note carries this one only. (See design-decisions.md.)
+                    if (classified.note) {
+                        const mx::api::Id noteId{core::calcNoteId(classified.note)};
+                        const auto target = std::ranges::find_if(notes, [&](const mx::api::NoteData& candidate) { return candidate.id == noteId; });
+                        if (target != notes.end() && !target->isUnpitched) {
+                            target->pitchData.showAccidental();
+                            target->pitchData.isAccidentalParenthetical = true;
+                            target->pitchData.isAccidentalCautionary = classified.isCourtesy;
+                        }
+                    }
                 } else if constexpr (std::is_same_v<Value, classify::articulation::TechniqueMark>) {
                     const auto markType = musicXmlTechniqueType(classified);
                     if (markType != mx::api::MarkType::unspecified) {
@@ -317,7 +347,8 @@ void processArticulations(MusicXmlMusxMapping& context, mx::api::StaffData& staf
                     }
                 } else if constexpr (std::is_same_v<Value, classify::articulation::UnrecognizedMark>) {
                     // Words cannot draw a Shape Designer shape.
-                    if (classification.symbol && !classification.symbol->isShape && classification.symbol->font) {
+                    if (!context.denigmaContext->dropUnknownArticulations && classification.symbol && !classification.symbol->isShape
+                        && classification.symbol->font) {
                         appendDirection(classification.placement, [&](mx::api::DirectionData& direction) {
                             appendMusicXmlWordsRun(direction, musicXmlArticulationWords(context, classification));
                         });

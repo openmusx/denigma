@@ -357,7 +357,7 @@ void applyRestPositionIfNeeded(const MusicXmlMusxMapping& context, mx::api::Note
     rest.pitchData = createDisplayPitchData(context, entryInfo, clef, adjustedStaffPosition);
 }
 
-void applyAccidentalData(mx::api::NoteData& note, const NoteInfoPtr& noteInfo)
+void applyAccidentalData(mx::api::NoteData& note, const NoteInfoPtr& noteInfo, PitchMode pitchMode)
 {
     if (!noteInfo->showAcci || (!noteInfo->freezeAcci && !noteInfo->parenAcci)) {
         return;
@@ -365,6 +365,9 @@ void applyAccidentalData(mx::api::NoteData& note, const NoteInfoPtr& noteInfo)
 
     note.pitchData.showAccidental();
     note.pitchData.isAccidentalParenthetical = noteInfo->parenAcci;
+    // Finale's automatic rules never display a courtesy accidental, so every one is written here. (See
+    // design-decisions.md.)
+    note.pitchData.isAccidentalCautionary = noteInfo.calcAccidentalIsCourtesy(pitchMode);
 }
 
 // A note's pitch, or for a percussion note its display position and the kit piece that plays it.
@@ -395,7 +398,7 @@ mx::api::NoteData createNoteData(MusicXmlMusxMapping& context, const NoteInfoPtr
             LogMsg() << "skipping ottava octave setting for tied-to note since the tied-from note is not under the ottava", MessageSeverity::Verbose);
     });
     note.pitchData = mx::api::PitchData(enumConvert<mx::api::Step>(properties.noteName), properties.alteration, properties.octave + octaveAdjustment);
-    applyAccidentalData(note, noteInfo);
+    applyAccidentalData(note, noteInfo, context.pitchMode);
     return note;
 }
 
