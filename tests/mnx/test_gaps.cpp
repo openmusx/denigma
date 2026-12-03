@@ -21,6 +21,7 @@
  */
 #include <algorithm>
 #include <filesystem>
+#include <map>
 #include <span>
 #include <sstream>
 #include <string>
@@ -795,12 +796,13 @@ struct MnxWithGaps
     nlohmann::json report;
 };
 
-MnxWithGaps convertMusxWithGaps(const std::string& fileName)
+MnxWithGaps convertMusxWithGaps(const std::string& fileName, bool dropUnknownArticulations = false)
 {
     denigma::FileRandomAccessReader input(getInputPath() / fileName);
     std::ostringstream output;
     denigma::formats::mnx::Options options;
     options.common.sourceName = fileName;
+    options.common.dropUnknownArticulations = dropUnknownArticulations;
     options.common.validate = false;
     denigma::classify::GapCollector collector;
     options.common.gapCollector = &collector;
@@ -1003,50 +1005,96 @@ TEST(MnxGapReport, FloatingStaffListMembersOfStaffTextAreOneGap)
     EXPECT_EQ(placements[0]["placement"], "above");
 }
 
-TEST(MnxGapReport, ArticulationsMnxCannotCarryArePositionedText)
+TEST(MnxGapReport, ArticulationsMnxCannotCarryAreCompleteGaps)
 {
     setupTestDataPaths();
-    const auto [mnx, report] = convertMusxWithGaps("arrow_glyphs.musx");
-    const auto findText = [&](size_t measureIndex, const std::string& id) -> const nlohmann::json* {
-        const auto& measure = mnx.at("parts").at(0).at("measures").at(measureIndex);
-        if (!measure.contains("text")) {
-            return nullptr;
-        }
-        for (const auto& text : measure.at("text")) {
-            if (text.value("id", "") == id) {
-                return &text;
-            }
-        }
-        return nullptr;
+    const auto countGaps = [](const nlohmann::json& report, const std::string& anchor, const std::string& kind) {
+        return std::count_if(report["gaps"].begin(), report["gaps"].end(), [&](const nlohmann::json& gap) {
+            return gap.value("anchor", "") == anchor && gap["type"] == "articulation" && gap["articulation"]["kind"] == kind;
+        });
     };
+    const auto [mnx, report] = convertMusxWithGaps("arrow_glyphs.musx");
+    // No articulation is written as text.
+    for (const auto& measure : mnx.at("parts").at(0).at("measures")) {
+        EXPECT_FALSE(measure.contains("text"));
+    }
 
-    // An arrow far above its chord is an unrecognized mark. Its character is a Finale optional glyph with no SMuFL
-    // name, so it is written as the character itself.
-    const auto* unrecognized = findText(0, "ev10.artic1.inci0");
-    ASSERT_NE(unrecognized, nullptr);
-    EXPECT_EQ((*unrecognized)["voice"], "s1layer1");
-    ASSERT_EQ((*unrecognized)["text"].size(), 1u);
-    EXPECT_EQ((*unrecognized)["text"].at(0)["text"], "H");
-    const auto* unrecognizedGap = findGap(report, "ev10.artic1.inci0", "articulation");
+    // An arrow far above its chord is an unrecognized mark, a complete gap on its event.
+    const auto* unrecognizedGap = findGap(report, "ev10", "articulation");
     ASSERT_NE(unrecognizedGap, nullptr);
-    EXPECT_EQ((*unrecognizedGap)["extent"], "partial");
+    EXPECT_EQ((*unrecognizedGap)["extent"], "complete");
     EXPECT_EQ((*unrecognizedGap)["articulation"]["kind"], "unrecognized");
     EXPECT_FALSE((*unrecognizedGap)["articulation"].contains("glyph"));
     EXPECT_EQ((*unrecognizedGap)["articulation"]["codePoint"], 72);
     EXPECT_EQ(report["fonts"][(*unrecognizedGap)["articulation"]["font"].get<std::string>()]["name"], "Engraver Text T");
-    EXPECT_NE(findGap(report, "ev10.artic1.inci0", "text-formatting"), nullptr);
+    EXPECT_EQ(findGap(report, "ev10", "text-formatting"), nullptr);
 
-    // A strum arrow is recognized, but MNX has no marking for it.
-    const auto* strum = findText(1, "ev13.artic2.inci0");
-    ASSERT_NE(strum, nullptr);
-    EXPECT_FALSE(strum->contains("placement"));
-    const auto* strumGap = findGap(report, "ev13.artic2.inci0", "articulation");
+    // A strum arrow is recognized, but MNX has no marking for it, so it is a complete gap as well.
+    const auto* strumGap = findGap(report, "ev13", "articulation");
     ASSERT_NE(strumGap, nullptr);
-    EXPECT_EQ((*strumGap)["extent"], "partial");
+    EXPECT_EQ((*strumGap)["extent"], "complete");
     EXPECT_EQ((*strumGap)["articulation"]["kind"], "strum-arrow");
     EXPECT_EQ((*strumGap)["articulation"]["direction"], "up");
 
     // The wavy arrow beside its chord is an arpeggio, which MNX carries.
-    EXPECT_EQ(findText(0, "ev9.artic1.inci0"), nullptr);
-    EXPECT_EQ(findGap(report, "ev9.artic1.inci0", "articulation"), nullptr);
+    EXPECT_EQ(findGap(report, "ev9", "articulation"), nullptr);
+
+    // Dropping unknown articulations leaves the unrecognized mark out of the report too, but not the strum arrow.
+    const auto [droppedMnx, droppedReport] = convertMusxWithGaps("arrow_glyphs.musx", true);
+    EXPECT_EQ(countGaps(droppedReport, "ev10", "unrecognized"), 0);
+    EXPECT_EQ(countGaps(droppedReport, "ev13", "strum-arrow"), 1);
+}
+
+TEST(MnxGapReport, ParenthesizedAccidentalArticulationsBecomeTheNotesAccidental)
+{
+    setupTestDataPaths();
+    const auto [mnx, report] = convertMusxWithGaps("artic_accis.musx");
+    std::map<std::string, nlohmann::json> notes;
+    for (const auto& measure : mnx.at("parts").at(0).at("measures")) {
+        for (const auto& sequence : measure.at("sequences")) {
+            for (const auto& item : sequence.at("content")) {
+                for (const auto& note : item.value("notes", nlohmann::json::array())) {
+                    notes.emplace(note.value("id", ""), note);
+                }
+            }
+        }
+    }
+    for (const auto* id : {"ev5n1", "ev13n1"}) {
+        ASSERT_TRUE(notes.contains(id)) << id;
+        const auto& display = notes.at(id).at("accidentalDisplay");
+        EXPECT_TRUE(display.at("show").get<bool>()) << id;
+        EXPECT_TRUE(display.at("force").get<bool>()) << id;
+        EXPECT_EQ(display.at("enclosure").at("symbol"), "parentheses") << id;
+    }
+    ASSERT_TRUE(notes.contains("ev12n1"));
+    EXPECT_FALSE(notes.at("ev12n1").contains("accidentalDisplay"));
+    for (const auto& gap : report["gaps"]) {
+        EXPECT_NE(gap["type"], "articulation") << gap.dump();
+    }
+}
+
+TEST(MnxGapReport, SpanningEnclosuresAreCompleteGaps)
+{
+    setupTestDataPaths();
+    const auto expectGap = [](const nlohmann::json& report, const std::string& anchor, const std::string& kind) {
+        const auto* gap = findGap(report, anchor, "articulation");
+        ASSERT_NE(gap, nullptr) << anchor;
+        EXPECT_EQ((*gap)["extent"], "complete") << anchor;
+        EXPECT_EQ((*gap)["articulation"]["kind"], kind) << anchor;
+    };
+    const auto [mnx, report] = convertMusxWithGaps("artic_enclosures.musx");
+    expectGap(report, "ev5", "spanning-enclosure");
+    EXPECT_EQ((*findGap(report, "ev5", "articulation"))["articulation"]["side"], "opening");
+    expectGap(report, "ev7", "spanning-enclosure");
+    EXPECT_EQ((*findGap(report, "ev7", "articulation"))["articulation"]["side"], "closing");
+    // Delimiters on the wrong side of their entries are unrecognized.
+    expectGap(report, "ev13", "unrecognized");
+    expectGap(report, "ev15", "unrecognized");
+
+    // Dropping unknown articulations keeps the enclosure ends and drops only the unrecognized delimiters.
+    const auto [droppedMnx, droppedReport] = convertMusxWithGaps("artic_enclosures.musx", true);
+    expectGap(droppedReport, "ev5", "spanning-enclosure");
+    expectGap(droppedReport, "ev7", "spanning-enclosure");
+    EXPECT_EQ(findGap(droppedReport, "ev13", "articulation"), nullptr);
+    EXPECT_EQ(findGap(droppedReport, "ev15", "articulation"), nullptr);
 }

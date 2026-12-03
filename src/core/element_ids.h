@@ -72,13 +72,6 @@ std::string calcScoreId(musx::dom::Cmper linkedPartCmper);
 /// where @p pageNumber is the part's own page number, counting from 1.
 std::string calcPageId(musx::dom::Cmper linkedPartCmper, musx::dom::PageCmper pageNumber);
 
-/// @brief Computes a stable id for an object derived from one articulation assignment.
-///
-/// The id records the assignment's Finale provenance: the event, the articulation definition it assigns, and the
-/// assignment's inci on the entry, as `ev<entry>.artic<def>.inci<n>`.
-std::string calcArticulationId(
-    const musx::dom::MusxInstance<musx::dom::details::ArticulationAssign>& assignment, const musx::dom::EntryInfoPtr& entryInfo);
-
 /// @brief Computes a stable id for a tuplet definition from its entry and incidence.
 std::string calcTupletId(const musx::dom::EntryInfoPtr& firstEntryInfo, const musx::dom::MusxInstance<musx::dom::details::TupletDef>& tupletDef);
 

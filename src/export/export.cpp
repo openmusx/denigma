@@ -56,6 +56,7 @@ CommonOptions makeCommonOptions(const DenigmaContext& denigmaContext)
     options.verbose = denigmaContext.verbose;
     options.quiet = denigmaContext.quiet;
     options.allFontsAvailable = denigmaContext.allFontsAvailable;
+    options.dropUnknownArticulations = denigmaContext.dropUnknownArticulations;
     options.logCallback = [&denigmaContext](
                               MessageSeverity severity, std::string_view message) { denigmaContext.logMessage(LogMsg() << message, severity); };
     return options;
@@ -402,6 +403,7 @@ int ExportCommand::showHelpPage(const std::string_view& programName, const std::
     std::cout << indentSpaces << "Specific options:" << std::endl;
     std::cout << indentSpaces << "  --all-fonts-available          Tells " << DENIGMA_NAME
               << " that every source font will be available when the output is read." << std::endl;
+    std::cout << indentSpaces << "  --drop-unknown-artics          Leave out articulations whose symbol is not recognized." << std::endl;
     std::cout << indentSpaces << "  --smufl-rest-position          Shift non-floating whole rests to the SMuFL glyph-origin position (default)."
               << std::endl;
     std::cout << indentSpaces << "  --finale-rest-position         Preserve Finale's nominal position for non-floating whole rests." << std::endl;

@@ -53,6 +53,7 @@ DenigmaContext makeMusicXmlContext(const Options& options, const std::filesystem
     context.verbose = options.common.verbose;
     context.quiet = options.common.quiet;
     context.allFontsAvailable = options.common.allFontsAvailable;
+    context.dropUnknownArticulations = options.common.dropUnknownArticulations;
     context.useFinaleRestPosition = options.useFinaleRestPosition;
     context.pitchDisplayMode = options.pitchDisplayMode;
     context.includeTempoTool = options.includeTempoTool;

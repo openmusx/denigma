@@ -242,6 +242,16 @@ TEST(Options, ParseOptions)
         EXPECT_EQ(pathString(std::filesystem::path(newArgs[1])), fileName + ".musx");
         EXPECT_EQ(pathString(std::filesystem::path(newArgs[2])), "--musicxml");
         EXPECT_TRUE(ctx.allFontsAvailable);
+        EXPECT_FALSE(ctx.dropUnknownArticulations);
+    }
+    {
+        static const std::string fileName = "notAscii-其れ";
+        ArgList args = {DENIGMA_NAME, "--testing", "export", fileName + ".musx", "--mnx", "--drop-unknown-artics"};
+        DenigmaContext ctx(DENIGMA_NAME);
+        auto newArgs = ctx.parseOptions(args.argc(), args.argv());
+        EXPECT_EQ(newArgs.size(), 3);
+        EXPECT_EQ(pathString(std::filesystem::path(newArgs[2])), "--mnx");
+        EXPECT_TRUE(ctx.dropUnknownArticulations);
     }
     {
         static const std::string fileName = "notAscii-其れ";

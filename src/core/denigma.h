@@ -279,6 +279,7 @@ public:
     bool quiet{};
     bool noValidate{};
     bool allFontsAvailable{};
+    bool dropUnknownArticulations{};
     bool useFinaleRestPosition{};
     PitchDisplayMode pitchDisplayMode{};
     std::optional<int> cueLayer;

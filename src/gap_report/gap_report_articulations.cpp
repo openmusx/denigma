@@ -318,6 +318,28 @@ std::string_view enclosureTypeName(BracketEnclosure::Type value)
     return "unknown";
 }
 
+std::string_view enclosureSideName(SpanningEnclosure::Side value)
+{
+    switch (value) {
+    case SpanningEnclosure::Side::Opening: return "opening";
+    case SpanningEnclosure::Side::Closing: return "closing";
+    }
+    return "unknown";
+}
+
+std::string_view parenthesizedAccidentalName(ParenthesizedAccidental::Accidental value)
+{
+    using Enum = ParenthesizedAccidental::Accidental;
+    switch (value) {
+    case Enum::DoubleFlat: return "double-flat";
+    case Enum::Flat: return "flat";
+    case Enum::Natural: return "natural";
+    case Enum::Sharp: return "sharp";
+    case Enum::DoubleSharp: return "double-sharp";
+    }
+    return "unknown";
+}
+
 std::string_view pseudoTieTypeName(PseudoTie::Type value)
 {
     switch (value) {
@@ -448,6 +470,15 @@ void setPayloadFields(json& result, const ArticulationValue& value)
             } else if constexpr (std::is_same_v<Payload, BracketEnclosure>) {
                 result["kind"] = "bracket-enclosure";
                 result["type"] = enclosureTypeName(payload.type);
+            } else if constexpr (std::is_same_v<Payload, SpanningEnclosure>) {
+                result["kind"] = "spanning-enclosure";
+                result["type"] = enclosureTypeName(payload.type);
+                result["side"] = enclosureSideName(payload.side);
+            } else if constexpr (std::is_same_v<Payload, ParenthesizedAccidental>) {
+                result["kind"] = "parenthesized-accidental";
+                result["accidental"] = parenthesizedAccidentalName(payload.accidental);
+                result["courtesy"] = payload.isCourtesy;
+                setGlyphStyle(result, payload.glyphStyle);
             } else if constexpr (std::is_same_v<Payload, PseudoTie>) {
                 result["kind"] = "pseudo-tie";
                 result["type"] = pseudoTieTypeName(payload.type);

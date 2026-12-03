@@ -116,6 +116,10 @@ Version 3 moves what only some payloads need into those payloads: a smart shape'
 
 Version 4 adds the report-level `fretboards` table and the optional `fretboard` key on a chord-symbol payload that refers into it.
 
+### Report schema version 6
+
+Version 6 adds the `spanning-enclosure` articulation payload, one end of an enclosure around several entries with its `type` and `side`, and the `parenthesized-accidental` payload, with its `accidental` and `courtesy`. An MNX articulation gap is now always complete and anchored to its event, because the MNX exporter no longer writes articulations as positioned text.
+
 ### Fonts are written once, in a report-level table
 
 Every text run names its font, and a document uses a handful of fonts across thousands of runs, so writing the font object at each run made fonts most of a text-heavy report. The report therefore carries a `fonts` table, and a run, a formatting gap, a notehead or a line character names its font by key. The table follows the arrowhead table: the key (`<n>`, numbered from 1 in order of first use, with no prefix because it always sits in a field named `font`) is minted by the serializer, names nothing in the target document, and is opaque to a consumer.

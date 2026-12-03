@@ -311,6 +311,15 @@ static ArticulationClassification makeOrnament(
     return result;
 }
 
+static ArticulationClassification makeParenthesizedAccidental(ParenthesizedAccidental::Accidental accidental, std::optional<std::string> glyphName)
+{
+    ArticulationClassification result;
+    // The note is entry-dependent, so classifyArticulations fills it in once an entry is known.
+    result.value = ParenthesizedAccidental{accidental, musx::dom::NoteInfoPtr{}, false, glyphStyleFromGlyphName(glyphName)};
+    setGlyphMetadata(result, std::move(glyphName));
+    return result;
+}
+
 static ArticulationClassification makeVerticalEntryBracket()
 {
     ArticulationClassification result;
@@ -452,7 +461,8 @@ static ArticulationClassification classifyShape(const musx::dom::MusxInstance<mu
             [&](auto& value) {
                 using T = std::decay_t<decltype(value)>;
                 constexpr bool hasGlyphStyle = !std::is_same_v<T, std::monostate> && !std::is_same_v<T, PseudoTie>
-                                               && !std::is_same_v<T, AccordionRegistration> && !std::is_same_v<T, BracketEnclosure>;
+                                               && !std::is_same_v<T, AccordionRegistration> && !std::is_same_v<T, BracketEnclosure>
+                                               && !std::is_same_v<T, SpanningEnclosure>;
 
                 if constexpr (std::is_same_v<T, ArticulationMarks>) {
                     for (auto& mark : value.marks) {
@@ -943,6 +953,47 @@ static PrivateClassification classifyGlyphName(std::string glyphName)
         {"ornamentTurnSlash",
             [](std::string glyphName) -> PrivateClassification { return makeOrnament(Ornament::Type::InvertedTurn, std::move(glyphName)); }},
 
+        // ParenthesizedAccidental (see classifyParenthesizedAccidentals)
+        {"accidentalDoubleFlatParens",
+            [](std::string glyphName)
+                -> PrivateClassification { return makeParenthesizedAccidental(ParenthesizedAccidental::Accidental::DoubleFlat, std::move(glyphName)); }},
+        {"accidentalDoubleFlatParenthesesSmall",
+            [](std::string glyphName) -> PrivateClassification {
+                return makeParenthesizedAccidental(ParenthesizedAccidental::Accidental::DoubleFlat, std::move(glyphName));
+            }},
+        {"accidentalFlatParens",
+            [](std::string glyphName) -> PrivateClassification {
+                return makeParenthesizedAccidental(ParenthesizedAccidental::Accidental::Flat, std::move(glyphName));
+            }},
+        {"accidentalFlatParenthesesSmall",
+            [](std::string glyphName) -> PrivateClassification {
+                return makeParenthesizedAccidental(ParenthesizedAccidental::Accidental::Flat, std::move(glyphName));
+            }},
+        {"accidentalNaturalParens",
+            [](std::string glyphName) -> PrivateClassification {
+                return makeParenthesizedAccidental(ParenthesizedAccidental::Accidental::Natural, std::move(glyphName));
+            }},
+        {"accidentalNaturalParenthesesSmall",
+            [](std::string glyphName) -> PrivateClassification {
+                return makeParenthesizedAccidental(ParenthesizedAccidental::Accidental::Natural, std::move(glyphName));
+            }},
+        {"accidentalSharpParens",
+            [](std::string glyphName) -> PrivateClassification {
+                return makeParenthesizedAccidental(ParenthesizedAccidental::Accidental::Sharp, std::move(glyphName));
+            }},
+        {"accidentalSharpParenthesesSmall",
+            [](std::string glyphName) -> PrivateClassification {
+                return makeParenthesizedAccidental(ParenthesizedAccidental::Accidental::Sharp, std::move(glyphName));
+            }},
+        {"accidentalDoubleSharpParens",
+            [](std::string glyphName) -> PrivateClassification {
+                return makeParenthesizedAccidental(ParenthesizedAccidental::Accidental::DoubleSharp, std::move(glyphName));
+            }},
+        {"accidentalDoubleSharpParenthesesSmall",
+            [](std::string glyphName) -> PrivateClassification {
+                return makeParenthesizedAccidental(ParenthesizedAccidental::Accidental::DoubleSharp, std::move(glyphName));
+            }},
+
         // Tremolo
         {"buzzRoll", [](std::string glyphName) -> PrivateClassification { return makeTremolo(Tremolo::Style::Unmeasured, 0, std::move(glyphName)); }},
         {"pendereckiTremolo",
@@ -1096,25 +1147,44 @@ struct EnclosureDelimiter
     std::optional<std::string> glyphName;
 };
 
-/// A positioned delimiter that may pair with another to enclose a note or a rest.
-struct DelimiterCandidate
+/// Where an assignment's symbol lies relative to its entry.
+struct SymbolPosition
 {
-    size_t resultIndex{};
-    EnclosureDelimiter delimiter;
     double staffPosition{};
     /// Horizontal offset in EVPU, from the entry's origin to the handle or, when #isCenteredOnNotehead, from the center
     /// of the entry's primary notehead column (or of the rest) to the symbol's visible center.
     double horizontalOffset{};
     bool isCenteredOnNotehead{};
-    std::shared_ptr<musx::dom::FontInfo> font;
-    bool isConsumed{};
 
-    /// Returns the symbol's horizontal position from the left edge of what it encloses, given that target's width and
-    /// its displacement from the entry's primary notehead column.
+    /// Returns the symbol's horizontal position from the left edge of a target, given that target's width and its
+    /// displacement from the entry's primary notehead column.
     double calcHorizontalPosition(double targetWidth, double targetDisplacement) const
     {
         return (isCenteredOnNotehead ? targetWidth / 2 + horizontalOffset : horizontalOffset) - targetDisplacement;
     }
+};
+
+/// A delimiter that may pair with another to enclose a note or a rest, or end an enclosure of several entries.
+struct DelimiterCandidate
+{
+    size_t resultIndex{};
+    EnclosureDelimiter delimiter;
+    /// The delimiter's position, or nullopt when it cannot be determined. Such a delimiter neither pairs nor ends a
+    /// spanning enclosure, but it still counts as an unpaired delimiter of its side.
+    std::optional<SymbolPosition> position;
+    bool isHidden{};
+    std::shared_ptr<musx::dom::FontInfo> font;
+    bool isConsumed{};
+    /// The delimiter closes a pair, so its result is removed.
+    bool isRemoved{};
+};
+
+/// A parenthesized accidental whose note is not yet known.
+struct AccidentalCandidate
+{
+    size_t resultIndex{};
+    SymbolPosition position;
+    bool isHidden{};
 };
 
 } // namespace
@@ -1201,10 +1271,26 @@ static void classifyUnrecognizedMark(ArticulationClassification& result, const m
     setGlyphMetadata(result, glyphName);
 }
 
-/// @brief Classifies one assignment. An assignment that classifies as std::monostate but draws a positioned
-/// enclosure delimiter is added to @p delimiterCandidates under @p resultIndex.
+/// @brief Returns where an assignment's symbol lies relative to its entry, or nullopt when that cannot be determined.
+static std::optional<SymbolPosition> calcSymbolPosition(
+    const musx::dom::MusxInstance<musx::dom::details::ArticulationAssign>& assignment, const musx::dom::EntryInfoPtr& entryInfo)
+{
+    const auto staffPosition = assignment->calcHandleStaffPosition(entryInfo);
+    const auto horizontalOffset = assignment->calcHorizontalOffset(entryInfo);
+    if (!staffPosition || !horizontalOffset) {
+        return std::nullopt;
+    }
+    // The notehead a centered symbol belongs to is not known until its target is chosen.
+    const bool isCenteredOnNotehead = horizontalOffset->anchor == musx::dom::details::ArticulationAssign::HorizontalOffset::Anchor::NoteheadCenter;
+    return SymbolPosition{*staffPosition, horizontalOffset->offset, isCenteredOnNotehead};
+}
+
+/// @brief Classifies one assignment. An assignment that classifies as std::monostate but draws an enclosure
+/// delimiter is added to @p delimiterCandidates under @p resultIndex, and a parenthesized accidental whose position is
+/// known is added to @p accidentalCandidates. One whose position is not known is left as std::monostate.
 static ArticulationClassification classifyAssignment(const musx::dom::MusxInstance<musx::dom::details::ArticulationAssign>& assignment,
-    const musx::dom::EntryInfoPtr& entryInfo, size_t resultIndex, std::vector<DelimiterCandidate>& delimiterCandidates)
+    const musx::dom::EntryInfoPtr& entryInfo, size_t resultIndex, std::vector<DelimiterCandidate>& delimiterCandidates,
+    std::vector<AccidentalCandidate>& accidentalCandidates)
 {
     ArticulationClassification result{};
     if (const auto laissezVibrer = assignment->calcIsPseudoTie(musx::utils::PseudoTieMode::LaissezVibrer, entryInfo)) {
@@ -1228,17 +1314,17 @@ static ArticulationClassification classifyAssignment(const musx::dom::MusxInstan
         if (auto* arpeggio = std::get_if<Arpeggio>(&result.value)) {
             arpeggio->candidate = calcArpeggioCandidate(entryInfo, assignment, arpeggio->type);
         }
-        if (!result) {
+        if (result.is<ParenthesizedAccidental>()) {
+            if (const auto position = calcSymbolPosition(assignment, entryInfo)) {
+                accidentalCandidates.push_back({resultIndex, *position, assignment->hide});
+            } else {
+                result.value = std::monostate{};
+                result.glyphName.reset();
+            }
+        } else if (!result) {
             if (auto delimiter = classifyEnclosureDelimiter(symbolContext->symbol)) {
-                const auto staffPosition = assignment->calcHandleStaffPosition(entryInfo);
-                const auto horizontalOffset = assignment->calcHorizontalOffset(entryInfo);
-                // The notehead a centered delimiter encloses is not known until pairing.
-                const bool isCenteredOnNotehead =
-                    horizontalOffset && horizontalOffset->anchor == musx::dom::details::ArticulationAssign::HorizontalOffset::Anchor::NoteheadCenter;
-                if (staffPosition && horizontalOffset) {
-                    delimiterCandidates.push_back({resultIndex, std::move(*delimiter), *staffPosition, horizontalOffset->offset, isCenteredOnNotehead,
-                        symbolContext->symbol.font});
-                }
+                delimiterCandidates.push_back(
+                    {resultIndex, std::move(*delimiter), calcSymbolPosition(assignment, entryInfo), assignment->hide, symbolContext->symbol.font});
             }
         }
     }
@@ -1246,18 +1332,43 @@ static ArticulationClassification classifyAssignment(const musx::dom::MusxInstan
     return result;
 }
 
-/// @brief Pairs the entry's delimiter candidates into bracket enclosures by the rules of #BracketEnclosure.
-/// @details Each enclosure replaces the opening delimiter's result, and the closing delimiter's result is removed.
-/// Of notes whose windows are equally close to the handle, as in a unison, the one further from the stem is chosen.
-static void classifyBracketEnclosures(std::vector<ArticulationClassification>& results, std::vector<DelimiterCandidate>& candidates,
+namespace {
+
+/// What an articulation beside an entry can belong to: one note of a note entry, or a whole rest entry.
+struct EntryTarget
+{
+    musx::dom::NoteInfoPtr note; ///< Falsy for a rest.
+    double staffPosition{};
+    double width{};
+    /// Horizontal displacement of the target from the entry's primary notehead column.
+    double displacement{};
+};
+
+/// The estimated geometry of an entry's notes or rest, against which positioned articulations are measured.
+struct EntryGeometry
+{
+    double evpuPerSpace{};
+    /// Width of the primary notehead column, or of the rest.
+    double primaryWidth{};
+    /// The notes from the stem side (see calcNotesFromStemSide), or the rest.
+    std::vector<EntryTarget> targets;
+    bool isStandardNotation{};
+
+    /// Handle positions are built from whole EVPU offsets, so a vertical distance is compared as whole EVPU. Rounding
+    /// keeps the staff-position conversion from moving a distance across a boundary.
+    double calcVerticalDistanceEvpu(double fromStaffPosition, double toStaffPosition) const
+    {
+        return std::round((toStaffPosition - fromStaffPosition) * evpuPerSpace / 2);
+    }
+};
+
+} // namespace
+
+/// @brief Estimates the geometry of an entry's notes or rest, by the rules of #BracketEnclosure.
+/// @return nullopt when the entry's staff cannot be determined.
+static std::optional<EntryGeometry> calcEntryGeometry(
     const musx::dom::EntryInfoPtr& entryInfo, const std::vector<musx::dom::NoteInfoPtr>& notesFromStemSide)
 {
-    constexpr double WINDOW_BELOW_NOTE_SPACES = 3.0 / 4.0;
-    constexpr double WINDOW_ABOVE_NOTE_SPACES = 1.0 / 4.0;
-    // Rest glyphs vary in height and placement, so their window is looser than a note's.
-    constexpr double WINDOW_BELOW_REST_SPACES = 1.0;
-    constexpr double WINDOW_ABOVE_REST_SPACES = 1.0;
-    constexpr double ENCLOSURE_VERTICAL_TOLERANCE_EVPU = 4.0;
     // Rule-of-thumb notehead widths, from a survey of SMuFL fonts.
     constexpr double NOTEHEAD_WIDTH_SPACES = 1.25;
     constexpr double WHOLE_NOTEHEAD_WIDTH_SPACES = 1.7;
@@ -1267,10 +1378,12 @@ static void classifyBracketEnclosures(std::vector<ArticulationClassification>& r
 
     const auto staff = entryInfo.createCurrentStaff();
     if (!staff || staff->lineSpace <= 0) {
-        return;
+        return std::nullopt;
     }
     const auto entry = entryInfo->getEntry();
-    const double evpuPerSpace = static_cast<double>(staff->lineSpace);
+    EntryGeometry result;
+    result.evpuPerSpace = static_cast<double>(staff->lineSpace);
+    result.isStandardNotation = staff->notationStyle == musx::dom::others::Staff::NotationStyle::Standard;
     // A resized or grace entry is drawn smaller, though the articulation offsets are not scaled with it.
     double entryScale = musx::util::Fraction::fromPercent(entryInfo.calcEntrySize()).toDouble();
     if (entry->graceNote) {
@@ -1278,100 +1391,186 @@ static void classifyBracketEnclosures(std::vector<ArticulationClassification>& r
             entryScale *= musx::util::Fraction::fromPercent(graceOptions->gracePerc).toDouble();
         }
     }
-    // Handle positions are built from whole EVPU offsets, so a vertical distance is compared as whole EVPU. Rounding
-    // keeps the staff-position conversion from moving a distance across a boundary.
-    const auto calcVerticalDistanceEvpu = [&](double fromStaffPosition, double toStaffPosition) {
-        return std::round((toStaffPosition - fromStaffPosition) * evpuPerSpace / 2);
-    };
-
-    /// What an enclosure can enclose: one note of a note entry, or a whole rest entry.
-    struct Target
-    {
-        musx::dom::NoteInfoPtr note; ///< Falsy for a rest.
-        double staffPosition{};
-        double windowBelowEvpu{};
-        double windowAboveEvpu{};
-        double width{};
-        /// Horizontal displacement of the target from the entry's primary notehead column.
-        double displacement{};
-        bool isEnclosed{};
-    };
-    std::vector<Target> targets;
-    if (entry->isNote) {
-        const double columnWidthSpaces = [&]() {
-            const auto noteType = std::get<0>(entry->calcDurationInfo());
-            if (noteType >= musx::dom::NoteType::Breve) {
-                return DOUBLE_WHOLE_NOTEHEAD_WIDTH_SPACES;
-            }
-            return noteType == musx::dom::NoteType::Whole ? WHOLE_NOTEHEAD_WIDTH_SPACES : NOTEHEAD_WIDTH_SPACES;
-        }();
-        const double columnWidth = columnWidthSpaces * musx::dom::EVPU_PER_SPACE * entryScale;
-        const bool isUpStem = entryInfo.calcUpStem();
-        targets.reserve(notesFromStemSide.size());
-        for (const auto& note : notesFromStemSide) {
-            // A note of a second drawn on the other side of the stem lies one column width outside the primary
-            // notehead column: to its right on an up-stem entry, or to its left on a down-stem entry.
-            double displacement = 0.0;
-            if (isUpStem && note->upStemSecond) {
-                displacement = columnWidth;
-            } else if (!isUpStem && note->downStemSecond) {
-                displacement = -columnWidth;
-            }
-            targets.push_back({note, static_cast<double>(note.calcNoteProperties().staffPosition), WINDOW_BELOW_NOTE_SPACES * evpuPerSpace,
-                WINDOW_ABOVE_NOTE_SPACES * evpuPerSpace, columnWidth * musx::util::Fraction::fromPercent(note.calcNoteheadInfo().percent).toDouble(),
-                displacement});
-        }
-    } else {
-        targets.push_back(
-            {musx::dom::NoteInfoPtr{}, static_cast<double>(entryInfo.calcTopBottomStaffPositions().first), WINDOW_BELOW_REST_SPACES * evpuPerSpace,
-                WINDOW_ABOVE_REST_SPACES * evpuPerSpace, REST_WIDTH_SPACES * musx::dom::EVPU_PER_SPACE * entryScale, 0.0});
+    if (!entry->isNote) {
+        result.primaryWidth = REST_WIDTH_SPACES * musx::dom::EVPU_PER_SPACE * entryScale;
+        result.targets.push_back(
+            {musx::dom::NoteInfoPtr{}, static_cast<double>(entryInfo.calcTopBottomStaffPositions().first), result.primaryWidth, 0.0});
+        return result;
     }
+    const double columnWidthSpaces = [&]() {
+        const auto noteType = std::get<0>(entry->calcDurationInfo());
+        if (noteType >= musx::dom::NoteType::Breve) {
+            return DOUBLE_WHOLE_NOTEHEAD_WIDTH_SPACES;
+        }
+        return noteType == musx::dom::NoteType::Whole ? WHOLE_NOTEHEAD_WIDTH_SPACES : NOTEHEAD_WIDTH_SPACES;
+    }();
+    result.primaryWidth = columnWidthSpaces * musx::dom::EVPU_PER_SPACE * entryScale;
+    const bool isUpStem = entryInfo.calcUpStem();
+    result.targets.reserve(notesFromStemSide.size());
+    for (const auto& note : notesFromStemSide) {
+        // A note of a second drawn on the other side of the stem lies one column width outside the primary
+        // notehead column: to its right on an up-stem entry, or to its left on a down-stem entry.
+        double displacement = 0.0;
+        if (isUpStem && note->upStemSecond) {
+            displacement = result.primaryWidth;
+        } else if (!isUpStem && note->downStemSecond) {
+            displacement = -result.primaryWidth;
+        }
+        result.targets.push_back({note, static_cast<double>(note.calcNoteProperties().staffPosition),
+            result.primaryWidth * musx::util::Fraction::fromPercent(note.calcNoteheadInfo().percent).toDouble(), displacement});
+    }
+    return result;
+}
 
-    std::vector<size_t> removedIndices;
-    for (const auto& opening : candidates) {
-        if (opening.delimiter.side != EnclosureDelimiter::Side::Opening) {
+/// @brief Pairs the entry's delimiter candidates into bracket enclosures by the rules of #BracketEnclosure.
+/// @details Each enclosure replaces the opening delimiter's result, and the closing delimiter is marked for removal.
+/// Of notes whose windows are equally close to the handle, as in a unison, the one further from the stem is chosen.
+static void classifyBracketEnclosures(
+    std::vector<ArticulationClassification>& results, std::vector<DelimiterCandidate>& candidates, const EntryGeometry& geometry)
+{
+    constexpr double WINDOW_BELOW_NOTE_SPACES = 3.0 / 4.0;
+    constexpr double WINDOW_ABOVE_NOTE_SPACES = 1.0 / 4.0;
+    // Rest glyphs vary in height and placement, so their window is looser than a note's.
+    constexpr double WINDOW_BELOW_REST_SPACES = 1.0;
+    constexpr double WINDOW_ABOVE_REST_SPACES = 1.0;
+    constexpr double ENCLOSURE_VERTICAL_TOLERANCE_EVPU = 4.0;
+
+    const auto calcWindowBelowEvpu = [&](const EntryTarget& target) {
+        return (target.note ? WINDOW_BELOW_NOTE_SPACES : WINDOW_BELOW_REST_SPACES) * geometry.evpuPerSpace;
+    };
+    const auto calcWindowAboveEvpu = [&](const EntryTarget& target) {
+        return (target.note ? WINDOW_ABOVE_NOTE_SPACES : WINDOW_ABOVE_REST_SPACES) * geometry.evpuPerSpace;
+    };
+    std::vector<bool> isEnclosed(geometry.targets.size());
+    for (auto& opening : candidates) {
+        if (opening.delimiter.side != EnclosureDelimiter::Side::Opening || !opening.position) {
             continue;
         }
         // The windows of notes a second apart overlap, so the handle encloses the target whose window center is
         // closest to it.
-        Target* closestTarget = nullptr;
+        std::optional<size_t> closestTarget;
         double closestDistanceEvpu{};
-        for (auto& candidate : targets) {
-            const double aboveTargetEvpu = calcVerticalDistanceEvpu(candidate.staffPosition, opening.staffPosition);
-            const bool isInWindow = aboveTargetEvpu >= -candidate.windowBelowEvpu && aboveTargetEvpu < candidate.windowAboveEvpu;
-            const double fromWindowCenterEvpu = std::abs(aboveTargetEvpu - (candidate.windowAboveEvpu - candidate.windowBelowEvpu) / 2);
+        for (size_t targetIndex = 0; targetIndex < geometry.targets.size(); targetIndex++) {
+            const auto& candidate = geometry.targets[targetIndex];
+            const double windowBelowEvpu = calcWindowBelowEvpu(candidate);
+            const double windowAboveEvpu = calcWindowAboveEvpu(candidate);
+            const double aboveTargetEvpu = geometry.calcVerticalDistanceEvpu(candidate.staffPosition, opening.position->staffPosition);
+            const bool isInWindow = aboveTargetEvpu >= -windowBelowEvpu && aboveTargetEvpu < windowAboveEvpu;
+            const double fromWindowCenterEvpu = std::abs(aboveTargetEvpu - (windowAboveEvpu - windowBelowEvpu) / 2);
             if (isInWindow && (!closestTarget || fromWindowCenterEvpu < closestDistanceEvpu)) {
-                closestTarget = &candidate;
+                closestTarget = targetIndex;
                 closestDistanceEvpu = fromWindowCenterEvpu;
             }
         }
-        if (!closestTarget || closestTarget->isEnclosed) {
+        if (!closestTarget || isEnclosed[*closestTarget]) {
             continue;
         }
-        auto& target = *closestTarget;
-        if (opening.calcHorizontalPosition(target.width, target.displacement) >= 0) {
+        const auto& target = geometry.targets[*closestTarget];
+        if (opening.position->calcHorizontalPosition(target.width, target.displacement) >= 0) {
             continue;
         }
         const auto closing = std::find_if(candidates.begin(), candidates.end(), [&](const DelimiterCandidate& candidate) {
-            return candidate.delimiter.side == EnclosureDelimiter::Side::Closing && !candidate.isConsumed
-                   && candidate.delimiter.type == opening.delimiter.type
-                   && results[candidate.resultIndex].assignment->hide == results[opening.resultIndex].assignment->hide
-                   && std::abs(calcVerticalDistanceEvpu(opening.staffPosition, candidate.staffPosition)) <= ENCLOSURE_VERTICAL_TOLERANCE_EVPU
-                   && candidate.font->isSame(*opening.font) && candidate.calcHorizontalPosition(target.width, target.displacement) > target.width / 2;
+            return candidate.delimiter.side == EnclosureDelimiter::Side::Closing && candidate.position && !candidate.isConsumed
+                   && candidate.delimiter.type == opening.delimiter.type && candidate.isHidden == opening.isHidden
+                   && std::abs(geometry.calcVerticalDistanceEvpu(opening.position->staffPosition, candidate.position->staffPosition))
+                          <= ENCLOSURE_VERTICAL_TOLERANCE_EVPU
+                   && candidate.font->isSame(*opening.font)
+                   && candidate.position->calcHorizontalPosition(target.width, target.displacement) > target.width / 2;
         });
         if (closing == candidates.end()) {
             continue;
         }
+        opening.isConsumed = true;
         closing->isConsumed = true;
-        target.isEnclosed = true;
+        closing->isRemoved = true;
+        isEnclosed[*closestTarget] = true;
         auto& result = results[opening.resultIndex];
         result.value = BracketEnclosure{opening.delimiter.type, target.note, results[closing->resultIndex].assignment};
         result.glyphName = opening.delimiter.glyphName;
-        removedIndices.push_back(closing->resultIndex);
     }
-    std::sort(removedIndices.begin(), removedIndices.end(), std::greater<>());
-    for (const auto index : removedIndices) {
-        results.erase(results.begin() + static_cast<std::ptrdiff_t>(index));
+}
+
+/// @brief Classifies each unpaired positioned delimiter that ends an enclosure of several entries, by the rules of
+/// #SpanningEnclosure.
+static void classifySpanningEnclosures(
+    std::vector<ArticulationClassification>& results, std::vector<DelimiterCandidate>& candidates, const EntryGeometry& geometry)
+{
+    for (auto& candidate : candidates) {
+        if (candidate.isConsumed || !candidate.position) {
+            continue;
+        }
+        const auto side = candidate.delimiter.side;
+        // Unpaired delimiters of both sides are an enclosure of this entry that did not pair.
+        const bool hasUnpairedOtherSide = std::any_of(candidates.begin(), candidates.end(), [&](const DelimiterCandidate& other) {
+            return other.delimiter.side != side && !other.isConsumed && other.isHidden == candidate.isHidden;
+        });
+        if (hasUnpairedOtherSide) {
+            continue;
+        }
+        const double horizontalPosition = candidate.position->calcHorizontalPosition(geometry.primaryWidth, 0.0);
+        const bool isOpening = side == EnclosureDelimiter::Side::Opening;
+        if (isOpening ? horizontalPosition >= 0 : horizontalPosition <= geometry.primaryWidth / 2) {
+            continue;
+        }
+        auto& result = results[candidate.resultIndex];
+        result.value = SpanningEnclosure{candidate.delimiter.type, isOpening ? SpanningEnclosure::Side::Opening : SpanningEnclosure::Side::Closing};
+        setGlyphMetadata(result, candidate.delimiter.glyphName);
+    }
+}
+
+/// @brief Gives each parenthesized accidental candidate its note by the rules of #ParenthesizedAccidental. A candidate
+/// that finds no note is returned to std::monostate.
+static void classifyParenthesizedAccidentals(
+    std::vector<ArticulationClassification>& results, const std::vector<AccidentalCandidate>& candidates, const EntryGeometry* geometry)
+{
+    // A legacy or SMuFL accidental glyph has its origin at the staff position of the note it modifies.
+    constexpr double ACCIDENTAL_WINDOW_STAFF_POSITIONS = 1.0;
+
+    const auto unclassify = [&](const AccidentalCandidate& candidate) {
+        auto& result = results[candidate.resultIndex];
+        result.value = std::monostate{};
+        result.glyphName.reset();
+    };
+    if (!geometry || !geometry->isStandardNotation) {
+        std::for_each(candidates.begin(), candidates.end(), unclassify);
+        return;
+    }
+    const double windowEvpu = ACCIDENTAL_WINDOW_STAFF_POSITIONS * geometry->evpuPerSpace / 2;
+    // Visible and hidden assignments claim notes independently, so that omitting hidden ones changes nothing.
+    std::vector<bool> isClaimedVisible(geometry->targets.size());
+    std::vector<bool> isClaimedHidden(geometry->targets.size());
+    for (const auto& candidate : candidates) {
+        auto& result = results[candidate.resultIndex];
+        auto* accidental = std::get_if<ParenthesizedAccidental>(&result.value);
+        if (!accidental) {
+            continue;
+        }
+        auto& isClaimed = candidate.isHidden ? isClaimedHidden : isClaimedVisible;
+        std::optional<size_t> closestTarget;
+        double closestDistanceEvpu{};
+        for (size_t targetIndex = 0; targetIndex < geometry->targets.size(); targetIndex++) {
+            const auto& target = geometry->targets[targetIndex];
+            if (!target.note || isClaimed[targetIndex]) {
+                continue;
+            }
+            const double distanceEvpu = std::abs(geometry->calcVerticalDistanceEvpu(target.staffPosition, candidate.position.staffPosition));
+            if (distanceEvpu > windowEvpu || (closestTarget && distanceEvpu >= closestDistanceEvpu)
+                || candidate.position.calcHorizontalPosition(target.width, target.displacement) >= 0) {
+                continue;
+            }
+            if (target.note.calcNoteProperties({.pitchMode = musx::dom::PitchMode::CurrentView}).alteration != accidental->calcAlteration()) {
+                continue;
+            }
+            closestTarget = targetIndex;
+            closestDistanceEvpu = distanceEvpu;
+        }
+        if (!closestTarget) {
+            unclassify(candidate);
+            continue;
+        }
+        isClaimed[*closestTarget] = true;
+        accidental->note = geometry->targets[*closestTarget].note;
+        accidental->isCourtesy = accidental->note.calcAccidentalIsCourtesy(musx::dom::PitchMode::CurrentView);
     }
 }
 
@@ -1388,7 +1587,8 @@ std::vector<ArticulationClassification> classifyArticulations(
     if (assignments.empty()) {
         return results;
     }
-    // Computed only when a slide or an enclosure needs it, since most entries with assignments have neither.
+    // Computed only when a slide, an enclosure, or an accidental needs it, since most entries with assignments have
+    // none.
     std::optional<std::vector<musx::dom::NoteInfoPtr>> notesFromStemSide;
     const auto getNotesFromStemSide = [&]() -> const std::vector<musx::dom::NoteInfoPtr>& {
         if (!notesFromStemSide) {
@@ -1400,13 +1600,14 @@ std::vector<ArticulationClassification> classifyArticulations(
     size_t intoNoteSlides = 0;
     size_t outOfNoteSlides = 0;
     std::vector<DelimiterCandidate> delimiterCandidates;
+    std::vector<AccidentalCandidate> accidentalCandidates;
     results.reserve(assignments.size());
     for (const auto& assignment : assignments) {
         if (assignment->hide && !options.includeHidden) {
             continue;
         }
         const size_t resultIndex = results.size();
-        auto& result = results.emplace_back(classifyAssignment(assignment, entryInfo, resultIndex, delimiterCandidates));
+        auto& result = results.emplace_back(classifyAssignment(assignment, entryInfo, resultIndex, delimiterCandidates, accidentalCandidates));
         if (auto* slide = std::get_if<NoteSlide>(&result.value)) {
             auto& ordinal = slide->isIntoNote() ? intoNoteSlides : outOfNoteSlides;
             if (const auto& notes = getNotesFromStemSide(); ordinal < notes.size()) {
@@ -1418,10 +1619,27 @@ std::vector<ArticulationClassification> classifyArticulations(
             }
         }
     }
-    const auto isOpening = [](const DelimiterCandidate& candidate) { return candidate.delimiter.side == EnclosureDelimiter::Side::Opening; };
-    if (std::any_of(delimiterCandidates.begin(), delimiterCandidates.end(), isOpening)
-        && !std::all_of(delimiterCandidates.begin(), delimiterCandidates.end(), isOpening) && (!entry->isNote || !getNotesFromStemSide().empty())) {
-        classifyBracketEnclosures(results, delimiterCandidates, entryInfo, getNotesFromStemSide());
+    const bool hasPositionedDelimiter = std::any_of(
+        delimiterCandidates.begin(), delimiterCandidates.end(), [](const DelimiterCandidate& candidate) { return candidate.position.has_value(); });
+    if (hasPositionedDelimiter || !accidentalCandidates.empty()) {
+        const auto geometry = calcEntryGeometry(entryInfo, getNotesFromStemSide());
+        if (geometry && hasPositionedDelimiter) {
+            if (!entry->isNote || !geometry->targets.empty()) {
+                classifyBracketEnclosures(results, delimiterCandidates, *geometry);
+            }
+            classifySpanningEnclosures(results, delimiterCandidates, *geometry);
+        }
+        classifyParenthesizedAccidentals(results, accidentalCandidates, geometry ? &*geometry : nullptr);
+        std::vector<size_t> removedIndices;
+        for (const auto& candidate : delimiterCandidates) {
+            if (candidate.isRemoved) {
+                removedIndices.push_back(candidate.resultIndex);
+            }
+        }
+        std::sort(removedIndices.begin(), removedIndices.end(), std::greater<>());
+        for (const auto index : removedIndices) {
+            results.erase(results.begin() + static_cast<std::ptrdiff_t>(index));
+        }
     }
     // Only now is a delimiter known to have no partner.
     for (auto& result : results) {

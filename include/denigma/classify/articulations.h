@@ -487,6 +487,76 @@ struct BracketEnclosure
     musx::dom::MusxInstance<musx::dom::details::ArticulationAssign> closingAssignment;
 };
 
+/// @struct SpanningEnclosure
+/// @brief Classification for one end of an enclosure, such as parentheses or brackets, around several entries.
+///
+/// An author draws such an enclosure with an opening delimiter on the first entry and a closing delimiter on the
+/// last. A positioned delimiter that pairs with no other on its entry (see #BracketEnclosure) is one end of a spanning
+/// enclosure when the entry has no unpaired delimiter of the other side, positioned or not and of either type, among
+/// the assignments with the same hidden state. An opening delimiter must lie left of the entry, and a closing
+/// delimiter right of the center of its primary notehead column or rest. The classifier does not pair the two ends
+/// across entries.
+struct SpanningEnclosure
+{
+    /// @enum Side
+    /// @brief The end of the enclosure the delimiter draws.
+    enum class Side {
+        Opening,
+        Closing
+    };
+
+    /// Delimiters that draw the enclosure.
+    BracketEnclosure::Type type{};
+    /// The end of the enclosure the delimiter draws.
+    Side side{};
+};
+
+/// @struct ParenthesizedAccidental
+/// @brief Classification for a parenthesized accidental drawn as an articulation beside one note of an entry.
+///
+/// The symbol is a font's parenthesized accidental glyph, such as Finale's optional `accidentalFlatParens`. It belongs
+/// to a note whose alteration in the current view matches the glyph's accidental, whether or not the note also
+/// displays an accidental of its own; the glyph stands for the note's accidental, so an exporter writes one accidental,
+/// in parentheses. Its handle lies within one staff position of the note, and it lies left of the notehead, measured as
+/// for #BracketEnclosure. Of notes equally close to the handle, the one further from the stem is chosen. Each note has
+/// at most one, and visible and hidden assignments claim notes independently. A glyph that finds no such note
+/// classifies as #UnrecognizedMark. Notes on a staff whose notation is not standard are not considered.
+struct ParenthesizedAccidental
+{
+    /// @enum Accidental
+    /// @brief The accidental the glyph draws.
+    enum class Accidental {
+        DoubleFlat,
+        Flat,
+        Natural,
+        Sharp,
+        DoubleSharp
+    };
+
+    /// The accidental the glyph draws.
+    Accidental accidental{};
+    /// The note the accidental belongs to. Falsy only when the classification came from a glyph alone, as through
+    /// classifyArticulationSymbol.
+    musx::dom::NoteInfoPtr note;
+    /// Whether an accidental on #note restates the alteration already in force, rather than one the note needs.
+    bool isCourtesy{};
+    /// Visual style encoded by the source glyph variant.
+    GlyphStyle glyphStyle{};
+
+    /// Returns the chromatic alteration of #accidental, in semitones.
+    int calcAlteration() const noexcept
+    {
+        switch (accidental) {
+        case Accidental::DoubleFlat: return -2;
+        case Accidental::Flat: return -1;
+        case Accidental::Natural: return 0;
+        case Accidental::Sharp: return 1;
+        case Accidental::DoubleSharp: return 2;
+        }
+        return 0;
+    }
+};
+
 /// @struct OtherMark
 /// @brief Classification for recognized articulation symbols that have no more specific Denigma classification.
 struct OtherMark
@@ -519,8 +589,8 @@ struct UnrecognizedMark
 using ArticulationValue = std::variant<std::monostate, articulation::ArticulationMarks, articulation::TechniqueMark, articulation::HarmonMute,
     articulation::PluckedDamp, articulation::StringMute, articulation::Tremolo, articulation::Fermata, articulation::BreathMark,
     articulation::Caesura, articulation::Arpeggio, articulation::StrumArrow, articulation::Ornament, articulation::AccordionRegistration,
-    articulation::VerticalEntryBracket, articulation::NoteSlide, articulation::BracketEnclosure, PseudoTie, articulation::OtherMark,
-    articulation::UnrecognizedMark>;
+    articulation::VerticalEntryBracket, articulation::NoteSlide, articulation::BracketEnclosure, articulation::SpanningEnclosure,
+    articulation::ParenthesizedAccidental, PseudoTie, articulation::OtherMark, articulation::UnrecognizedMark>;
 
 /// @struct ArticulationClassification
 /// @brief Result returned by articulation classification.
@@ -567,7 +637,8 @@ struct ArticulationClassificationOptions
 
 /// Classifies the articulation assignments of an entry.
 /// @details The result holds one classification per assignment, in assignment order. An assignment that draws a
-/// symbol no other classification recognizes, including a delimiter that pairs with no other, classifies as
+/// symbol no other classification recognizes, including a delimiter that neither pairs with another nor ends a
+/// #articulation::SpanningEnclosure and a parenthesized accidental that belongs to no note, classifies as
 /// #articulation::UnrecognizedMark; one whose symbol cannot be determined classifies as std::monostate. Hidden
 /// assignments are included unless @p options excludes them, and each classification's assignment tells whether it
 /// is hidden. Excluding hidden assignments does not change how the visible ones classify. The exception is a

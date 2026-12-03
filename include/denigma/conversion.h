@@ -98,6 +98,8 @@ struct CommonOptions
     bool quiet{false};
     /// Every source font will be available in the environment that reads the converted output.
     bool allFontsAvailable{false};
+    /// Articulations whose symbol is not recognized are left out of the output rather than written as text.
+    bool dropUnknownArticulations{false};
     /// Optional non-owning destination for typed conversion gaps. Null disables gap collection.
     classify::GapCollector* gapCollector{};
     /// Optional callback that receives converter log messages. Defaults to no-op.
