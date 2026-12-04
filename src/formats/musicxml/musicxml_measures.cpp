@@ -764,6 +764,50 @@ void assignNameChange(
     prevNames = names;
 }
 
+/// @brief Writes the tuning, capo and fret display of a tablature staff where they change.
+///
+/// The tuning is the open strings without the capo, which the capo then raises, so a fret counts from the capo as it
+/// does in Finale. Finale's own export does the same.
+static void assignTablatureStaffDetails(MusicXmlMusxMapping& context, mx::api::StaffData& staffData,
+    const classify::staff_state::Tablature& tablature, const std::optional<classify::staff_state::Tablature>& written, int staffLines,
+    const MusxInstance<others::Measure>& musxMeasure, StaffCmper staffId)
+{
+    if (!tablature.fretInstrument || tablature.fretInstrument->strings.empty()) {
+        return;
+    }
+    const auto pitches = tablature.calcStringPitches(/*includeCapo*/ false, classify::calcKeyPrefersFlats(musxMeasure, staffId));
+    // Finale draws string 1 on the top line, and MusicXML counts lines up from the bottom. The tunings are listed from
+    // the bottom line up, as Finale's own export lists them.
+    if (int(pitches.size()) > staffLines) {
+        context.logMessage(LogMsg() << "Tablature staff " << staffId << " has " << pitches.size() << " strings but " << staffLines
+                                    << " lines in measure " << musxMeasure->getCmper()
+                                    << "; the tuning of the strings below the bottom line is not exported.",
+            MessageSeverity::Info);
+    }
+    for (size_t index = pitches.size(); index-- > 0;) {
+        const int line = staffLines - int(index);
+        if (line < 1) {
+            continue;
+        }
+        auto& tuning = staffData.staffTunings.emplace_back();
+        tuning.line = line;
+        tuning.tuningStep = enumConvert<mx::api::Step>(pitches[index].noteName);
+        tuning.tuningAlter = pitches[index].alteration;
+        tuning.tuningOctave = pitches[index].octave;
+    }
+    // A capo or letters stay in effect until stated otherwise, so their removal is stated too.
+    const bool hadCapo = written && written->capoPosition != 0;
+    if (tablature.capoPosition != 0 || hadCapo) {
+        staffData.capo = tablature.capoPosition;
+    }
+    const bool hadLetters = written && written->useLetters;
+    if (tablature.useLetters) {
+        staffData.showFrets = mx::api::ShowFrets::letters;
+    } else if (hadLetters) {
+        staffData.showFrets = mx::api::ShowFrets::numbers;
+    }
+}
+
 void assignStaffAttributes(MusicXmlMusxMapping& context, mx::api::PartData& part, const MusxInstanceList<others::Measure>& musxMeasures,
     const std::vector<StaffCmper>& staves)
 {
@@ -840,7 +884,8 @@ void assignStaffAttributes(MusicXmlMusxMapping& context, mx::api::PartData& part
             const auto lines = musicXmlStaffLines(barlineStaff);
             const bool linesChanged = lines != writtenLines;
             const bool sizeChanged = state.lineSpace != written.lineSpace || state.staffScaling != written.staffScaling;
-            if (!linesChanged && !sizeChanged) {
+            const bool tablatureChanged = state.tablature != written.tablature;
+            if (!linesChanged && !sizeChanged && !tablatureChanged) {
                 continue;
             }
             auto* measure = staffMeasure(MusicPoint(measureId, Fraction{}), "measure-start staff");
@@ -859,6 +904,10 @@ void assignStaffAttributes(MusicXmlMusxMapping& context, mx::api::PartData& part
             if (sizeChanged) {
                 const Fraction lineSpaceFactor{state.lineSpace, Evpu(EVPU_PER_SPACE)};
                 context.layout.setStaffSize(staffData, staffId, lineSpaceFactor * state.staffScaling, state.staffScaling);
+            }
+            if (tablatureChanged && state.tablature) {
+                assignTablatureStaffDetails(
+                    context, staffData, *state.tablature, written.tablature, lines.count, musxMeasures[size_t(measureId - 1)], staffId);
             }
             written = state;
             writtenLines = lines;

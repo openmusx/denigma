@@ -25,10 +25,12 @@
 
 #include "denigma/classify/articulations.h"
 #include "denigma/classify/chords.h"
+#include "denigma/classify/clefs.h"
 #include "denigma/classify/expressions.h"
 #include "denigma/classify/formatted_text.h"
 #include "denigma/classify/noteheads.h"
 #include "denigma/classify/smartshapes.h"
+#include "denigma/classify/staff_states.h"
 #include "denigma/classify/text_blocks.h"
 #include "denigma/gap_report.h"
 #include "nlohmann/json.hpp"
@@ -148,6 +150,8 @@ json textBlockFrameJson(const classify::TextBlockFrame& frame);
 json measureTextJson(const classify::MeasureTextClassification& text);
 json pageTextJson(const classify::PageTextClassification& text, FontTable& fonts);
 json pageTextPositionJson(const musx::dom::others::PageTextAssign& assignment);
+json tablatureJson(const classify::staff_state::Tablature& tablature);
+json clefJson(const classify::ClefClassification& clef);
 
 // Reporting names shared by more than one serializer.
 std::string_view keyboardPedalTypeName(classify::keyboardpedal::Type value);

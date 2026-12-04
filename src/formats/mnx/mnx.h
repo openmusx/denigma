@@ -147,6 +147,9 @@ struct MnxMusxMapping
 
     std::optional<std::string> currSplitInstrumentUuid;
     std::vector<StaffCmper> currPartStaves;
+    /// @brief The current part's tablature staves whose strings its string configs describe. Notes on
+    /// other staves are exported without a string or fret.
+    std::unordered_set<StaffCmper> currStringConfigStaves;
     std::unordered_set<EntryNumber> beamedEntries;
     size_t discardedCueFrames{};
     /// @brief Zero-length tuplets whose entries were omitted; see addEntryToContent.
@@ -195,6 +198,7 @@ struct MnxMusxMapping
     {
         currSplitInstrumentUuid.reset();
         currPartStaves.clear();
+        currStringConfigStaves.clear();
         beamedEntries.clear();
         measureRepeatCounts.clear();
         current.clear();

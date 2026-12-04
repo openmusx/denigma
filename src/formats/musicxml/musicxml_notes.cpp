@@ -635,6 +635,48 @@ void addSyntheticFullMeasureRest(MusicXmlMusxMapping& context, mx::api::StaffDat
     voice.notes.emplace_back(std::move(rest));
 }
 
+/// @brief Calculates the strings and frets on which Finale displays the notes of an entry on a tablature staff.
+/// @return One position per note of the entry, or none when the entry is not on a tablature staff.
+std::vector<musx::util::TablaturePosition> calcEntryTablaturePositions(const MusicXmlMusxMapping& context, const EntryInfoPtr& entryInfo)
+{
+    // Building the effective staff for every entry is costly, and only a staff that is tablature, or has staff styles
+    // that could make it so, needs one.
+    const auto rawStaff = context.document->getOthers()->get<others::Staff>(context.forPartId, entryInfo.getStaff());
+    if (!rawStaff || (rawStaff->notationStyle != others::Staff::NotationStyle::Tablature && !rawStaff->hasStyles)) {
+        return {};
+    }
+    return musx::util::Tablature::calcPositions(entryInfo);
+}
+
+/// @brief Adds the string and fret on which Finale displays a note of a tablature staff.
+void applyTablatureData(
+    MusicXmlMusxMapping& context, mx::api::NoteData& note, const NoteInfoPtr& noteInfo, const musx::util::TablaturePosition& position)
+{
+    const auto entryNumber = noteInfo.getEntryInfo()->getEntry()->getEntryNumber();
+    if (position.stringNumber < 1 || position.fret < 0) {
+        context.logMessage(LogMsg() << "Note " << noteInfo->getNoteId() << " of entry " << entryNumber
+                                    << " is below the open string of every string it could be on, and is exported without a string or fret.",
+            MessageSeverity::Info);
+        return;
+    }
+    auto stringMark = mx::api::MarkData(mx::api::MarkType::string_);
+    stringMark.name = std::to_string(position.stringNumber);
+    note.noteAttachmentData.marks.emplace_back(std::move(stringMark));
+    auto fretMark = mx::api::MarkData(mx::api::MarkType::fret);
+    fretMark.name = std::to_string(position.fret);
+    note.noteAttachmentData.marks.emplace_back(std::move(fretMark));
+    if (!position.fretExact) {
+        context.logMessage(LogMsg() << "Note " << noteInfo->getNoteId() << " of entry " << entryNumber << " falls between frets on string "
+                                    << position.stringNumber << "; it is exported at fret " << position.fret << ", where Finale shows it.",
+            MessageSeverity::Info);
+    }
+    if (position.sharesString) {
+        context.logMessage(LogMsg() << "Note " << noteInfo->getNoteId() << " of entry " << entryNumber << " shares string " << position.stringNumber
+                                    << " with another note of the same chord.",
+            MessageSeverity::Info);
+    }
+}
+
 void appendEntryNotes(MusicXmlMusxMapping& context, mx::api::StaffData& staff, mx::api::VoiceData& voice,
     const EntryInfoPtr::InterpretedIterator& entryIt, const MusxInstance<others::Measure>& musxMeasure, int userVoiceNumber, size_t measureIndex,
     size_t staffIndex, bool hasMultipleLayers, bool hasVoice1Voice2, bool isCue, bool isStaffValueSpecified)
@@ -685,6 +727,7 @@ void appendEntryNotes(MusicXmlMusxMapping& context, mx::api::StaffData& staff, m
         }
     }
     const size_t firstNoteInVoice = voice.notes.size();
+    const auto tablaturePositions = calcEntryTablaturePositions(context, entryInfo);
     for (size_t includedPosition = 0; includedPosition < includedNoteIndices.size(); ++includedPosition) {
         const size_t noteIndex = includedNoteIndices[includedPosition];
         NoteInfoPtr noteInfo(entryInfo, noteIndex);
@@ -717,6 +760,9 @@ void appendEntryNotes(MusicXmlMusxMapping& context, mx::api::StaffData& staff, m
             }
         }
         applyNoteheadData(note, noteInfo, entryNoteheads);
+        if (noteIndex < tablaturePositions.size()) {
+            applyTablatureData(context, note, noteInfo, tablaturePositions[noteIndex]);
+        }
         if (includedPosition == 0) {
             note.beams = createBeamData(context, entryInfo);
             applyTupletData(note, entryInfo);

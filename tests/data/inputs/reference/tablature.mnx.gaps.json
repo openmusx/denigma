@@ -1,0 +1,390 @@
+{
+  "schemaVersion": 7,
+  "producer": {
+    "name": "denigma",
+    "version": "TEST",
+    "commit": "<commit>"
+  },
+  "gaps": [
+    {
+      "anchor": "P1.m1",
+      "extent": "partial",
+      "type": "tablature",
+      "tablature": {
+        "fretInstrument": {
+          "name": "Standard Guitar",
+          "frets": 21,
+          "strings": [
+            {
+              "midiPitch": 64
+            },
+            {
+              "midiPitch": 59
+            },
+            {
+              "midiPitch": 55
+            },
+            {
+              "midiPitch": 50
+            },
+            {
+              "midiPitch": 45
+            },
+            {
+              "midiPitch": 40
+            }
+          ]
+        }
+      }
+    },
+    {
+      "anchor": "P1.m1",
+      "extent": "complete",
+      "type": "clef",
+      "clef": {
+        "type": "tab"
+      }
+    },
+    {
+      "anchor": "P2.m1",
+      "extent": "partial",
+      "type": "tablature",
+      "tablature": {
+        "fretInstrument": {
+          "name": "Standard Guitar",
+          "frets": 21,
+          "strings": [
+            {
+              "midiPitch": 64
+            },
+            {
+              "midiPitch": 59
+            },
+            {
+              "midiPitch": 55
+            },
+            {
+              "midiPitch": 50
+            },
+            {
+              "midiPitch": 45
+            },
+            {
+              "midiPitch": 40
+            }
+          ]
+        },
+        "capo": 2
+      }
+    },
+    {
+      "anchor": "P2.m1",
+      "extent": "complete",
+      "type": "clef",
+      "clef": {
+        "type": "tab"
+      }
+    },
+    {
+      "anchor": "P3.m1",
+      "extent": "partial",
+      "type": "tablature",
+      "tablature": {
+        "fretInstrument": {
+          "name": "Standard Guitar",
+          "frets": 21,
+          "strings": [
+            {
+              "midiPitch": 64
+            },
+            {
+              "midiPitch": 59
+            },
+            {
+              "midiPitch": 55
+            },
+            {
+              "midiPitch": 50
+            },
+            {
+              "midiPitch": 45
+            },
+            {
+              "midiPitch": 40
+            }
+          ]
+        }
+      }
+    },
+    {
+      "anchor": "P3.m1",
+      "extent": "complete",
+      "type": "clef",
+      "clef": {
+        "type": "tab"
+      }
+    },
+    {
+      "anchor": "P4.m1",
+      "extent": "partial",
+      "type": "tablature",
+      "tablature": {
+        "fretInstrument": {
+          "name": "Dulcimer - DAD",
+          "frets": 14,
+          "strings": [
+            {
+              "midiPitch": 50
+            },
+            {
+              "midiPitch": 57
+            },
+            {
+              "midiPitch": 62
+            }
+          ],
+          "fretPitchOffsets": [
+            2,
+            4,
+            5,
+            7,
+            9,
+            11,
+            12,
+            14,
+            16,
+            17,
+            19,
+            21,
+            23,
+            24
+          ]
+        }
+      }
+    },
+    {
+      "anchor": "P5.m1",
+      "extent": "partial",
+      "type": "tablature",
+      "tablature": {
+        "fretInstrument": {
+          "name": "Standard Guitar",
+          "frets": 21,
+          "strings": [
+            {
+              "midiPitch": 64
+            },
+            {
+              "midiPitch": 59
+            },
+            {
+              "midiPitch": 55
+            },
+            {
+              "midiPitch": 50
+            },
+            {
+              "midiPitch": 45
+            },
+            {
+              "midiPitch": 40
+            }
+          ]
+        }
+      }
+    },
+    {
+      "anchor": "P5.m1",
+      "extent": "complete",
+      "type": "clef",
+      "clef": {
+        "type": "tab",
+        "glyph": "gClef8vb"
+      }
+    },
+    {
+      "anchor": "P6.m3",
+      "extent": "partial",
+      "type": "tablature",
+      "tablature": {
+        "fretInstrument": {
+          "name": " Standard Guitar",
+          "frets": 21,
+          "strings": [
+            {
+              "midiPitch": 64
+            },
+            {
+              "midiPitch": 59
+            },
+            {
+              "midiPitch": 55
+            },
+            {
+              "midiPitch": 50
+            },
+            {
+              "midiPitch": 45
+            },
+            {
+              "midiPitch": 40
+            }
+          ]
+        }
+      }
+    },
+    {
+      "anchor": "P6.m3",
+      "extent": "complete",
+      "type": "clef",
+      "clef": {
+        "type": "tab"
+      }
+    },
+    {
+      "extent": "complete",
+      "type": "page-text",
+      "pageText": {
+        "text": {
+          "plain": "#",
+          "runs": [
+            {
+              "text": "#",
+              "font": "1",
+              "insert": {
+                "kind": "other",
+                "command": "page",
+                "parameters": [
+                  "0"
+                ]
+              }
+            }
+          ]
+        },
+        "assignment": {
+          "start": 2,
+          "end": 0,
+          "pages": "all"
+        },
+        "unit": "evpu",
+        "alignment": {
+          "horizontal": "left",
+          "rightPageHorizontal": "right",
+          "vertical": "top",
+          "horizontalFrom": "margin",
+          "verticalFrom": "margin"
+        },
+        "position": {
+          "offsetX": 0,
+          "offsetY": 48,
+          "independentRightPages": true,
+          "rightPageOffsetX": 0,
+          "rightPageOffsetY": 48
+        },
+        "frame": {
+          "unit": "evpu",
+          "width": 0,
+          "height": 0,
+          "handleOffsetX": 0,
+          "handleOffsetY": 0,
+          "wordWrap": true,
+          "noExpandSingleWord": false,
+          "justify": "left",
+          "inset": 0.0,
+          "lineSpacingPercent": 100,
+          "showBorder": true,
+          "borderThickness": 0.0,
+          "cornerRadius": 0.0,
+          "positionFromFrameEdge": true,
+          "hasCustomShape": false
+        },
+        "placements": [
+          {
+            "kind": "page",
+            "anchor": "score0.page2"
+          }
+        ]
+      }
+    },
+    {
+      "extent": "complete",
+      "type": "page-text",
+      "pageText": {
+        "text": {
+          "plain": "Score",
+          "runs": [
+            {
+              "text": "Score",
+              "font": "1",
+              "insert": {
+                "kind": "other",
+                "command": "partname",
+                "parameters": []
+              }
+            }
+          ]
+        },
+        "assignment": {
+          "start": 1,
+          "end": 1,
+          "pages": "all"
+        },
+        "unit": "evpu",
+        "alignment": {
+          "horizontal": "left",
+          "rightPageHorizontal": "left",
+          "vertical": "top",
+          "horizontalFrom": "margin",
+          "verticalFrom": "margin"
+        },
+        "position": {
+          "offsetX": 0,
+          "offsetY": -10,
+          "independentRightPages": false
+        },
+        "frame": {
+          "unit": "evpu",
+          "width": 0,
+          "height": 0,
+          "handleOffsetX": 0,
+          "handleOffsetY": 0,
+          "wordWrap": true,
+          "noExpandSingleWord": false,
+          "justify": "left",
+          "inset": 0.0,
+          "lineSpacingPercent": 100,
+          "showBorder": true,
+          "borderThickness": 0.0,
+          "cornerRadius": 0.0,
+          "positionFromFrameEdge": true,
+          "hasCustomShape": false
+        },
+        "placements": [
+          {
+            "kind": "page",
+            "anchor": "score0.page1"
+          },
+          {
+            "kind": "page",
+            "anchor": "score1.page1"
+          }
+        ]
+      }
+    }
+  ],
+  "fonts": {
+    "1": {
+      "name": "Times New Roman",
+      "size": 12,
+      "sizeIsPercent": false,
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "strikeout": false,
+      "absolute": false,
+      "hidden": false,
+      "isSymbolFont": false,
+      "isSmufl": false
+    }
+  }
+}

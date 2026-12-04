@@ -20,7 +20,7 @@ One end of a parenthesis or bracket enclosure around several entries (`classify:
 
 ## Staff size in staff configs
 
-MNX `staff-config` carries only the number of staff lines. Finale can also change a staff's size, through staff-style line spacing and through the staff percent in each system's staff list. Once `staff-config` has a size field, `createStaffConfigs` can write it from `classify::StaffState::lineSpace` and `staffScaling`, which the staff-state classifier already reports, as the MusicXML exporter does for `<staff-size>`.
+MNX `staff-config` carries only the number of staff lines. Finale can also change a staff's size, through staff-style line spacing and through the staff percent in each system's staff list. Once `staff-config` has a size field, `processStaffStateChanges` can write it in its staff configs from `classify::StaffState::lineSpace` and `staffScaling`, which the staff-state classifier already reports, as the MusicXML exporter does for `<staff-size>`.
 
 ## Complete text-insert occurrence provenance
 
@@ -49,9 +49,11 @@ MNX schema 63 adds `system.staffChanges`, which replaces the sources of one layo
 optionally until an end position, within the system. The exporter writes none, so every system shows the sources of
 its layout throughout.
 
-## Tablature
+## Tablature clefs
 
-MNX schema 63 adds `note.tab` (string and optional fret) and `part-measure.stringConfigs` (the tuning of each string).
-The exporter writes neither, so the notes of a Finale tablature staff carry only their pitch. `mnxdom` does not model
-`stringConfigs` yet (see its `MNX_GAPS.md`), so a note's string cannot yet be paired with a tuning in the same
-document.
+MNX has no clef sign for tablature, so a Finale tablature clef is not written: it is reported as a `clef` gap, and a
+tablature staff starts with no clef. `mnxdom`'s semantic validation requires a clef at the start of every staff, so an
+exported tablature staff fails it with "Missing clef at the beginning of staff". When MNX gains a tablature clef, or
+another way to say that a staff is drawn as tablature, write it where Finale draws its tablature clef, and drop the
+`clef` gap for it. Until then, `mnxdom` could exempt a part with string configs from the check, as it already exempts
+kit parts.

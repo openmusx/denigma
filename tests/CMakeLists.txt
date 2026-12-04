@@ -91,6 +91,7 @@ endfunction()
         musicxml/test_parts.cpp
         musicxml/test_smartshapes.cpp
         musicxml/test_staff_lines.cpp
+        musicxml/test_tablature.cpp
         musicxml/test_tuplets.cpp
         ${CMAKE_SOURCE_DIR}/src/main.cpp
         ${CMAKE_SOURCE_DIR}/src/about.cpp

@@ -440,6 +440,14 @@ MusicXML could instead keep every staff at five lines and hide the ones Finale d
 
 The same holds for a staff that hides all its lines while keeping their positions. Denigma writes its lines with every one hidden, so the clef and notes keep their places on lines that are not drawn. Finale's own export writes such a staff as visible lines, which a reader that ignores hidden lines also shows.
 
+### A tablature staff states its open tuning, and the capo separately
+
+A tablature staff writes the open pitch of each string as `<staff-tuning>`, its capo as `<capo>`, and `show-frets="letters"` when Finale shows letters, wherever its tablature settings change. The tuning is that of the open strings without the capo, at sounding pitch, as MusicXML specifies and as Finale's own export writes it (`BrookeWestSample.xml` in the mx corpus, written by Finale 2011 through Dolet, tunes D2 to D4 under a capo on the fourth fret). Lines are listed from the bottom up, as Finale lists them. Finale stores each string's pitch only as a MIDI number, so the tuning is spelled with flats when the staff's concert key has flats and with sharps otherwise. A capo or letters that Finale removes is stated as `<capo>0</capo>` or `show-frets="numbers"`, because MusicXML keeps the last value in effect. Finale's tablature layout settings that MusicXML cannot express are not exported: the vertical offset of fret numbers, breaking the lines at numbers, and showing the clef only on the first system.
+
+### A tablature note states its string and fret as Finale shows them
+
+Every note of a tablature staff carries `<string>` and `<fret>` from `musx::util::Tablature`, which reproduces the strings Finale chooses and the frets it displays. The fret counts from the capo, as Finale displays it and as its own export writes it. Both are always written, whatever the spacing of the frets: MusicXML has no way to state that spacing, so a reader could not work the fret out from the pitch for an instrument with diatonic frets. A note that falls between two diatonic frets is written at the fret below, where Finale shows it, and logged. A note below the open pitch of every string it could be on has no fret, and gets neither element.
+
 ### Repeat-ending geometry is left to the importer
 
 Denigma exports ending structure, pass numbers, and labels, and leaves bracket position, hook length, and label offsets unspecified. MX can represent these fields, but mapping Finale's geometry to MusicXML has not been established. The importer engraves the endings with the rest of the score.

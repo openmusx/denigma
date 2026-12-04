@@ -228,10 +228,10 @@ TEST(MnxFormattedText, ReplacesExistingContentAndIgnoresGapCollectionForOutput)
     auto second = makeRawTextContext("^fontid(1)^size(12)^nfx(0)Second");
     auto formatted = makeFormattedText(first.parsingContext, "expr");
     denigma::classify::GapCollector gaps;
-    // A fresh document wrapper has an empty id mapping, so the replaced chunks' ids can be assigned again.
+    // The document's id mapping still holds the replaced chunks' ids, so the new content takes its own.
     auto document = formatted.document();
-    setFormattedText(formatted, denigma::classify::classifyFormattedText(second.parsingContext), "expr", document, &gaps);
-    EXPECT_EQ(formatted.dump(), makeFormattedText(second.parsingContext, "expr").dump());
+    setFormattedText(formatted, denigma::classify::classifyFormattedText(second.parsingContext), "expr2", document, &gaps);
+    EXPECT_EQ(formatted.dump(), makeFormattedText(second.parsingContext, "expr2").dump());
 }
 
 TEST(MnxFormattedText, OmitsEntirelyHiddenContent)

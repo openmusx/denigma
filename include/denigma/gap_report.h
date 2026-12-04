@@ -50,7 +50,7 @@ struct GapReportOptions
 };
 
 /// The `schemaVersion` a serialized gap report carries.
-inline constexpr int GAP_REPORT_SCHEMA_VERSION = 6;
+inline constexpr int GAP_REPORT_SCHEMA_VERSION = 7;
 
 #if DENIGMA_HAS_GAP_REPORT
 /// True when this build includes the gap report serializer (`denigma::gap-report`).

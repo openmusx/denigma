@@ -21,6 +21,7 @@
  */
 #include "denigma/classify/staff_states.h"
 
+#include <array>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -78,6 +79,10 @@ public:
         state.fullNameTextId = staff->fullNameTextId;
         state.abbreviatedNameTextId = staff->abbrvNameTextId;
         state.showNames = staff->showNamesForPart(m_partId);
+        state.tablature.reset();
+        if (staff->notationStyle == others::Staff::NotationStyle::Tablature) {
+            state.tablature = staff_state::Tablature{staff->getFretInstrument(), staff->capoPos, staff->useTabLetters};
+        }
         state.staffScaling = Fraction{1};
         if (m_systems) {
             const auto system = m_document->calcSystemFromMeasure(m_partId, point.measureId);
@@ -143,6 +148,59 @@ bool iterateStaffStateChanges(const DocumentPtr& document, Cmper partId, StaffCm
         previous = current;
     }
     return true;
+}
+
+std::vector<music_theory::Pitch> staff_state::Tablature::calcStringPitches(bool includeCapo, bool preferFlats) const
+{
+    ASSERT_IF (!fretInstrument) {
+        throw std::invalid_argument("Tablature::calcStringPitches requires a fret instrument.");
+    }
+    using music_theory::NoteName;
+    struct PitchClassSpelling
+    {
+        NoteName sharpName;
+        int sharpAlteration;
+        NoteName flatName;
+        int flatAlteration;
+    };
+    // clang-format off
+    static constexpr std::array<PitchClassSpelling, music_theory::STANDARD_12EDO_STEPS> tablatureSpellings = {{
+        {NoteName::C, 0, NoteName::C, 0},
+        {NoteName::C, 1, NoteName::D, -1},
+        {NoteName::D, 0, NoteName::D, 0},
+        {NoteName::D, 1, NoteName::E, -1},
+        {NoteName::E, 0, NoteName::E, 0},
+        {NoteName::F, 0, NoteName::F, 0},
+        {NoteName::F, 1, NoteName::G, -1},
+        {NoteName::G, 0, NoteName::G, 0},
+        {NoteName::G, 1, NoteName::A, -1},
+        {NoteName::A, 0, NoteName::A, 0},
+        {NoteName::A, 1, NoteName::B, -1},
+        {NoteName::B, 0, NoteName::B, 0},
+    }};
+    // clang-format on
+    const int capoOffset = includeCapo ? fretInstrument->calcPitchOffsetForFret(capoPosition) : 0;
+    std::vector<music_theory::Pitch> result;
+    result.reserve(fretInstrument->strings.size());
+    for (const auto& stringInfo : fretInstrument->strings) {
+        const int midiKey = (stringInfo ? stringInfo->pitch : 0) + capoOffset;
+        int octavesAboveMidiZero{};
+        const int halfstepsAboveC = music_theory::positiveModulus(midiKey, music_theory::STANDARD_12EDO_STEPS, &octavesAboveMidiZero);
+        const int octave = octavesAboveMidiZero - 1; // MIDI key 0 is C-1.
+        const auto& spelling = tablatureSpellings[size_t(halfstepsAboveC)];
+        if (preferFlats) {
+            result.emplace_back(spelling.flatName, octave, spelling.flatAlteration);
+        } else {
+            result.emplace_back(spelling.sharpName, octave, spelling.sharpAlteration);
+        }
+    }
+    return result;
+}
+
+bool calcKeyPrefersFlats(const MusxInstance<others::Measure>& measure, StaffCmper staffId)
+{
+    const auto key = measure->createKeySignature(staffId);
+    return key && key->isLinear() && key->getAlteration(KeySignature::KeyContext::Concert) < 0;
 }
 
 } // namespace classify

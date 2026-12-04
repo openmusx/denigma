@@ -174,6 +174,12 @@ json gapJson(const classify::Gap& gap, gap_report::ReportTables& tables)
             } else if constexpr (std::is_same_v<Payload, classify::ArticulationClassification>) {
                 result["type"] = "articulation";
                 result["articulation"] = gap_report::articulationJson(payload, tables);
+            } else if constexpr (std::is_same_v<Payload, classify::staff_state::Tablature>) {
+                result["type"] = "tablature";
+                result["tablature"] = gap_report::tablatureJson(payload);
+            } else if constexpr (std::is_same_v<Payload, classify::ClefClassification>) {
+                result["type"] = "clef";
+                result["clef"] = gap_report::clefJson(payload);
             } else if constexpr (std::is_same_v<Payload, classify::PageTextGap>) {
                 result["type"] = "page-text";
                 result["pageText"] = gap_report::pageTextJson(payload.classification, tables.fonts);

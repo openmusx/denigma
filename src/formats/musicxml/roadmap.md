@@ -93,51 +93,11 @@ Use `OtherDirectionData` only for recognized direction semantics that lack a ded
 
 Export measure-attached Finale graphics from `details::MeasureGraphicAssign` as MusicXML `<image>` directions. Resolve embedded and external graphic sources, emit required image files through the multi-output callback, determine MIME types, and convert Finale position and size values to MusicXML tenths. Page graphics and graphics embedded in Shape Designer objects remain separate mapping tasks.
 
-## Tablature staves
+## Percussion note identity
 
-Export Finale tablature staves as MusicXML tablature rather than as ordinary pitched staves.
-Nothing reads `others::Staff::notationStyle` today, so a TAB staff exports as though it were
-standard: the pitches are correct and everything that makes it tablature is dropped, with no
-diagnostic. `Staff::NotationStyle` distinguishes `Standard`, `Percussion`, and `Tablature`, and it
-can be overridden by a staff style, so the effective value is what matters.
-
-Four pieces make up the feature:
-
-- The TAB clef. MusicXML spells it `<clef><sign>TAB</sign>`, and its presence is what tells a
-  reader that noteheads are fret numbers; the spec notes that a TAB clef alone is sufficient to
-  imply that, so no per-note text is needed. `Staff::showTabClefAllSys` says whether Finale repeats
-  it on every system.
-- Staff details. `<staff-tuning>` per line, from the `others::FretInstrument` at
-  `Staff::fretInstId`, whose `StringInfo::pitch` gives each open string's MIDI pitch and whose
-  `nutOffset` shifts it. `<capo>` comes from `Staff::capoPos`, and `<show-frets>` from
-  `Staff::useTabLetters`, which selects letters over numbers. `Staff::lowestFret` and `numFrets`
-  have no direct MusicXML equivalent on a staff.
-- Per-note string and fret, as `<technical><string>` and `<fret>`. This is the hard part, see
-  below.
-- Layout specifics with no MusicXML equivalent: `Staff::vertTabNumOff`,
-  `breakTabLinesAtNotes`, and `hideTuplets`. Decide a downgrade policy rather than attempting them.
-
-The per-note half needs real work in MUSX DOM terms. Finale does not store fret numbers.
-`details::TablatureNoteMods` ("tabAlter") records only a `stringNumber`, and only for notes whose
-string assignment was overridden; its documentation states that Finale derives the fret from the
-open-string pitch and the fret intervals in the staff's `FretInstrument`. So Denigma must compute
-the fret from the note's pitch, the string's open pitch and nut offset, and the capo, and must also
-reproduce Finale's automatic string assignment for every note that carries no override. That
-algorithm is not documented in MUSX DOM and would need to be established, ideally as a musxdom
-helper rather than in the exporter, so MNX can share it.
-
-The per-note export is not blocked upstream. `mx::api` writes `<string>` and `<fret>` as the
-`MarkType::string_` and `MarkType::fret` technical marks, with the number in `MarkData::name`. The
-staff tunings are available through `StaffData::staffTunings`, but capo and show-frets remain API gaps. Reliable source-side string/fret calculation is also needed.
-
-Two neighbours are related but separate. Fretboard diagrams above cover `<frame>` on `<harmony>`,
-which is chord diagrams rather than staff content, though both read `FretInstrument`. Bends
-(`BendHat`, `BendCurve`) are guitar technique under `<technical>` and are noted with the glissando
-work below.
-
-One detail is shared with percussion staves: any future notion of "the same note" on a percussion staff would
-have to compare percussion note type, not merely staff position, since one position can host
-different instruments and one instrument can move position. Nothing depends on that today.
+Any future notion of "the same note" on a percussion staff would have to compare percussion note
+type, not merely staff position, since one position can host different instruments and one
+instrument can move position. Nothing depends on that today.
 
 ## Bends
 
@@ -157,8 +117,7 @@ unclassified-shape path.
 semitones, `kind` (normal, pre-bend, or release), `releaseOffset` in ticks for a release, `withBar`
 for whammy-bar notation, and `shape` (angled or curved). A bend and its release are two marks on one
 note. `bend-sound` is not exposed; record it in [mx-api-gaps.md](mx-api-gaps.md) if the playback
-approximation turns out to matter. Tablature staves above is a neighbour rather than a prerequisite:
-a bend is notated in standard notation too, so this does not wait on TAB support.
+approximation turns out to matter.
 
 ## Shape-replaced stems
 

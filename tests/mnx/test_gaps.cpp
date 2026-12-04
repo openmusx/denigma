@@ -185,6 +185,7 @@ TEST(MnxGapReport, CliWritesReferenceGapReports)
     checkFixture("smartshape_lines.musx");
     checkFixture("measure_text.musx");
     checkFixture("page_text.musx");
+    checkFixture("tablature.musx");
 }
 
 TEST(MnxGapReport, MusxToMnxJsonReportsStaffListTempoMarksOncePerGroup)
