@@ -66,6 +66,13 @@ constexpr std::string_view heyTheresAMouse = "Worksheets & Repertoire/Repertoire
 // Arpeggios in the installed files. Carol of the Bells rolls four chords with the Engraver Text T arpeggio arrows.
 constexpr std::string_view carolOfTheBells = "Worksheets & Repertoire/Repertoire/Holiday Patriotic/Guitar-Ukulele/Carol of the Bells.musx";
 
+// Tablature in the installed files. These are the only ones with notes on a tablature staff: a guitar in standard
+// tuning, and a ukulele with its re-entrant tuning, whose fourth string is above its third. The lute template shows
+// its frets as letters.
+constexpr std::string_view bachPreludeTab = "Worksheets & Repertoire/Repertoire/Classical/Instrumental/Bach Prelude in C (Guitar-TAB).musx";
+constexpr std::string_view ukuleleSongbook = "Worksheets & Repertoire/Repertoire/Holiday Patriotic/Guitar-Ukulele/Easy Holiday Ukulele Songbook.musx";
+constexpr std::string_view luteTemplate = "Templates/Guitar Templates/Lute-French-English.musx";
+
 DocumentPtr loadSample(const std::filesystem::path& path)
 {
     denigma::DenigmaContext denigmaContext(DENIGMA_NAME);
@@ -125,6 +132,113 @@ void forEachMnxNote(const nlohmann::json& mnx, std::string_view notesKey, Visito
                 }
             }
         }
+    }
+}
+
+/// The MIDI key of a pitch from its step (0 for C to 6 for B), alteration and octave.
+int midiKey(int step, int alter, int octave)
+{
+    constexpr int stepSemitones[] = {0, 2, 4, 5, 7, 9, 11};
+    return 12 * (octave + 1) + stepSemitones[step] + alter;
+}
+
+/// The MIDI key of an MNX pitch object.
+int mnxMidiKey(const nlohmann::json& pitch)
+{
+    const std::string step = pitch["step"];
+    return midiKey(int(std::string_view("CDEFGAB").find(step[0])), pitch.value("alter", 0), pitch["octave"]);
+}
+
+/// One tablature note as string and fret.
+using StringAndFret = std::pair<int, int>;
+
+/// Adds to @p result the tablature notes of the first MusicXML part with a staff tuning, checking that each one's
+/// open string, capo and fret sound its pitch.
+void collectMusicXmlTablature(const mx::api::ScoreData& score, std::string_view sample, std::multiset<StringAndFret>& result)
+{
+    for (const auto& part : score.parts) {
+        if (part.measures.empty() || part.measures.front().staves.empty() || part.measures.front().staves.front().staffTunings.empty()) {
+            continue;
+        }
+        const int transposition = part.transposition ? part.transposition->chromatic : 0;
+        std::map<int, int> lineKeys;
+        int staffLines = 5;
+        int capo = 0;
+        for (size_t measureIndex = 0; measureIndex < part.measures.size(); ++measureIndex) {
+            const auto& staff = part.measures[measureIndex].staves.front();
+            if (staff.staffLines > 0) {
+                staffLines = staff.staffLines;
+            }
+            for (const auto& tuning : staff.staffTunings) {
+                lineKeys[tuning.line] = midiKey(int(tuning.tuningStep), tuning.tuningAlter, tuning.tuningOctave);
+            }
+            if (staff.capo) {
+                capo = *staff.capo;
+            }
+            for (const auto& [voiceNumber, voice] : staff.voices) {
+                for (const auto& note : voice.notes) {
+                    if (note.isRest) {
+                        continue;
+                    }
+                    std::optional<int> string;
+                    std::optional<int> fret;
+                    for (const auto& mark : note.noteAttachmentData.marks) {
+                        if (mark.markType == mx::api::MarkType::string_) {
+                            string = std::stoi(mark.name);
+                        } else if (mark.markType == mx::api::MarkType::fret) {
+                            fret = std::stoi(mark.name);
+                        }
+                    }
+                    ASSERT_TRUE(string && fret) << sample << " m" << (measureIndex + 1) << ": a tablature note has no string or fret";
+                    const int line = staffLines - *string + 1;
+                    ASSERT_TRUE(lineKeys.contains(line)) << sample << " m" << (measureIndex + 1) << ": no tuning for string " << *string;
+                    const auto& pitch = note.pitchData;
+                    EXPECT_EQ(lineKeys[line] + capo + *fret, midiKey(int(pitch.step), pitch.alter, pitch.octave) + transposition)
+                        << sample << " m" << (measureIndex + 1) << ": string " << *string << ", fret " << *fret;
+                    result.emplace(*string, *fret);
+                }
+            }
+        }
+        return;
+    }
+}
+
+/// Adds to @p result the tablature notes of the first MNX part with string configs, each with the fret its pitch
+/// implies on its string. Every note of that part must have a string, and none a fret, because its frets are
+/// chromatic.
+void collectMnxTablature(const nlohmann::json& mnx, std::string_view sample, std::multiset<StringAndFret>& result)
+{
+    for (const auto& part : mnx["parts"]) {
+        const auto& measures = part["measures"];
+        if (measures.empty() || !measures[0].contains("stringConfigs")) {
+            continue;
+        }
+        std::vector<int> stringKeys;
+        for (size_t measureIndex = 0; measureIndex < measures.size(); ++measureIndex) {
+            const auto& measure = measures[measureIndex];
+            for (const auto& stringConfig : measure.value("stringConfigs", nlohmann::json::array())) {
+                stringKeys.clear();
+                for (const auto& string : stringConfig["config"]["strings"]) {
+                    stringKeys.push_back(mnxMidiKey(string["pitch"]));
+                }
+            }
+            for (const auto& sequence : measure["sequences"]) {
+                for (const auto& event : sequence["content"]) {
+                    for (const auto& note : event.value("notes", nlohmann::json::array())) {
+                        const std::string id = note.value("id", "");
+                        ASSERT_TRUE(note.contains("tab")) << sample << " m" << (measureIndex + 1) << ": note " << id << " has no tab";
+                        const auto& tab = note["tab"];
+                        EXPECT_FALSE(tab.contains("fret")) << sample << " m" << (measureIndex + 1) << ": note " << id;
+                        const int string = tab["string"];
+                        ASSERT_TRUE(string >= 1 && size_t(string) <= stringKeys.size()) << sample << " m" << (measureIndex + 1) << ": note " << id;
+                        const int fret = mnxMidiKey(note["pitch"]) - stringKeys[size_t(string - 1)];
+                        EXPECT_GE(fret, 0) << sample << " m" << (measureIndex + 1) << ": note " << id;
+                        result.emplace(string, fret);
+                    }
+                }
+            }
+        }
+        return;
     }
 }
 
@@ -617,4 +731,71 @@ TEST(FinaleSamples, ArpeggioArrowGlyphsExportToMnx)
         spans.emplace(measureNumber, std::pair{arpeggio["span"].value("start", ""), arpeggio["span"].value("end", "")});
     }
     EXPECT_EQ(spans, expectedSpans);
+}
+
+// Each tablature note is exported on the string Finale shows, and its fret, written in MusicXML and implied by the
+// string config in MNX, sounds its pitch. The two formats agree note for note.
+TEST(FinaleSamples, TablatureExportsStringsAndFrets)
+{
+    const auto root = finaleMusicFilesDir();
+    SKIP_UNLESS_FINALE_MUSIC_FILES(root);
+
+    struct Sample
+    {
+        std::string_view path;
+        std::vector<std::string> openStrings; ///< MNX string pitches, from string 1
+        size_t noteCount;
+    };
+    const Sample samples[] = {
+        {bachPreludeTab, {"E4", "B3", "G3", "D3", "A2", "E2"}, 271},
+        {ukuleleSongbook, {"A4", "E4", "C4", "G4"}, 658},
+    };
+    for (const auto& sample : samples) {
+        const auto inputPath = exportSample(root, sample.path);
+
+        auto musicXmlPath = inputPath;
+        musicXmlPath.replace_extension(".musicxml");
+        const auto score = denigma::test::musicxml::loadScoreData(musicXmlPath);
+        ASSERT_TRUE(score) << sample.path;
+        std::multiset<StringAndFret> musicXmlTablature;
+        collectMusicXmlTablature(*score, sample.path, musicXmlTablature);
+        EXPECT_EQ(musicXmlTablature.size(), sample.noteCount) << sample.path;
+
+        auto mnxPath = inputPath;
+        mnxPath.replace_extension(".mnx");
+        nlohmann::json mnx;
+        openJson(mnxPath, mnx);
+        std::vector<std::string> openStrings;
+        for (const auto& part : mnx["parts"]) {
+            if (part["measures"][0].contains("stringConfigs")) {
+                for (const auto& string : part["measures"][0]["stringConfigs"][0]["config"]["strings"]) {
+                    openStrings.push_back(string["pitch"].value("step", "") + std::to_string(string["pitch"].value("octave", 0)));
+                }
+                break;
+            }
+        }
+        EXPECT_EQ(openStrings, sample.openStrings) << sample.path;
+        std::multiset<StringAndFret> mnxTablature;
+        collectMnxTablature(mnx, sample.path, mnxTablature);
+        EXPECT_EQ(mnxTablature, musicXmlTablature) << sample.path;
+    }
+}
+
+// A lute that shows its frets as letters says so in MusicXML.
+TEST(FinaleSamples, TablatureLettersExportToMusicXml)
+{
+    const auto root = finaleMusicFilesDir();
+    SKIP_UNLESS_FINALE_MUSIC_FILES(root);
+
+    auto musicXmlPath = exportSample(root, luteTemplate);
+    musicXmlPath.replace_extension(".musicxml");
+    const auto score = denigma::test::musicxml::loadScoreData(musicXmlPath);
+    ASSERT_TRUE(score);
+    ASSERT_FALSE(score->parts.empty());
+    ASSERT_FALSE(score->parts.front().measures.empty());
+    const auto& staff = score->parts.front().measures.front().staves.front();
+    ASSERT_FALSE(staff.clefs.empty());
+    EXPECT_EQ(staff.clefs.front().symbol, mx::api::ClefSymbol::tab);
+    EXPECT_EQ(staff.staffTunings.size(), 6u);
+    EXPECT_EQ(staff.showFrets, mx::api::ShowFrets::letters);
 }

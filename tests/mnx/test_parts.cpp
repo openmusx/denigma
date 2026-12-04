@@ -547,6 +547,68 @@ TEST(MnxParts, PercussionClef)
     EXPECT_FALSE(clef.contains("hide"));
 }
 
+TEST(MnxParts, TablatureStringsAndFrets)
+{
+    setupTestDataPaths();
+    std::filesystem::path inputPath;
+    copyInputToOutput("tablature.musx", inputPath);
+    ArgList args = {DENIGMA_NAME, "export", pathString(inputPath), "--mnx"};
+    checkStderr({"Processing", pathString(inputPath.filename())},
+        [&]() { EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0) << "export to mnx: " << pathString(inputPath); });
+
+    nlohmann::json doc;
+    openJson(inputPath.parent_path() / "tablature.mnx", doc);
+    const auto& parts = doc["parts"];
+    ASSERT_GE(parts.size(), 6u);
+    const auto stringNames = [](const nlohmann::json& measure) {
+        std::vector<std::string> result;
+        for (const auto& string : measure["stringConfigs"][0]["config"]["strings"]) {
+            const auto& pitch = string["pitch"];
+            result.push_back(pitch["step"].get<std::string>() + std::to_string(pitch.value("alter", 0)) + std::to_string(pitch["octave"].get<int>()));
+        }
+        return result;
+    };
+    const auto firstNotes = [](const nlohmann::json& measure) {
+        std::vector<nlohmann::json> result;
+        for (const auto& event : measure["sequences"][0]["content"]) {
+            for (const auto& note : event.value("notes", nlohmann::json::array())) {
+                result.push_back(note);
+            }
+        }
+        return result;
+    };
+
+    // Chromatic frets: the reader works out each fret from the string config, so only the string is written.
+    const auto& guitar = parts[0]["measures"][0];
+    EXPECT_EQ(stringNames(guitar), (std::vector<std::string>{"E04", "B03", "G03", "D03", "A02", "E02"}));
+    const auto guitarNotes = firstNotes(guitar);
+    ASSERT_GE(guitarNotes.size(), 3u);
+    EXPECT_EQ(guitarNotes[0]["tab"], nlohmann::json({{"string", 6}}));
+    EXPECT_EQ(guitarNotes[2]["tab"], nlohmann::json({{"string", 4}}));
+
+    // A capo raises every string of the config, and a note below the capo has no string.
+    const auto& capo = parts[1]["measures"][0];
+    EXPECT_EQ(stringNames(capo), (std::vector<std::string>{"F14", "C14", "A03", "E03", "B02", "F12"}));
+    const auto capoNotes = firstNotes(capo);
+    ASSERT_GE(capoNotes.size(), 2u);
+    EXPECT_FALSE(capoNotes[0].contains("tab"));
+    EXPECT_EQ(capoNotes[1]["tab"], nlohmann::json({{"string", 6}}));
+
+    // Diatonic frets cannot be worked out from the pitch, so the fret is written.
+    const auto& dulcimer = parts[3]["measures"][0];
+    EXPECT_EQ(stringNames(dulcimer), (std::vector<std::string>{"D03", "A03", "D04"}));
+    const auto dulcimerNotes = firstNotes(dulcimer);
+    ASSERT_GE(dulcimerNotes.size(), 3u);
+    EXPECT_EQ(dulcimerNotes[1]["tab"], nlohmann::json({{"fret", 4}, {"string", 1}}));
+    EXPECT_EQ(dulcimerNotes[2]["tab"], nlohmann::json({{"fret", 7}, {"string", 1}}));
+
+    // A staff style that turns a staff into tablature starts a string config where it begins.
+    const auto& styled = parts[5]["measures"];
+    EXPECT_FALSE(styled[0].contains("stringConfigs"));
+    ASSERT_TRUE(styled[2].contains("stringConfigs"));
+    EXPECT_EQ(stringNames(styled[2]), (std::vector<std::string>{"E04", "B03", "G03", "D03", "A02", "E02"}));
+}
+
 TEST(MnxParts, StaffConfigsFollowStaffStyles)
 {
     setupTestDataPaths();

@@ -23,12 +23,15 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
+#include <map>
 #include <unordered_map>
 #include <unordered_set>
 
 #include "mnx.h"
 #include "mnx_chords.h"
 #include "mnx_expressions.h"
+#include "mnx_gaps.h"
 #include "mnx_smartshapes.h"
 #include "mnx_text_blocks.h"
 
@@ -131,8 +134,11 @@ static void createBeams(const MnxMusxMappingPtr& context, mnxdom::part::Measure 
     }
 }
 
+/// @brief Writes the clef at @p location in Finale measure @p measure.
+/// @return The clef index, also for a clef that is not written and is reported as a gap instead, so that a restatement
+/// of it is neither retried nor reported again. std::nullopt only when @p musxStaff is missing.
 static std::optional<ClefIndex> createClef(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxMeasure, std::optional<int> mnxStaffNumber,
-    ClefIndex clefIndex, musx::util::Fraction location, const MusxInstance<others::Staff>& musxStaff, bool hide)
+    ClefIndex clefIndex, MeasCmper measure, musx::util::Fraction location, const MusxInstance<others::Staff>& musxStaff, bool hide)
 {
     ASSERT_IF (!musxStaff) {
         context->logMessage(LogMsg() << "invalid or unmapped staff passed to createClef", MessageSeverity::Warning);
@@ -184,14 +190,24 @@ static std::optional<ClefIndex> createClef(const MnxMusxMappingPtr& context, mnx
         }
         mnxClef.clef().set_or_clear_hide(hide);
         return clefIndex;
-    } else {
+    }
+    // MNX has no sign for this clef, such as a tablature clef, or it was not recognized. One Finale draws is a gap.
+    if (!hide) {
+        if (auto* gaps = gapCollectorFor(context)) {
+            const auto position = location ? std::optional<Fraction>(location) : std::nullopt;
+            if (auto anchor = partMeasureAnchor(context, musxStaff->getCmper(), measure, position)) {
+                gaps->add(std::move(*anchor), clef);
+            }
+        }
+    }
+    if (!clef) {
         context->logMessage(LogMsg() << "Clef char " << int(musxClef->clefChar) << " has no clef info. " << " (glyph name is "
                                      << clef.glyphName.value_or("") << ")"
                                      << " Clef change was skipped.",
             MessageSeverity::Verbose);
     }
-    return std::nullopt;
-};
+    return clefIndex;
+}
 
 static void createClefs(const MnxMusxMappingPtr& context, const mnxdom::Part& mnxPart, mnxdom::part::Measure& mnxMeasure,
     std::optional<int> mnxStaffNumber, const MusxInstance<others::Measure>& musxMeasure, std::optional<ClefIndex>& prevClefIndex)
@@ -222,7 +238,7 @@ static void createClefs(const MnxMusxMappingPtr& context, const mnxdom::Part& mn
         }
         const bool hide =
             clefChange.showClefMode == ShowClefMode::Never || (clefChange.showClefMode == ShowClefMode::WhenNeeded && musxStaff->hideClefs);
-        if (auto newClefIndex = createClef(context, mnxMeasure, mnxStaffNumber, clefIndex, location, musxStaff, hide)) {
+        if (auto newClefIndex = createClef(context, mnxMeasure, mnxStaffNumber, clefIndex, musxMeasure->getCmper(), location, musxStaff, hide)) {
             prevClefIndex = newClefIndex;
         }
     };
@@ -268,8 +284,8 @@ static bool createFirstClefForInactiveInstrument(const MnxMusxMappingPtr& contex
                     if (!musxStaff) {
                         return true;
                     }
-                    prevClefIndex = createClef(
-                        context, mnxMeasure, mnxStaffNumber, musxStaff->calcClefIndex(/*forWrittenPitch*/ true), 0, musxStaff, musxStaff->hideClefs);
+                    prevClefIndex = createClef(context, mnxMeasure, mnxStaffNumber, musxStaff->calcClefIndex(/*forWrittenPitch*/ true),
+                        musxMeasure->getCmper(), 0, musxStaff, musxStaff->hideClefs);
                 }
             }
             return true;
@@ -383,14 +399,21 @@ static void createMeasureRepeats(const MnxMusxMappingPtr& context, mnxdom::Part&
     context->measureRepeatCounts.clear();
 }
 
-/// @brief Exports the staff settings that MNX `staff-config` carries wherever they change.
+/// @brief Exports, in one walk of each staff's state changes, the settings MNX carries for a staff: its staff configs
+/// and the tuning of the part's tablature strings.
 ///
-/// Each staff config is a complete description of the staff, so every exported setting is written
-/// even when only one of them changed.
-static void createStaffConfigs(const MnxMusxMappingPtr& context, const mnxdom::Part& part, mnxdom::Array<mnxdom::part::Measure>& mnxMeasures)
+/// Each staff config is a complete description of the staff, so every exported setting is written even when only one
+/// of them changed.
+///
+/// MNX gives a part one tuning at a time, so the string configs follow the first staff drawn as tablature. Another
+/// tablature staff shares them if, wherever it is tablature, it is tuned as the string config in effect: this is
+/// checked where its own tuning changes and where a new string config takes effect. Each tablature setting is also a
+/// gap, because MNX has no way to say that a staff is drawn as tablature, nor to carry a capo, fret letters or the
+/// spacing of frets.
+static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnxdom::Part& part, mnxdom::Array<mnxdom::part::Measure>& mnxMeasures)
 {
     // The walk starts from what the MNX part already states: the staff-config default of a standard
-    // five-line staff, and the part's transposition.
+    // five-line staff, the part's transposition, and no tablature.
     classify::StaffState baseline;
     baseline.numberOfLines = music_theory::STANDARD_NUMBER_OF_STAFFLINES;
     if (const auto partTransposition = part.transposition()) {
@@ -401,13 +424,47 @@ static void createStaffConfigs(const MnxMusxMappingPtr& context, const mnxdom::P
             std::nullopt,
         };
     }
+    // The tuning a reader works frets out from: each string as it sounds with the capo in place, since Finale
+    // counts frets from the capo.
+    const auto calcSoundingTuning = [](const std::optional<classify::staff_state::Tablature>& tablature) {
+        std::vector<int> result;
+        if (tablature && tablature->fretInstrument) {
+            const int capoOffset = tablature->fretInstrument->calcPitchOffsetForFret(tablature->capoPosition);
+            for (const auto& stringInfo : tablature->fretInstrument->strings) {
+                result.push_back((stringInfo ? stringInfo->pitch : 0) + capoOffset);
+            }
+        }
+        return result;
+    };
+    std::optional<StaffCmper> tuningStaff;
+    // The tuning of each string config written, where it takes effect. The first tablature staff is walked before any
+    // other staff that is ever tablature, so this is complete by the time another tablature staff is checked against it.
+    std::map<MusicPoint, std::vector<int>> stringConfigTunings;
     for (size_t x = 0; x < context->currPartStaves.size(); x++) {
         const StaffCmper staffCmper = context->currPartStaves[x];
         const std::optional<int> staffNumber = (context->currPartStaves.size() > 1) ? std::optional<int>(int(x) + 1) : std::nullopt;
-        classify::iterateStaffStateChanges(context->document, SCORE_PARTID, staffCmper, baseline, [&](const classify::StaffStateChange& change) {
-            if (change.current.numberOfLines == change.previous.numberOfLines) {
-                return true;
+        bool sharesTuning = true;
+        bool hasTablature = false;
+        std::vector<int> writtenTuning;
+
+        // Notes on a staff other than the first tablature staff carry strings only if it is tuned as the string
+        // config in effect wherever it is tablature.
+        const auto checkSharedTuning = [&](const MusicPoint& point, const std::vector<int>& tuning) {
+            if (!sharesTuning) {
+                return;
             }
+            const auto next = stringConfigTunings.upper_bound(point);
+            if (next != stringConfigTunings.begin() && std::prev(next)->second == tuning) {
+                return;
+            }
+            sharesTuning = false;
+            context->logMessage(LogMsg() << "Tablature staff " << staffCmper << " is tuned differently from tablature staff " << *tuningStaff
+                                         << " in measure " << point.measureId << ", and MNX allows " << mnxPartDisplayName(context, part)
+                                         << " one tuning. Its notes are exported without strings or frets.",
+                MessageSeverity::Warning);
+        };
+
+        const auto writeStaffConfig = [&](const classify::StaffStateChange& change) {
             auto mnxStaffConfig = mnxMeasures.at(static_cast<size_t>(change.point.measureId - 1)).ensure_staffConfigs().append();
             if (change.point.position) {
                 mnxStaffConfig.ensure_position(mnxFractionFromFraction(change.point.position));
@@ -419,8 +476,68 @@ static void createStaffConfigs(const MnxMusxMappingPtr& context, const mnxdom::P
             // five lines. Stating it says so explicitly, where an empty config would leave the change
             // to the schema default. See design-decisions.md.
             mnxStaffConfig.config().set_lines(static_cast<unsigned>((std::max)(0, change.current.numberOfLines)));
+        };
+
+        const auto processTablature = [&](const classify::StaffStateChange& change) {
+            const auto& tablature = change.current.tablature;
+            const auto tuning = calcSoundingTuning(tablature);
+            if (tuning.empty()) {
+                return;
+            }
+            hasTablature = true;
+            if (auto* gaps = gapCollectorFor(context)) {
+                const auto position = change.point.position ? std::optional<Fraction>(change.point.position) : std::nullopt;
+                if (auto anchor = partMeasureAnchor(context, staffCmper, change.point.measureId, position)) {
+                    gaps->add(std::move(*anchor), *tablature, classify::GapExtent::Partial);
+                }
+            }
+            if (!tuningStaff) {
+                tuningStaff = staffCmper;
+            }
+            if (*tuningStaff != staffCmper) {
+                checkSharedTuning(change.point, tuning);
+                return;
+            }
+            if (tuning == writtenTuning) {
+                return;
+            }
+            const auto musxMeasure = context->document->getOthers()->get<others::Measure>(SCORE_PARTID, change.point.measureId);
+            const bool preferFlats = musxMeasure && classify::calcKeyPrefersFlats(musxMeasure, staffCmper);
+            auto stringConfig = mnxMeasures.at(static_cast<size_t>(change.point.measureId - 1)).ensure_stringConfigs().append();
+            if (change.point.position) {
+                stringConfig.ensure_position(mnxFractionFromFraction(change.point.position));
+            }
+            for (const auto& pitch : tablature->calcStringPitches(/*includeCapo*/ true, preferFlats)) {
+                stringConfig.config().strings().append(
+                    mnxdom::sequence::Pitch::make(enumConvert<mnxdom::NoteStep>(pitch.noteName), pitch.octave, pitch.alteration));
+            }
+            writtenTuning = tuning;
+            stringConfigTunings[change.point] = tuning;
+        };
+
+        classify::iterateStaffStateChanges(context->document, SCORE_PARTID, staffCmper, baseline, [&](const classify::StaffStateChange& change) {
+            if (change.current.numberOfLines != change.previous.numberOfLines) {
+                writeStaffConfig(change);
+            }
+            if (change.current.tablature != change.previous.tablature) {
+                processTablature(change);
+            }
             return true;
         });
+        // A string config that takes effect while this staff is tablature must match it too, even where this staff
+        // does not change.
+        if (hasTablature && staffCmper != *tuningStaff) {
+            for (const auto& [point, configTuning] : stringConfigTunings) {
+                static_cast<void>(configTuning);
+                const auto tuning = calcSoundingTuning(classify::calcStaffState(context->document, SCORE_PARTID, staffCmper, point).tablature);
+                if (!tuning.empty()) {
+                    checkSharedTuning(point, tuning);
+                }
+            }
+        }
+        if (hasTablature && sharesTuning) {
+            context->currStringConfigStaves.insert(staffCmper);
+        }
     }
 }
 
@@ -451,6 +568,8 @@ static void createMeasures(const MnxMusxMappingPtr& context, mnxdom::Part& part)
         // create measures in one go, so that createBeams can add a beam to any measure
         mnxMeasures.append();
     }
+    // Staff state comes first, because notes carry strings only on the staves the string configs describe.
+    processStaffStateChanges(context, part, mnxMeasures);
     size_t measureIndex = 0;
     for (const auto& musxMeasure : musxMeasures) {
         auto mnxMeasure = mnxMeasures.at(measureIndex++);
@@ -465,8 +584,8 @@ static void createMeasures(const MnxMusxMappingPtr& context, mnxdom::Part& part)
             }
             if (!context->currSplitInstrumentUuid && musxMeasure->getCmper() == 1) {
                 const auto musxStaff = others::StaffComposite::createCurrent(musxDocument, musxMeasure->getRequestedPartId(), staffCmper, 1, 0);
-                prevClefs[x] = createClef(
-                    context, mnxMeasure, staffNumber, musxStaff->calcClefIndex(/*forWrittenPitch*/ true), 0, musxStaff, musxStaff->hideClefs);
+                prevClefs[x] = createClef(context, mnxMeasure, staffNumber, musxStaff->calcClefIndex(/*forWrittenPitch*/ true),
+                    musxMeasure->getCmper(), 0, musxStaff, musxStaff->hideClefs);
             }
             context->setCurrentMeasureStaff(musxMeasure, staffCmper);
             processChords(context, mnxMeasure, staffNumber, musxMeasure, staffCmper);
@@ -482,7 +601,6 @@ static void createMeasures(const MnxMusxMappingPtr& context, mnxdom::Part& part)
         }
     }
     createMeasureRepeats(context, part, mnxMeasures, musxMeasures);
-    createStaffConfigs(context, part, mnxMeasures);
     context->clearCounts();
 }
 

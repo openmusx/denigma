@@ -120,6 +120,18 @@ Version 4 adds the report-level `fretboards` table and the optional `fretboard` 
 
 Version 6 adds the `spanning-enclosure` articulation payload, one end of an enclosure around several entries with its `type` and `side`, and the `parenthesized-accidental` payload, with its `accidental` and `courtesy`. An MNX articulation gap is now always complete and anchored to its event, because the MNX exporter no longer writes articulations as positioned text.
 
+### Report schema version 7
+
+Version 7 adds the `tablature` payload, the tablature settings of a staff written where they take effect, and the `clef` payload, a clef the target cannot write.
+
+### A tablature setting is a gap where it takes effect
+
+The payload is `classify::staff_state::Tablature`, the staff state the exporters already walk. Its `fretInstrument` names the instrument and its number of frets, and lists the open strings from the top string as MIDI pitches, as Finale stores them. Finale's fret spacing is stated as `fretPitchOffsets`, the half steps from the open string to each fret, and only when the frets are not chromatic, since chromatic frets are what a reader assumes. `capo` is the capo's fret, counted from the nut, and `letters` says that frets are shown as letters. Each is written only when it is set.
+
+### A clef the target cannot write is a gap where it is drawn
+
+The payload is `classify::ClefClassification`. Its `type` says how the clef works: `g`, `c`, `f`, `percussion-1`, `percussion-2`, `tab`, `tab-serif`, or `unknown` for a clef that was not recognized. `octave` is written when it is not 0, with `showOctave: false` when the clef does not show it, and `glyph` names the SMuFL glyph Finale draws, when it has one. On a tablature staff every clef works as a tablature clef, so the type is `tab` even when the glyph is, for instance, a treble clef. A clef Finale does not draw, because it is hidden or blank, is not a gap, and a restatement of a clef that was not written is not reported again.
+
 ### Fonts are written once, in a report-level table
 
 Every text run names its font, and a document uses a handful of fonts across thousands of runs, so writing the font object at each run made fonts most of a text-heavy report. The report therefore carries a `fonts` table, and a run, a formatting gap, a notehead or a line character names its font by key. The table follows the arrowhead table: the key (`<n>`, numbered from 1 in order of first use, with no prefix because it always sits in a field named `font`) is minted by the serializer, names nothing in the target document, and is opaque to a consumer.

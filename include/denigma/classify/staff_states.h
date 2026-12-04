@@ -47,6 +47,35 @@ struct Transposition
     bool operator==(const Transposition&) const = default;
 };
 
+/// @struct Tablature
+/// @brief The tablature settings of a staff that Finale draws as tablature.
+struct Tablature
+{
+    /// The fretted instrument whose strings the staff draws. Null when the staff names none, in which
+    /// case Finale draws no fret numbers.
+    musx::dom::MusxInstance<musx::dom::others::FretInstrument> fretInstrument;
+    /// The fret of the capo, counted from the nut. Zero means no capo.
+    int capoPosition{};
+    /// Whether frets are shown as letters rather than numbers.
+    bool useLetters{};
+
+    /// Two settings are equal when they name the same fret instrument, capo and fret display.
+    bool operator==(const Tablature& other) const
+    {
+        const auto fretInstrumentId = [](const Tablature& tablature) {
+            return tablature.fretInstrument ? tablature.fretInstrument->getCmper() : musx::dom::Cmper{};
+        };
+        return fretInstrumentId(*this) == fretInstrumentId(other) && capoPosition == other.capoPosition && useLetters == other.useLetters;
+    }
+
+    /// @brief Calculates the open strings as spelled sounding pitches.
+    /// @param includeCapo Whether each string is raised to the pitch it sounds with the capo in place.
+    /// @param preferFlats Whether a pitch that is not a natural note is spelled with a flat rather than a sharp.
+    /// @return One pitch per string, from the top string (Finale's string 1) to the bottom string.
+    /// @throws std::invalid_argument if #fretInstrument is null.
+    std::vector<music_theory::Pitch> calcStringPitches(bool includeCapo, bool preferFlats) const;
+};
+
 } // namespace staff_state
 
 /// @struct StaffState
@@ -75,9 +104,15 @@ struct StaffState
     musx::dom::Cmper abbreviatedNameTextId{};
     /// Whether the staff's names are displayed in the part, as `others::Staff::showNamesForPart` reports.
     bool showNames{true};
+    /// Tablature settings, present when the staff is drawn as tablature.
+    std::optional<staff_state::Tablature> tablature;
 
     bool operator==(const StaffState&) const = default;
 };
+
+/// @brief Reports whether the concert key signature of a staff in a measure has flats.
+/// @details A non-linear key reports false.
+bool calcKeyPrefersFlats(const musx::dom::MusxInstance<musx::dom::others::Measure>& measure, musx::dom::StaffCmper staffId);
 
 /// @struct StaffStateChange
 /// @brief One point at which the effective staff state changes.

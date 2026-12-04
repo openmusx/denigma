@@ -338,7 +338,7 @@ static void validateMnxDocument(const mnxdom::Document& mnxDocument, const Denig
 
 static void writeMnxDocumentJson(std::ostream& output, const mnxdom::Document& mnxDocument, const DenigmaContext& denigmaContext)
 {
-    output << mnxDocument.root()->dump(denigmaContext.indentSpaces.value_or(-1));
+    output << mnxDocument.root().dump(denigmaContext.indentSpaces.value_or(-1));
 }
 
 void exportJson(std::ostream& output, const CommandInputData& inputData, const DenigmaContext& denigmaContext)

@@ -172,13 +172,31 @@ A Finale brass articulation (scoop, plop, falloff, doit) belongs to the entry, b
 
 ### A clef Finale does not draw is a hidden clef
 
-A clef with `ShowClefMode::Never`, or with `WhenNeeded` on a staff that hides clefs, is exported with `hide`, matching the MusicXML exporter's `print-object`. A blank clef is hidden as well. On a percussion staff it becomes a percussion clef. On any other staff it keeps its letter clef when Finale's clef definition reads as one, and otherwise becomes a treble clef, which is what Finale's own blank clefs are. Tablature clefs have no MNX sign and are still skipped.
+A clef with `ShowClefMode::Never`, or with `WhenNeeded` on a staff that hides clefs, is exported with `hide`, matching the MusicXML exporter's `print-object`. A blank clef is hidden as well. On a percussion staff it becomes a percussion clef. On any other staff it keeps its letter clef when Finale's clef definition reads as one, and otherwise becomes a treble clef, which is what Finale's own blank clefs are. A clef with no MNX sign, such as a tablature clef or one with more than three octaves of transposition, is not written, nor is a clef that is not recognized; when Finale draws it, it is a gap where it stands.
 
 ## Staff configs
 
 ### A staff config always states its line count
 
 `lines` defaults to 5, so a staff config that returns a staff to five lines could omit it. It is written anyway, departing from the exporter's usual preference for omitting defaults. A config exists only where the count changes, so one that returns to five lines records a real change, and stating the count makes that change explicit rather than leaving it implied by the schema default. A staff that has five lines from the start gets no staff config at all.
+
+## Tablature
+
+### String configs include the capo
+
+A note's `tab.fret` counts from the capo, because Finale displays it that way, and a reader that works out an omitted fret subtracts the string's pitch from the note's. MNX has no capo, so each string in a string config is the pitch it sounds with the capo in place. A reader then shows the fret Finale shows and hears the right pitch, and the capo itself is reported as a gap. A string config is written where the sounding tuning changes, so a staff style that changes only the fret letters writes none. Strings are spelled as the MusicXML exporter spells them.
+
+### A fret is written only when the frets are not chromatic
+
+`tab.string` is always written. `tab.fret` is written only for an instrument whose frets are not all a half step apart, such as an Appalachian dulcimer. For chromatic frets a reader works the fret out from the string config, so writing it would state one fact twice. For other spacing the fret cannot be worked out, and the pitch and fret disagree under MNX's assumption of semitone frets, which `mnxdom`'s validator reports as a warning. A note that falls between two diatonic frets is written at the fret below, where Finale shows it.
+
+### A part's string configs follow its first tablature staff
+
+MNX gives a part one tuning at a time, while a Finale instrument can have several tablature staves. The part's string configs follow the first of its staves drawn as tablature. Another tablature staff shares them only if it is always tuned the same way; otherwise its notes are written without strings or frets, and a warning names it.
+
+### Every tablature setting is a gap
+
+MNX cannot say that a staff is drawn as tablature, nor carry a capo, fret letters or the spacing of the frets. So wherever a staff's tablature settings change, a partial gap anchored at that point carries the settings: the fret instrument, with the pitch of each fret when its frets are not chromatic, the capo and the letters choice. The string config written there is what stands for it. Finale's tablature layout settings (the vertical offset of fret numbers, breaking the lines at numbers, and showing the clef only on the first system) are neither exported nor reported, since they describe the drawing of tablature that MNX cannot ask for.
 
 ## Tuplets
 

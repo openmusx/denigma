@@ -393,10 +393,10 @@ void attachFermata(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxM
     if (attachment.entryTarget) {
         switch (attachment.entryTarget->kind) {
         case EntryTargetKind::Event:
-            mnxdom::sequence::Event(context->mnxDocument->root(), attachment.entryTarget->pointer).set_fermata(fermata);
+            mnxdom::sequence::Event(context->mnxDocument->documentData(), attachment.entryTarget->pointer).set_fermata(fermata);
             break;
         case EntryTargetKind::FullMeasureRest:
-            mnxdom::sequence::FullMeasureRest(context->mnxDocument->root(), attachment.entryTarget->pointer).set_fermata(fermata);
+            mnxdom::sequence::FullMeasureRest(context->mnxDocument->documentData(), attachment.entryTarget->pointer).set_fermata(fermata);
             break;
         }
     } else if (attachment.entryInfo) {
@@ -423,14 +423,14 @@ void attachFermata(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxM
 void attachBreathMark(const MnxMusxMappingPtr& context, const ExpressionAttachmentContext& attachment, const mnxdom::sequence::BreathMark& breathMark)
 {
     if (attachment.entryTarget && attachment.entryTarget->kind == EntryTargetKind::Event) {
-        mnxdom::sequence::Event(context->mnxDocument->root(), attachment.entryTarget->pointer).ensure_markings().set_breath(breathMark);
+        mnxdom::sequence::Event(context->mnxDocument->documentData(), attachment.entryTarget->pointer).ensure_markings().set_breath(breathMark);
     }
 };
 
 void attachCaesura(const MnxMusxMappingPtr& context, const ExpressionAttachmentContext& attachment, const mnxdom::sequence::Caesura& caesura)
 {
     if (attachment.entryTarget && attachment.entryTarget->kind == EntryTargetKind::Event) {
-        mnxdom::sequence::Event(context->mnxDocument->root(), attachment.entryTarget->pointer).ensure_markings().set_caesura(caesura);
+        mnxdom::sequence::Event(context->mnxDocument->documentData(), attachment.entryTarget->pointer).ensure_markings().set_caesura(caesura);
     }
 }
 

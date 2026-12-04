@@ -24,9 +24,9 @@ Needed API shape: optional package resources with MIME type, stable archive path
 
 ### Staff-details fields beyond staff-lines and staff-size
 
-MusicXML `<staff-details>` can represent more than line count and staff size, including staff type, staff tuning, capo, and print controls.
+MusicXML `<staff-details>` can represent more than line count and staff size, including staff type and print controls.
 
-`mx::api::StaffData` exposes `staffLines`, `staffSize`, `staffScaling`, staff tunings, and per-line `<line-detail>` (`lineDetails`: width, color, line type, and visibility of a single line). Staff type, capo, show-frets, and the `print-object` and `print-spacing` attributes of `<staff-details>` itself are still unavailable. Denigma-side tablature work is tracked in the roadmap.
+`mx::api::StaffData` exposes `staffLines`, `staffSize`, `staffScaling`, staff tunings, capo, show-frets, and per-line `<line-detail>` (`lineDetails`: width, color, line type, and visibility of a single line). Staff type and the `print-object` and `print-spacing` attributes of `<staff-details>` itself are still unavailable.
 
 Needed API shape: a staff details data object with optional fields for the MusicXML `<staff-details>` children and attributes that MX intends to support.
 
@@ -193,16 +193,6 @@ Finale technique text such as `pizz.`, `arco`, and `mute` carries playback meani
 Denigma keeps technique text as a words direction. Only the playback-style `arco`/`pizzicato` values are copied into `DirectionData::soundData.pizzicato`; the rest remain textual until `mx::api` grows richer playback or direction-technical modeling.
 
 Needed API shape: direction-level playback or technical modeling for the remaining technique vocabulary, so a recognized technique can carry its playback effect alongside its words.
-
-## Tablature
-
-### Tablature staff details
-
-A tablature staff needs `<staff-details>` carrying `<staff-tuning>` for each line, with its `<tuning-step>`, `<tuning-octave>`, and `<tuning-alter>`, plus `<capo>` and `<show-frets>` for the numbers-or-letters choice. Finale supplies all of these: the `others::FretInstrument` at `Staff::fretInstId` gives each open string's pitch, `Staff::capoPos` the capo, and `Staff::useTabLetters` the letter display.
-
-`mx::api::StaffData::staffTunings` now exposes per-line tuning. Capo and show-frets remain unavailable. Source-side string and fret calculations are still needed; they belong in the roadmap.
-
-Denigma-side work is tracked under tablature staves in [roadmap.md](roadmap.md), including the fret computation that Finale leaves implicit.
 
 ## Harmony and Fretboards
 

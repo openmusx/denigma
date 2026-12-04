@@ -319,9 +319,40 @@ mnxdom::sequence::KitNote createKitNote(const MnxMusxMappingPtr& context, mnxdom
     return mnxNote;
 }
 
+/// @brief Exports the string and fret on which Finale displays a note of a tablature staff.
+///
+/// The fret is written only when the instrument's frets are not chromatic. Otherwise a reader works it out from the
+/// string config, whose strings include the capo because Finale counts frets from the capo.
+static void createNoteTablature(const MnxMusxMappingPtr& context, mnxdom::sequence::Note& mnxNote, const NoteInfoPtr& musxNote,
+    const musx::util::TablaturePosition& position, const MusxInstance<others::FretInstrument>& fretInstrument)
+{
+    const auto entryNumber = musxNote.getEntryInfo()->getEntry()->getEntryNumber();
+    if (position.stringNumber < 1 || position.fret < 0) {
+        context->logMessage(LogMsg() << "Note " << musxNote->getNoteId() << " of entry " << entryNumber
+                                     << " is below the open string of every string it could be on, and is exported without a string or fret.",
+            MessageSeverity::Info);
+        return;
+    }
+    auto tab = mnxNote.ensure_tab(position.stringNumber);
+    if (!fretInstrument->hasChromaticFrets()) {
+        tab.set_fret(static_cast<unsigned>(position.fret));
+    }
+    if (!position.fretExact) {
+        context->logMessage(LogMsg() << "Note " << musxNote->getNoteId() << " of entry " << entryNumber << " falls between frets on string "
+                                     << position.stringNumber << "; it is exported at fret " << position.fret << ", where Finale shows it.",
+            MessageSeverity::Info);
+    }
+    if (position.sharesString) {
+        context->logMessage(LogMsg() << "Note " << musxNote->getNoteId() << " of entry " << entryNumber << " shares string " << position.stringNumber
+                                     << " with another note of the same chord.",
+            MessageSeverity::Info);
+    }
+}
+
 template <typename MnxNoteType>
 static void createNote(const MnxMusxMappingPtr& context, mnxdom::sequence::Event& mnxEvent, const NoteInfoPtr& musxNote,
-    const MusxInstance<others::Staff>& musxStaff, const classify::PercussionNoteClassification& percussionNote)
+    const MusxInstance<others::Staff>& musxStaff, const classify::PercussionNoteClassification& percussionNote,
+    const musx::util::TablaturePosition* tablaturePosition)
 {
     static_assert(std::is_base_of_v<mnxdom::sequence::NoteBase, MnxNoteType>, "MnxNoteType must have base type NoteBase.");
 
@@ -339,6 +370,11 @@ static void createNote(const MnxMusxMappingPtr& context, mnxdom::sequence::Event
             return createKitNote(context, mnxEvent, percussionNote, percussionNoteheads, musxStaff);
         }
     }();
+    if constexpr (std::is_same_v<MnxNoteType, mnxdom::sequence::Note>) {
+        if (tablaturePosition) {
+            createNoteTablature(context, mnxNote, musxNote, *tablaturePosition, musxStaff->getFretInstrument());
+        }
+    }
     const auto noteId = core::calcNoteId(musxNote);
     context->mnxDocument->assignId(mnxNote, noteId);
     processNotehead(context, mnxNote, noteId, musxNote, inheritedNotehead);
@@ -359,13 +395,20 @@ static void createNotes(const MnxMusxMappingPtr& context, mnxdom::sequence::Even
     const MusxInstance<others::Staff>& musxStaff)
 {
     const auto musxEntry = musxEntryInfo->getEntry();
+    // Finale places a chord's notes on strings together, so their positions are calculated once per entry.
+    std::vector<musx::util::TablaturePosition> tablaturePositions;
+    if (musxStaff && musxStaff->notationStyle == others::Staff::NotationStyle::Tablature
+        && context->currStringConfigStaves.contains(musxStaff->getCmper())) {
+        tablaturePositions = musx::util::Tablature::calcPositions(musxEntryInfo);
+    }
 
     for (size_t x = 0; x < musxEntry->notes.size(); x++) {
         const auto mnxNote = NoteInfoPtr(musxEntryInfo, x);
+        const auto* tablaturePosition = x < tablaturePositions.size() ? &tablaturePositions[x] : nullptr;
         if (const auto percussionNote = classify::classifyPercussionNote(mnxNote)) {
-            createNote<mnxdom::sequence::KitNote>(context, mnxEvent, mnxNote, musxStaff, percussionNote);
+            createNote<mnxdom::sequence::KitNote>(context, mnxEvent, mnxNote, musxStaff, percussionNote, nullptr);
         } else {
-            createNote<mnxdom::sequence::Note>(context, mnxEvent, mnxNote, musxStaff, percussionNote);
+            createNote<mnxdom::sequence::Note>(context, mnxEvent, mnxNote, musxStaff, percussionNote, tablaturePosition);
         }
     }
 }
@@ -800,7 +843,7 @@ void finalizeEntryTargets(const MnxMusxMappingPtr& context)
             continue;
         }
         // The tied-to note is not in the document, so the tie hangs from its start the way Finale draws it.
-        mnxdom::sequence::Tie tie(context->mnxDocument->root(), deferred.pointer);
+        mnxdom::sequence::Tie tie(context->mnxDocument->documentData(), deferred.pointer);
         tie.clear_target();
         tie.clear_targetType();
         tie.set_lv(true);
@@ -810,7 +853,7 @@ void finalizeEntryTargets(const MnxMusxMappingPtr& context)
 
     for (const auto& deferred : context->deferredLyricExtenderTargets) {
         if (!isExported(deferred.targetEntry)) {
-            mnxdom::sequence::EventLyricLineExtender(context->mnxDocument->root(), deferred.pointer).clear_target();
+            mnxdom::sequence::EventLyricLineExtender(context->mnxDocument->documentData(), deferred.pointer).clear_target();
         }
     }
     context->deferredLyricExtenderTargets.clear();
@@ -821,7 +864,7 @@ void finalizeEntryTargets(const MnxMusxMappingPtr& context)
         if (isExported(deferred.target.targetEntry)) {
             continue;
         }
-        mnxdom::sequence::Slur slur(context->mnxDocument->root(), deferred.target.pointer);
+        mnxdom::sequence::Slur slur(context->mnxDocument->documentData(), deferred.target.pointer);
         danglingSlurs[deferred.target.pointer.parent_pointer()].push_back(slur.calcArrayIndex());
         // Reported like any other slur MNX cannot carry; finalizeSmartShapeGaps anchors its end.
         if (gapCollectorFor(context) && !deferred.shape->hidden) {
@@ -835,7 +878,7 @@ void finalizeEntryTargets(const MnxMusxMappingPtr& context)
     context->deferredSlurTargets.clear();
     size_t removedSlurs = 0;
     for (auto& [slursPointer, indices] : danglingSlurs) {
-        mnxdom::Array<mnxdom::sequence::Slur> slurs(context->mnxDocument->root(), slursPointer);
+        mnxdom::Array<mnxdom::sequence::Slur> slurs(context->mnxDocument->documentData(), slursPointer);
         std::sort(indices.begin(), indices.end(), std::greater<size_t>());
         for (const size_t index : indices) {
             slurs.erase(index);
