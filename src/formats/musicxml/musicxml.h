@@ -182,9 +182,11 @@ void processArticulations(MusicXmlMusxMapping& context, mx::api::StaffData& staf
 void appendArpeggioCandidate(MusicXmlMusxMapping& context, const musx::util::ArpeggioSpanCandidate& candidate);
 void finalizeArpeggioCandidates(MusicXmlMusxMapping& context);
 void applyNoteheadData(mx::api::NoteData& note, const musx::dom::NoteInfoPtr& noteInfo, const classify::EntryNoteheadClassification& entryNoteheads);
-void applyPseudoLvTies(MusicXmlMusxMapping& context, const musx::dom::EntryInfoPtr& entryInfo);
-void deferPseudoLvTies(MusicXmlMusxMapping& context, const musx::dom::EntryInfoPtr& entryInfo);
-void finalizePseudoLvTies(MusicXmlMusxMapping& context);
+/// Records an entry whose stand-in tie #finalizePseudoTies exports once every note of the part exists.
+void deferPseudoTies(MusicXmlMusxMapping& context, const musx::dom::EntryInfoPtr& entryInfo, classify::PseudoTie::Type type);
+void finalizePseudoTies(MusicXmlMusxMapping& context);
+/// Turns each let-ring tie that a jump carries to its end into an outgoing partial tie. Call after #finalizePseudoTies.
+void finalizeJumpTies(MusicXmlMusxMapping& context);
 void processSmartShapes(MusicXmlMusxMapping& context, const musx::dom::MusxInstanceList<musx::dom::others::Measure>& musxMeasures,
     const std::vector<musx::dom::StaffCmper>& staves);
 

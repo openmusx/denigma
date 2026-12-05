@@ -150,6 +150,12 @@ A tie whose start has no reachable end, either because Finale recorded no tie en
 
 `<tied type="let-ring">` is MusicXML's element for exactly this: a tie that is drawn and sounds but has no destination note. An unterminated `<tie type="start">` is malformed, and importers that honor it leave the note sounding indefinitely. Finale's export writes the malformed form; Denigma does not follow it there.
 
+A tie whose end is reached only through a repeat or other jump, such as one from the end of a first ending back to the start of the repeat, does have a destination, so it is not a let-ring tie. It exports as an outgoing partial tie: `<tie type="start">` with `<tied type="start">` followed by `<tied type="stop">`.
+
+### A tie that arrives through a jump is drawn into its note
+
+A note that a tie reaches through a repeat or other jump, such as the first note of a second ending held from before the first ending, exports as an incoming partial tie: `<tie type="stop">` with `<tied type="start">` followed by `<tied type="stop">`, the MusicXML spelling of a tie drawn into the note from the left. Finale's own export writes only the `<tie type="stop">` and `<tied type="stop">`, which leaves a reader without a start to pair them with. A stand-in tie-end shape exports the same way, whether or not a jump leads to its note, because the shape is drawn in either case. No incoming tie is written on a hidden note, and a jump does not produce one where the note it comes from is hidden. A note that the tie from the note before it already reaches gets no second tie.
+
 ### Music-font characters become symbols, splitting the run around them
 
 A character that resolves to a canonical SMuFL name is exported as `<symbol>` rather than as text in its source font, and a chunk mixing mappable and unmappable characters is split so the glyph converts and the rest stays words. `utils::SmuflSymbolPolicy` models the alternatives, and `SplitSmufl` is the default. The `--all-fonts-available` assertion selects `PreserveText` instead, keeping every character in its source font.

@@ -417,10 +417,56 @@ void applyTieAlterStart(const MusicXmlMusxMapping& context, mx::api::TieLetRing&
     }
 }
 
+/// @brief Records the start of each visible tie that reaches a visible note through a repeat or other jump.
+///
+/// Such a tie comes from a note that does not precede this one, so it is drawn into this note from the left.
+/// A note that the tie from the note before it already reaches needs no second tie, but the jump tie still
+/// ends there, so its start is recorded either way.
+/// @return The direction of the tie to draw into the note, or nullopt when no jump tie reaches it.
+std::optional<CurveContourDirection> recordJumpTieStarts(MusicXmlMusxMapping& context, const NoteInfoPtr& noteInfo)
+{
+    const auto entryInfo = noteInfo.getEntryInfo();
+    if (entryInfo->getEntry()->isHidden || entryInfo->elapsedDuration != 0) {
+        return std::nullopt;
+    }
+    // Most measures are reached by no jump, and finding the jumps scans every repeat of the part.
+    const auto measureId = entryInfo.getMeasure();
+    auto jumpedToIt = context.measuresReachedByJump.find(measureId);
+    if (jumpedToIt == context.measuresReachedByJump.end()) {
+        const auto origins = context.document->calcJumpFromMeasures(entryInfo.getFrame()->getRequestedPartId(), measureId);
+        const bool reached = std::any_of(origins.begin(), origins.end(), [&](MeasCmper origin) { return origin != measureId; });
+        jumpedToIt = context.measuresReachedByJump.emplace(measureId, reached).first;
+    }
+    if (!jumpedToIt->second) {
+        return std::nullopt;
+    }
+    std::optional<CurveContourDirection> incomingDirection;
+    for (const auto& [startNote, direction] : noteInfo.calcJumpTieContinuationsFrom()) {
+        ASSERT_IF (!startNote) {
+            continue;
+        }
+        if (startNote.getEntryInfo()->getEntry()->isHidden) {
+            continue;
+        }
+        context.jumpTieStartKeys.emplace_back(musicXmlNoteKey(startNote.getEntryInfo()->getEntry()->getEntryNumber(), startNote->getNoteId()));
+        incomingDirection = incomingDirection.value_or(direction);
+    }
+    return incomingDirection;
+}
+
 void applyMusicXmlTies(MusicXmlMusxMapping& context, mx::api::NoteData& note, const NoteInfoPtr& noteInfo)
 {
     if (context.pendingTieStopKeys.erase(noteKey(noteInfo)) > 0) {
         note.isTieStop = true;
+    }
+    // A stand-in tie end can also end a jump tie. finalizePseudoTies handles those, because the
+    // stand-ins are classified after the note is created.
+    if (noteInfo.calcHasTieEnd()) {
+        const auto incomingDirection = recordJumpTieStarts(context, noteInfo);
+        if (incomingDirection && !note.isTieStop) {
+            auto& partialTie = note.incomingPartialTie.emplace();
+            partialTie.curveOrientation = enumConvert<mx::api::CurveOrientation>(*incomingDirection);
+        }
     }
 
     if (!noteInfo.calcHasTieStart()) {
@@ -802,50 +848,83 @@ void appendEntryNotes(MusicXmlMusxMapping& context, mx::api::StaffData& staff, m
 
 } // namespace
 
-void applyPseudoLvTies(MusicXmlMusxMapping& context, const EntryInfoPtr& entryInfo)
+void deferPseudoTies(MusicXmlMusxMapping& context, const EntryInfoPtr& entryInfo, classify::PseudoTie::Type type)
 {
-    if (!entryInfo) {
+    ASSERT_IF (!entryInfo) {
         return;
     }
-    const auto entry = entryInfo->getEntry();
-    if (!context.processedPseudoLvTieEntries.emplace(entry->getEntryNumber()).second) {
-        return;
+    if (context.deferredPseudoTieKeys.emplace(entryInfo->getEntry()->getEntryNumber(), type).second) {
+        context.deferredPseudoTies.emplace_back(entryInfo, type);
     }
+}
 
-    for (size_t noteIndex = 0; noteIndex < entry->notes.size(); ++noteIndex) {
-        const NoteInfoPtr noteInfo(entryInfo, noteIndex);
-        const auto locationIt = context.noteLocations.find(musicXmlNoteKey(entry->getEntryNumber(), noteInfo->getNoteId()));
+void finalizePseudoTies(MusicXmlMusxMapping& context)
+{
+    using PseudoTieType = classify::PseudoTie::Type;
+    for (const auto& [entryInfo, type] : context.deferredPseudoTies) {
+        const auto entry = entryInfo->getEntry();
+        if (type == PseudoTieType::TieEnd && entry->isHidden) {
+            continue;
+        }
+        for (size_t noteIndex = 0; noteIndex < entry->notes.size(); ++noteIndex) {
+            const NoteInfoPtr noteInfo(entryInfo, noteIndex);
+            const auto locationIt = context.noteLocations.find(musicXmlNoteKey(entry->getEntryNumber(), noteInfo->getNoteId()));
+            if (locationIt == context.noteLocations.end()) {
+                continue;
+            }
+            auto* note = noteDataAt(context, locationIt->second);
+            ASSERT_IF (!note) {
+                continue;
+            }
+            switch (type) {
+            case PseudoTieType::LaissezVibrer:
+                if (note->isTieStart || note->tieLetRing || noteInfo.calcHasTieStart() || noteInfo.calcArpeggiatedTieInfo()) {
+                    break;
+                }
+                if (const auto pseudoTieInfo = noteInfo.calcPseudoLvTieInfo()) {
+                    auto& tieLetRing = note->tieLetRing.emplace();
+                    tieLetRing.curveOrientation = enumConvert<mx::api::CurveOrientation>(pseudoTieInfo.direction);
+                }
+                break;
+            case PseudoTieType::TieEnd:
+                // A stand-in tie end is drawn into its note from the left, whether or not a jump leads
+                // there. A note with a tie end of its own was handled by applyMusicXmlTies.
+                if (noteInfo.calcHasTieEnd()) {
+                    break;
+                }
+                if (const auto pseudoTieEnd = noteInfo.calcPseudoTieEndInfo()) {
+                    recordJumpTieStarts(context, noteInfo);
+                    if (!note->isTieStop) {
+                        auto& partialTie = note->incomingPartialTie.emplace();
+                        partialTie.curveOrientation = enumConvert<mx::api::CurveOrientation>(pseudoTieEnd.direction);
+                    }
+                }
+                break;
+            }
+        }
+    }
+}
+
+void finalizeJumpTies(MusicXmlMusxMapping& context)
+{
+    // A tie whose only end is reached through a jump has no following note to stop on, so it was
+    // written as a let-ring tie. It joins two notes, so it leaves its note as a partial tie instead.
+    // A note whose tie also reaches the note after it keeps that ordinary tie.
+    for (const auto key : context.jumpTieStartKeys) {
+        const auto locationIt = context.noteLocations.find(key);
         if (locationIt == context.noteLocations.end()) {
             continue;
         }
         auto* note = noteDataAt(context, locationIt->second);
-        if (!note || note->isTieStart || note->tieLetRing || noteInfo.calcHasTieStart() || noteInfo.calcArpeggiatedTieInfo()) {
+        ASSERT_IF (!note) {
             continue;
         }
-
-        if (const auto pseudoTieInfo = noteInfo.calcPseudoLvTieInfo()) {
-            auto tieLetRing = mx::api::TieLetRing{};
-            tieLetRing.curveOrientation = enumConvert<mx::api::CurveOrientation>(pseudoTieInfo.direction);
-            note->tieLetRing = std::move(tieLetRing);
+        if (!note->tieLetRing) {
+            continue;
         }
-    }
-}
-
-void deferPseudoLvTies(MusicXmlMusxMapping& context, const EntryInfoPtr& entryInfo)
-{
-    if (!entryInfo) {
-        return;
-    }
-    const auto entryNumber = entryInfo->getEntry()->getEntryNumber();
-    if (context.deferredPseudoLvTieEntryNumbers.emplace(entryNumber).second) {
-        context.deferredPseudoLvTieEntries.emplace_back(entryInfo);
-    }
-}
-
-void finalizePseudoLvTies(MusicXmlMusxMapping& context)
-{
-    for (const auto& entryInfo : context.deferredPseudoLvTieEntries) {
-        applyPseudoLvTies(context, entryInfo);
+        auto& partialTie = note->outgoingPartialTie.emplace();
+        partialTie.curveOrientation = note->tieLetRing->curveOrientation;
+        note->tieLetRing.reset();
     }
 }
 

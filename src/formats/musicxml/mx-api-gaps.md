@@ -68,11 +68,11 @@ The remaining elements should share the existing public `SymbolSize` enum rather
 
 ### Notation-only ties and one-ended visual ties
 
-MusicXML separates sounding ties (`<tie>`) from notated ties (`<notations><tied>`). The `<tied>` element supports `start`, `stop`, `continue`, and `let-ring`. For visually one-ended ties that are not let-ring ties, the MusicXML guidance is to write both `<tied type="start"/>` and `<tied type="stop"/>` on the same note, in that order. This is used for ties into or out of repeats, endings, or codas. These visual ties should not necessarily produce a corresponding `<tie>` element, because `<tie>` represents playback semantics.
+MusicXML separates sounding ties (`<tie>`) from notated ties (`<notations><tied>`). The `<tied>` element supports `start`, `stop`, `continue`, and `let-ring`.
 
-`mx::api::NoteData` exposes `isTieStart` and `isTieStop`, and `NoteWriter` maps those booleans to both `<tie>` and `<tied>` together, only as normal start/stop ties. The generic `CurveType::tie` attachment path can emit notation-only start, stop, and continue elements, so a simple visual tie can be represented by treating it as a generic curve. However, that path is separate from the semantic tie booleans and does not solve same-note start/stop ordering. Denigma therefore has no unified public API for independently controlling the playback and notation sides of a tie.
+`mx::api::NoteData` exposes `isTieStart` and `isTieStop`, which write `<tie>` and `<tied>` together, and `incomingPartialTie` and `outgoingPartialTie`, which write the one-ended ties into and out of repeats, endings, and codas, each with its `<tie>`. The generic `CurveType::tie` attachment path can emit notation-only start, stop, and continue elements, but it is separate from the tie fields above. Denigma therefore has no unified public API for a tie that is drawn but does not sound, or for playback `<tie>` / `time-only` semantics independent of the drawn tie.
 
-Needed API shape: a tie-notation data model separate from playback tie booleans, with support for `start`, `stop`, `continue`, and same-note start/stop ordering. The API should also allow notation-only ties without writing `<tie>`, and should allow playback `<tie>` / `time-only` semantics to be modeled separately when Denigma can infer them.
+Needed API shape: a tie-notation data model separate from playback tie booleans, allowing notation-only ties without writing `<tie>`, and playback semantics modeled separately when Denigma can infer them.
 
 ### Curve orientation on a regular (paired) tie
 
@@ -98,7 +98,7 @@ Needed API shape: an optional notehead-text field on `NoteData` holding a sequen
 
 `mx::api::MeasureData` supports the multimeasure-rest span and the `multiple-rest` `use-symbols` attribute. Denigma exports matching part-scoped `others::MultimeasureRest` records, including Finale's effective choice between rest symbols and a multimeasure-rest shape.
 
-MusicXML also permits the enclosing `measure-style` `number` (staff) attribute, which `mx::api` does not expose. Finale/MUSX additionally records symbol spacing, a custom multimeasure-rest shape and dimensions, and number visibility and placement. Those layout details have no direct MusicXML equivalent.
+`mx::api` also exposes the enclosing `measure-style` `number` (staff) attribute as `multiMeasureRestStaffIndex`, and the rest's font and color. Denigma sets none of them: a Finale multimeasure rest covers every staff of the part, and Finale's own export writes no font or color for it. Finale/MUSX additionally records symbol spacing, a custom multimeasure-rest shape and dimensions, and number visibility and placement. Those layout details have no direct MusicXML equivalent.
 
 ### Alternate notation: measure repeats and slash notation
 

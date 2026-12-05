@@ -27,12 +27,14 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "core/cue_plan.h"
 #include "core/denigma.h"
 #include "core/finale_options.h"
 #include "core/ottavas.h"
+#include "denigma/classify/classifier_common.h"
 #include "denigma/classify/percussion.h"
 #include "musx/musx.h"
 #include "musx/util/Arpeggio.h"
@@ -212,9 +214,13 @@ struct MusicXmlMusxMapping
     std::unordered_map<std::uint64_t, CueStaffMeasurePlan> cuePlansByMeasureStaff;
     std::unordered_set<musx::dom::EntryNumber> beamedEntries;
     std::unordered_set<std::uint64_t> pendingTieStopKeys;
-    std::unordered_set<musx::dom::EntryNumber> processedPseudoLvTieEntries;
-    std::vector<musx::dom::EntryInfoPtr> deferredPseudoLvTieEntries;
-    std::unordered_set<musx::dom::EntryNumber> deferredPseudoLvTieEntryNumbers;
+    /// Notes, by #musicXmlNoteKey, whose tie a repeat or other jump carries to a note that does not follow them.
+    std::vector<std::uint64_t> jumpTieStartKeys;
+    /// Whether a repeat or other jump leads into each measure looked up so far.
+    std::unordered_map<musx::dom::MeasCmper, bool> measuresReachedByJump;
+    /// Entries carrying a stand-in tie, with the kind of tie, in the order they were found.
+    std::vector<std::pair<musx::dom::EntryInfoPtr, classify::PseudoTie::Type>> deferredPseudoTies;
+    std::set<std::pair<musx::dom::EntryNumber, classify::PseudoTie::Type>> deferredPseudoTieKeys;
     std::vector<musx::util::ArpeggioSpanCandidate> deferredArpeggioCandidates;
     std::unordered_set<std::string> deferredArpeggioCandidateKeys;
     /// The percussion sounds the current part has declared a kit piece for.
@@ -232,9 +238,10 @@ struct MusicXmlMusxMapping
         pendingLyricStops.clear();
         cuePlansByMeasureStaff.clear();
         pendingTieStopKeys.clear();
-        processedPseudoLvTieEntries.clear();
-        deferredPseudoLvTieEntries.clear();
-        deferredPseudoLvTieEntryNumbers.clear();
+        jumpTieStartKeys.clear();
+        measuresReachedByJump.clear();
+        deferredPseudoTies.clear();
+        deferredPseudoTieKeys.clear();
         deferredArpeggioCandidates.clear();
         deferredArpeggioCandidateKeys.clear();
         percussionSounds.clear();

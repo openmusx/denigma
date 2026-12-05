@@ -16,7 +16,7 @@ Extend the nontraditional key-signature mapping to microtonal signatures by conv
 
 Instrument sound coverage is partial in a way that hides itself. `musicXmlInstrumentSoundFromUuid` maps a fixed table of Finale instrument uuids, several entries are commented out, and an unrecognized uuid simply yields no `<instrument-sound>` with no diagnostic. Decide whether an unmapped instrument deserves a Verbose log, and extend the table.
 
-Finale's own export writes `<virtual-instrument>` on most staff instruments (105 of the staff instruments in its exports of the 66 installed repertoire files that have drum kits), though every one seen so far is empty: `<virtual-instrument/>`. Denigma writes none. mx models the element through `MidiData::virtualLibrary` and `virtualName`. Come back to this to find out whether Finale ever fills it, and from what, before deciding whether Denigma should write it. Finale writes it only on staff instruments, never on drum-kit pieces.
+Finale's own export writes `<virtual-instrument>` on most staff instruments (105 of the staff instruments in its exports of the 66 installed repertoire files that have drum kits), though every one seen so far is empty: `<virtual-instrument/>`. Denigma writes none. mx models the element through `MidiData::virtualLibrary` and `virtualName`, and writes the empty element when `writeEmptyVirtualInstrument` is set. Come back to this to find out whether Finale ever fills it, and from what, before deciding whether Denigma should write it. Finale writes it only on staff instruments, never on drum-kit pieces.
 
 Two neighbouring items overlap this one and should stay separate. MIDI channels below covers the playback assignment that hangs off the instrument, and percussion covers drum-kit pictograms.
 
@@ -118,6 +118,10 @@ semitones, `kind` (normal, pre-bend, or release), `releaseOffset` in ticks for a
 for whammy-bar notation, and `shape` (angled or curved). A bend and its release are two marks on one
 note. `bend-sound` is not exposed; record it in [mx-api-gaps.md](mx-api-gaps.md) if the playback
 approximation turns out to matter.
+
+## Hammer-ons and pull-offs
+
+`mx::api` writes MusicXML `<hammer-on>` and `<pull-off>` as paired `HammerOnPullOffStart` and `HammerOnPullOffStop` spanners on `NoteAttachmentData`. Finale has no hammer-on or pull-off object. Users presumably draw a slur with an "H" or "P" text expression above it, but how they actually do it is unconfirmed. This is gated on evidence: revisit it when a real Finale file draws one, and let that file settle what to recognize.
 
 ## Shape-replaced stems
 

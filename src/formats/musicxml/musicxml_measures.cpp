@@ -1162,7 +1162,8 @@ void createMeasuresForPart(MusicXmlMusxMapping& context, mx::api::PartData& part
         }
     }
 
-    finalizePseudoLvTies(context);
+    finalizePseudoTies(context);
+    finalizeJumpTies(context);
     finalizeArpeggioCandidates(context);
 
     assignStaffAttributes(context, part, musxMeasures, stavesIt->second);
