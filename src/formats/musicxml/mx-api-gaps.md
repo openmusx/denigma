@@ -120,11 +120,17 @@ MusicXML lets a `<sound>` carry a `<midi-instrument id="...">` that changes the 
 
 Needed API shape: an optional `midi-instrument` member on `SoundData`, keyed to one of the part's instruments by its `uniqueId`, with the same fields as `MidiData`.
 
-### Formatted runs in mid-part name displays
+### Visibility of a part's starting name display
 
-Finale writes a mid-part `<part-name-display>` as alternating `<display-text>` and `<accidental-text>` runs, as in `Clarinet in B` followed by `<accidental-text>flat</accidental-text>`. `mx::api::NameDisplayData` holds one string, so Denigma writes the accidental as a Unicode character within one `<display-text>`, as it already does for `<part-name>`.
+A `<part-name-display>` or `<part-abbreviation-display>` is shown or hidden by its own `print-object` attribute, independently of `<part-name>`. `mx::api::NameDisplayData`, used mid-part, writes `printData.printObject` there, but `PartData::displayNamePrintData` and `displayAbbreviationPrintData` leave it out, so a score part's display always reads as visible. Denigma therefore writes no display for a part whose names start hidden, as Finale's own export does, and such a part loses the line breaks and accidental runs of its names.
 
-Needed API shape: an ordered collection of display-text and accidental-text runs on `NameDisplayData`, each with its own font.
+Needed API shape: write `printObject` from `displayNamePrintData` and `displayAbbreviationPrintData` on the score part's display elements.
+
+### Accidentals in part-group names
+
+`mx::api::PartGroupData` holds its display name and abbreviation as single strings, without the display-text and accidental-text runs that `PartData` and `NameDisplayData` now carry. A group name with an accidental, such as "Clarinets in B♭", is therefore written with the accidental as a Unicode character within one `<display-text>`.
+
+Needed API shape: display-text and accidental-text runs on `PartGroupData`'s group-name and group-abbreviation displays, as `PartData` has.
 
 ### Nested sound children
 

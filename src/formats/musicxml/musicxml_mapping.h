@@ -41,6 +41,7 @@
 #include "mx/api/CurveData.h"
 #include "mx/api/FontData.h"
 #include "mx/api/LyricData.h"
+#include "mx/api/NameDisplayData.h"
 #include "mx/api/PartData.h"
 #include "mx/api/PartSymbolData.h"
 #include "mx/api/ScoreData.h"
@@ -174,6 +175,30 @@ struct MusicXmlStaffLines
 /// lists every line as hidden.
 MusicXmlStaffLines musicXmlStaffLines(const musx::dom::MusxInstance<musx::dom::others::Staff>& staff);
 
+/// A displayed name as MusicXML writes it: its first text, then the pieces that follow it, such as
+/// the flat of "Clarinet in B♭".
+struct MusicXmlNameDisplay
+{
+    std::string text;                                      ///< The first text, which is empty when the name begins with an accidental.
+    std::vector<mx::api::NameDisplaySegment> continuations; ///< The pieces after #text. Empty when the name has no accidental.
+};
+
+/// Instrument names as exported for a part whose top staff is a given staff.
+struct MusicXmlPartNames
+{
+    std::string fullName;        ///< Trimmed full name with Unicode accidentals, which may contain line breaks.
+    std::string abbreviatedName; ///< Trimmed abbreviated name with Unicode accidentals, which may contain line breaks.
+    bool isVisible{};            ///< Whether the names are shown in the exported score or part.
+    MusicXmlNameDisplay fullNameDisplay;        ///< #fullName as display text and accidental pieces.
+    MusicXmlNameDisplay abbreviatedNameDisplay; ///< #abbreviatedName as display text and accidental pieces.
+
+    /// Names compare as text and visibility, because two text blocks can hold one name.
+    bool operator==(const MusicXmlPartNames& other) const
+    {
+        return fullName == other.fullName && abbreviatedName == other.abbreviatedName && isVisible == other.isVisible;
+    }
+};
+
 struct MusicXmlMusxMapping
 {
     MusicXmlMusxMapping(const DenigmaContext& context, const musx::dom::DocumentPtr& doc, musx::dom::Cmper partId);
@@ -208,6 +233,8 @@ struct MusicXmlMusxMapping
     std::unordered_map<musx::dom::StaffCmper, std::string> staffToPartId;
     std::unordered_map<std::string, std::vector<musx::dom::StaffCmper>> partIdToStaves;
     std::unordered_map<std::string, mx::api::PartSymbolData> partIdToPartSymbol;
+    /// The names each part starts with, which later name changes are compared with.
+    std::unordered_map<std::string, MusicXmlPartNames> partIdToStartingNames;
     std::unordered_map<musx::dom::EntryNumber, MusicXmlNoteLocation> entryNumberToFirstNote;
     std::unordered_map<std::uint64_t, MusicXmlNoteLocation> noteLocations;
     std::unordered_map<musx::dom::EntryNumber, std::vector<mx::api::LyricData>> pendingLyricStops;

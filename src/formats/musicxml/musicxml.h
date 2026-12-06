@@ -125,16 +125,6 @@ using MusicXmlTransposition = std::variant<std::monostate, mx::api::TransposeDat
 MusicXmlTransposition createMusicXmlTransposition(const MusicXmlMusxMapping& context, const classify::staff_state::Transposition& transposition,
     const musx::dom::MusxInstance<musx::dom::others::StaffComposite>& staff);
 
-/// Instrument names as exported for a part whose top staff is @p staff.
-struct MusicXmlPartNames
-{
-    std::string fullName;        ///< Trimmed full name, which may contain line breaks.
-    std::string abbreviatedName; ///< Trimmed abbreviated name, which may contain line breaks.
-    bool isVisible{};            ///< Whether the names are shown in the exported score or part.
-
-    bool operator==(const MusicXmlPartNames&) const = default;
-};
-
 MusicXmlPartNames musicXmlPartNames(const MusicXmlMusxMapping& context, const musx::dom::MusxInstance<musx::dom::others::StaffComposite>& staff);
 mx::api::MarkData musicXmlMark(mx::api::MarkType type, musx::dom::VerticalPlacement placement);
 mx::api::MarkType musicXmlFermataType(const classify::articulation::Fermata& fermata);
