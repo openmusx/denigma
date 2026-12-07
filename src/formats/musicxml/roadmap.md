@@ -57,7 +57,7 @@ and 3 for the whole piece with a "Hide Staff" style. Finale's own export keeps t
 and writes `<staff-details print-object="no">` on them. Denigma exports them as visible staves.
 Decide whether to follow Finale, how the hide modes (cutaway, collapse in score and parts, collapse
 in score only) should differ, and how a style that hides a staff for only some measures should
-export, since MusicXML's staff details apply from a measure onward.
+export.
 
 ## Notehead fill on crossed shapes
 

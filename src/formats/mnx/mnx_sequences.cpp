@@ -24,6 +24,7 @@
 #include <iostream>
 #include <map>
 #include <optional>
+#include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -292,10 +293,12 @@ mnxdom::sequence::KitNote createKitNote(const MnxMusxMappingPtr& context, mnxdom
     const classify::PercussionNoteClassification& percussionNote, const classify::PercussionNoteheadClassification& percussionNoteheads,
     const MusxInstance<others::Staff>& musxStaff)
 {
+    ASSERT_IF (!percussionNote) {
+        throw std::logic_error("Kit note must be a percussion note.");
+    }
     auto mnxNote = mnxEvent.ensure_kitNotes().append(calcPercussionKitId(percussionNote.mapNote));
     auto part = mnxNote.getEnclosingElement<mnxdom::Part>();
-    MNX_ASSERT_IF(!part.has_value())
-    {
+    ASSERT_IF (!part.has_value()) {
         throw std::logic_error("Note created without a part.");
     }
     part->ensure_kit();

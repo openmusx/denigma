@@ -283,11 +283,12 @@ void applyTupletData(mx::api::NoteData& note, const EntryInfoPtr& entryInfo)
     }
 }
 
-// The staff whose lines the measure's MusicXML staff details describe, for the staff the clef is on. MusicXML can
-// change staff lines only at a barline, so the staff as at the start of the measure applies to all of it.
+// The staff whose lines the MusicXML staff details in effect at the entry describe, for the staff the clef is on.
+// It is the staff at the entry, which differs from what was written only in a measure whose staff details change
+// more than once.
 MusxInstance<others::StaffComposite> declaredLinesStaff(const EntryInfoPtr& entryInfo, const EffectiveClef& clef)
 {
-    return entryInfo.getFrame()->createCurrentStaff(0, clef.staff->getCmper());
+    return entryInfo.createCurrentStaff(clef.staff->getCmper());
 }
 
 // Whether the clef exports as a percussion clef.

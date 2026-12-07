@@ -1377,7 +1377,7 @@ TEST(MusicXmlParts, SystemStaffScalingSetsStaffSize)
     EXPECT_DOUBLE_EQ(unscaled.staffSize, mx::api::DOUBLE_UNSPECIFIED);
 }
 
-TEST(MusicXmlParts, StaffLinesChangeAtNextBarline)
+TEST(MusicXmlParts, StaffLinesChangeAtLastChangeInMeasure)
 {
     setupTestDataPaths();
 
@@ -1426,10 +1426,12 @@ TEST(MusicXmlParts, StaffLinesChangeAtNextBarline)
     const auto& measures = score.parts.front().measures;
     ASSERT_EQ(measures.size(), 2u);
 
-    // MusicXML staff lines change only at a barline: the beat-2 range is lost, and the range that
-    // starts on beat 4 takes effect at the next barline.
-    EXPECT_EQ(measures[0].staves.at(0).staffLines, mx::api::VALUE_UNSPECIFIED);
-    EXPECT_EQ(measures[1].staves.at(0).staffLines, 1);
+    // mx::api writes one staff-details change per staff per measure, so measure 1's three changes are
+    // written together on beat 4, where its last one is: the beat-2 range is lost.
+    constexpr int beatsBeforeLastChange = 3;
+    EXPECT_EQ(measures[0].staves.at(0).staffLines, 1);
+    EXPECT_EQ(measures[0].staves.at(0).staffDetailsTickTimePosition, beatsBeforeLastChange * score.ticksPerQuarter);
+    EXPECT_EQ(measures[1].staves.at(0).staffLines, mx::api::VALUE_UNSPECIFIED);
 }
 
 TEST(MusicXmlParts, InstrumentChangesMatchFinale)

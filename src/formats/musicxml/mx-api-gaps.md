@@ -34,11 +34,11 @@ Needed API shape: a staff details data object with optional fields for the Music
 
 MusicXML allows `<attributes>` elements mid-measure, and `<attributes>` may include `<staff-details>`. The spec says mid-measure attributes affect the music in score order.
 
-`mx::api::StaffData::staffLines`, `lineDetails`, `staffSize`, and `staffScaling` carry no tick position. MX writes them during the measure-start attributes phase, so Denigma can only express measure-start staff detail changes through the current API.
+`mx::api::StaffData::staffDetailsTickTimePosition` places a staff's staff-details change partway through a measure, but a staff has only one such position per measure, shared by `staffLines`, `lineDetails`, `staffTunings`, `capo`, `showFrets`, `staffSize`, and `staffScaling`. A staff that changes these settings more than once in a measure cannot be represented. Requested in [webern/mx#597](https://github.com/webern/mx/issues/597).
 
-Until then, `assignStaffAttributes` writes a mid-measure change at the next barline, with the state Finale has there. A staff style that begins mid-measure takes effect a measure late, one that ends mid-measure lasts to the next barline, and one that begins and ends within a single measure is lost.
+Until then, `assignStaffAttributes` writes each measure's changes together at its last change, with the state the measure ends with (`classify::iterateStaffStateChangesByMeasure` and `classify::foldStaffStateChanges`), and logs the measure at Verbose. An earlier change in that measure takes effect late, and a staff style that begins and ends within the measure is lost.
 
-Needed API shape: positionable staff details data, likely a vector on `StaffData`, with `tickTimePosition` and fields such as `staffLines`, `lineDetails`, `staffSize`, and `staffScaling`.
+Needed API shape: a vector of staff-details changes on `StaffData`, each with its own `tickTimePosition`, written and read the way `clefs` are.
 
 ## Clefs
 
