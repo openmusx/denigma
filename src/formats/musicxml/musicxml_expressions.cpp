@@ -700,11 +700,7 @@ void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& meas
             break;
         }
         case classify::ExpressionType::NonArpeggio: appendArpeggioCandidate(context, classification.nonArpeggio().candidate); break;
-        case classify::ExpressionType::PseudoTie:
-            if (classification.pseudoTie().type == classify::PseudoTie::Type::LaissezVibrer) {
-                applyPseudoLvTies(context, assignment->calcAssociatedEntry());
-            }
-            break;
+        case classify::ExpressionType::PseudoTie: deferPseudoTies(context, assignment->calcAssociatedEntry(), classification.pseudoTie().type); break;
         case classify::ExpressionType::Error: context.logMessage(LogMsg() << classification.error().message, MessageSeverity::Warning); break;
         default: break;
         }

@@ -238,15 +238,28 @@ inline std::string toLowerCase(const std::string& inp)
     return s;
 }
 
-inline std::string trimAscii(std::string_view text)
+/// Removes ASCII whitespace from the start of @p text.
+inline std::string trimAsciiStart(std::string_view text)
 {
     while (!text.empty() && isSpace(text.front())) {
         text.remove_prefix(1);
     }
+    return std::string(text);
+}
+
+/// Removes ASCII whitespace from the end of @p text.
+inline std::string trimAsciiEnd(std::string_view text)
+{
     while (!text.empty() && isSpace(text.back())) {
         text.remove_suffix(1);
     }
     return std::string(text);
+}
+
+/// Removes ASCII whitespace from both ends of @p text.
+inline std::string trimAscii(std::string_view text)
+{
+    return trimAsciiEnd(trimAsciiStart(text));
 }
 
 #if defined(STRINGUTILS_DEFINED_CPS)

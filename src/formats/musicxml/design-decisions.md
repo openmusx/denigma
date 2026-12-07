@@ -150,6 +150,12 @@ A tie whose start has no reachable end, either because Finale recorded no tie en
 
 `<tied type="let-ring">` is MusicXML's element for exactly this: a tie that is drawn and sounds but has no destination note. An unterminated `<tie type="start">` is malformed, and importers that honor it leave the note sounding indefinitely. Finale's export writes the malformed form; Denigma does not follow it there.
 
+A tie whose end is reached only through a repeat or other jump, such as one from the end of a first ending back to the start of the repeat, does have a destination, so it is not a let-ring tie. It exports as an outgoing partial tie: `<tie type="start">` with `<tied type="start">` followed by `<tied type="stop">`.
+
+### A tie that arrives through a jump is drawn into its note
+
+A note that a tie reaches through a repeat or other jump, such as the first note of a second ending held from before the first ending, exports as an incoming partial tie: `<tie type="stop">` with `<tied type="start">` followed by `<tied type="stop">`, the MusicXML spelling of a tie drawn into the note from the left. Finale's own export writes only the `<tie type="stop">` and `<tied type="stop">`, which leaves a reader without a start to pair them with. A stand-in tie-end shape exports the same way, whether or not a jump leads to its note, because the shape is drawn in either case. No incoming tie is written on a hidden note, and a jump does not produce one where the note it comes from is hidden. A note that the tie from the note before it already reaches gets no second tie.
+
 ### Music-font characters become symbols, splitting the run around them
 
 A character that resolves to a canonical SMuFL name is exported as `<symbol>` rather than as text in its source font, and a chunk mixing mappable and unmappable characters is split so the glyph converts and the rest stays words. `utils::SmuflSymbolPolicy` models the alternatives, and `SplitSmufl` is the default. The `--all-fonts-available` assertion selects `PreserveText` instead, keeping every character in its source font.
@@ -409,6 +415,12 @@ A Finale transposition that forces a clef (`setToClef`) replaces every clef chan
 A staff style can change a staff's full or abbreviated name, or whether its names are shown, with or without changing its instrument. Names are therefore tracked as staff state. Each change of the top staff's names or their visibility writes `<part-name-display>` and `<part-abbreviation-display>` in that measure, with `print-object="no"` when the names are hidden. The two are always written together, even when only one of them changed, so a reader never pairs a new name with a stale abbreviation. A change that leaves the texts and their visibility the same, through different text blocks holding the same names, writes neither.
 
 The new sound comes from musxdom's instrument for the part instead, since that is what the part was made from. musxdom already decides whether the staves of a multistaff instrument agree about a change and reports the ones that do not, so Denigma neither repeats nor second-guesses that check, and writes one `<instrument-change>` per change on the part's first staff. That instrument is the score's, so in a linked-part document the sound follows the score's staff styles while names and transpositions follow the part's.
+
+### An accidental in a part name is an accidental-text run
+
+`<part-name>` and `<part-abbreviation>` are plain text, so a name such as "Clarinet in B♭" keeps its accidental there as a Unicode character. Wherever a name has an accidental, Denigma also writes `<part-name-display>` and `<part-abbreviation-display>` as `<display-text>` and `<accidental-text>` runs, as Finale's own export does, so a reader can draw the accidental in a music font. This applies both at the start of a part and at mid-part name changes. Changes of name are still detected by comparing the Unicode text.
+
+At the start of a part, a name that is hidden gets no display, accidental or not. The display would be shown or hidden by its own `print-object`, which cannot be written there (see [mx-api-gaps.md](mx-api-gaps.md)), and a display without it reads as visible. Finale's export likewise writes no display for a hidden name.
 
 ### An instrument is named after its playback route
 

@@ -748,9 +748,10 @@ void assignNameChange(
     const MusicXmlMusxMapping& context, mx::api::MeasureData& measure, const classify::StaffStateChange& change, MusicXmlPartNames& prevNames)
 {
     const auto names = musicXmlPartNames(context, change.staff);
-    const auto nameDisplay = [&](const std::string& text) {
+    const auto nameDisplay = [&](const MusicXmlNameDisplay& display) {
         mx::api::NameDisplayData result;
-        result.text = text;
+        result.text = display.text;
+        result.continuations = display.continuations;
         if (!names.isVisible) {
             result.printData.printObject = mx::api::Bool::no;
         }
@@ -758,8 +759,8 @@ void assignNameChange(
     };
     // The two are written together, so a reader never pairs a new name with a stale abbreviation.
     if (names != prevNames) {
-        measure.partNameDisplay = nameDisplay(names.fullName);
-        measure.partAbbreviationDisplay = nameDisplay(names.abbreviatedName);
+        measure.partNameDisplay = nameDisplay(names.fullNameDisplay);
+        measure.partAbbreviationDisplay = nameDisplay(names.abbreviatedNameDisplay);
     }
     prevNames = names;
 }
@@ -819,6 +820,13 @@ void assignStaffAttributes(MusicXmlMusxMapping& context, mx::api::PartData& part
         return;
     }
 
+    const auto startingNamesIt = context.partIdToStartingNames.find(part.uniqueId);
+    ASSERT_IF (startingNamesIt == context.partIdToStartingNames.end()) {
+        context.logMessage(LogMsg() << "Cannot assign MusicXML staff attributes for part " << part.uniqueId << ": it has no starting names.",
+            MessageSeverity::Warning);
+        return;
+    }
+
     for (size_t staffIndex = 0; staffIndex < staves.size(); ++staffIndex) {
         const auto staffId = staves[staffIndex];
         const auto staffMeasure = [&](const MusicPoint& point, const char* attributeKind) -> mx::api::MeasureData* {
@@ -834,13 +842,8 @@ void assignStaffAttributes(MusicXmlMusxMapping& context, mx::api::PartData& part
         };
 
         const std::optional<int> exportedStaffIndex = staves.size() > 1 ? std::optional<int>(static_cast<int>(staffIndex)) : std::nullopt;
-        // The names are compared as text, because two text blocks can hold one name. The part
-        // already states the ones it starts with.
-        MusicXmlPartNames prevNames{
-            part.displayName.empty() ? part.name : part.displayName,
-            part.displayAbbreviation.empty() ? part.abbreviation : part.displayAbbreviation,
-            part.namePrintObject != mx::api::Bool::no,
-        };
+        // The part already states the names it starts with.
+        MusicXmlPartNames prevNames = startingNamesIt->second;
 
         // mx::api can write staff lines and staff size only at the start of a measure (see
         // mx-api-gaps.md). A change within a measure is written at the next barline with the state
@@ -1162,7 +1165,8 @@ void createMeasuresForPart(MusicXmlMusxMapping& context, mx::api::PartData& part
         }
     }
 
-    finalizePseudoLvTies(context);
+    finalizePseudoTies(context);
+    finalizeJumpTies(context);
     finalizeArpeggioCandidates(context);
 
     assignStaffAttributes(context, part, musxMeasures, stavesIt->second);

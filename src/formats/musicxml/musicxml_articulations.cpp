@@ -342,9 +342,7 @@ void processArticulations(MusicXmlMusxMapping& context, mx::api::StaffData& staf
                         appendArpeggioCandidate(context, candidate.value());
                     }
                 } else if constexpr (std::is_same_v<Value, classify::PseudoTie>) {
-                    if (classified.type == classify::PseudoTie::Type::LaissezVibrer) {
-                        deferPseudoLvTies(context, entryInfo);
-                    }
+                    deferPseudoTies(context, entryInfo, classified.type);
                 } else if constexpr (std::is_same_v<Value, classify::articulation::UnrecognizedMark>) {
                     // Words cannot draw a Shape Designer shape.
                     if (!context.denigmaContext->dropUnknownArticulations && classification.symbol && !classification.symbol->isShape

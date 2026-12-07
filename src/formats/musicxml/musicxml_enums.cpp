@@ -33,6 +33,14 @@ namespace detail {
 DEFINE_ENUM_CONVERT_TEMPLATE
 
 // clang-format off
+BEGIN_ENUM_CONVERSION(options::AccidentalInsertSymbolType, mx::api::Accidental)
+    case options::AccidentalInsertSymbolType::Sharp: return mx::api::Accidental::sharp;
+    case options::AccidentalInsertSymbolType::Flat: return mx::api::Accidental::flat;
+    case options::AccidentalInsertSymbolType::Natural: return mx::api::Accidental::natural;
+    case options::AccidentalInsertSymbolType::DblSharp: return mx::api::Accidental::doubleSharp;
+    case options::AccidentalInsertSymbolType::DblFlat: return mx::api::Accidental::flatFlat;
+END_ENUM_CONVERSION
+
 BEGIN_ENUM_CONVERSION(AlignJustify, mx::api::HorizontalAlignment)
     case AlignJustify::Left: return mx::api::HorizontalAlignment::left;
     case AlignJustify::Right: return mx::api::HorizontalAlignment::right;

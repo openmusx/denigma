@@ -68,11 +68,11 @@ The remaining elements should share the existing public `SymbolSize` enum rather
 
 ### Notation-only ties and one-ended visual ties
 
-MusicXML separates sounding ties (`<tie>`) from notated ties (`<notations><tied>`). The `<tied>` element supports `start`, `stop`, `continue`, and `let-ring`. For visually one-ended ties that are not let-ring ties, the MusicXML guidance is to write both `<tied type="start"/>` and `<tied type="stop"/>` on the same note, in that order. This is used for ties into or out of repeats, endings, or codas. These visual ties should not necessarily produce a corresponding `<tie>` element, because `<tie>` represents playback semantics.
+MusicXML separates sounding ties (`<tie>`) from notated ties (`<notations><tied>`). The `<tied>` element supports `start`, `stop`, `continue`, and `let-ring`.
 
-`mx::api::NoteData` exposes `isTieStart` and `isTieStop`, and `NoteWriter` maps those booleans to both `<tie>` and `<tied>` together, only as normal start/stop ties. The generic `CurveType::tie` attachment path can emit notation-only start, stop, and continue elements, so a simple visual tie can be represented by treating it as a generic curve. However, that path is separate from the semantic tie booleans and does not solve same-note start/stop ordering. Denigma therefore has no unified public API for independently controlling the playback and notation sides of a tie.
+`mx::api::NoteData` exposes `isTieStart` and `isTieStop`, which write `<tie>` and `<tied>` together, and `incomingPartialTie` and `outgoingPartialTie`, which write the one-ended ties into and out of repeats, endings, and codas, each with its `<tie>`. The generic `CurveType::tie` attachment path can emit notation-only start, stop, and continue elements, but it is separate from the tie fields above. Denigma therefore has no unified public API for a tie that is drawn but does not sound, or for playback `<tie>` / `time-only` semantics independent of the drawn tie.
 
-Needed API shape: a tie-notation data model separate from playback tie booleans, with support for `start`, `stop`, `continue`, and same-note start/stop ordering. The API should also allow notation-only ties without writing `<tie>`, and should allow playback `<tie>` / `time-only` semantics to be modeled separately when Denigma can infer them.
+Needed API shape: a tie-notation data model separate from playback tie booleans, allowing notation-only ties without writing `<tie>`, and playback semantics modeled separately when Denigma can infer them.
 
 ### Curve orientation on a regular (paired) tie
 
@@ -98,7 +98,7 @@ Needed API shape: an optional notehead-text field on `NoteData` holding a sequen
 
 `mx::api::MeasureData` supports the multimeasure-rest span and the `multiple-rest` `use-symbols` attribute. Denigma exports matching part-scoped `others::MultimeasureRest` records, including Finale's effective choice between rest symbols and a multimeasure-rest shape.
 
-MusicXML also permits the enclosing `measure-style` `number` (staff) attribute, which `mx::api` does not expose. Finale/MUSX additionally records symbol spacing, a custom multimeasure-rest shape and dimensions, and number visibility and placement. Those layout details have no direct MusicXML equivalent.
+`mx::api` also exposes the enclosing `measure-style` `number` (staff) attribute as `multiMeasureRestStaffIndex`, and the rest's font and color. Denigma sets none of them: a Finale multimeasure rest covers every staff of the part, and Finale's own export writes no font or color for it. Finale/MUSX additionally records symbol spacing, a custom multimeasure-rest shape and dimensions, and number visibility and placement. Those layout details have no direct MusicXML equivalent.
 
 ### Alternate notation: measure repeats and slash notation
 
@@ -120,11 +120,17 @@ MusicXML lets a `<sound>` carry a `<midi-instrument id="...">` that changes the 
 
 Needed API shape: an optional `midi-instrument` member on `SoundData`, keyed to one of the part's instruments by its `uniqueId`, with the same fields as `MidiData`.
 
-### Formatted runs in mid-part name displays
+### Visibility of a part's starting name display
 
-Finale writes a mid-part `<part-name-display>` as alternating `<display-text>` and `<accidental-text>` runs, as in `Clarinet in B` followed by `<accidental-text>flat</accidental-text>`. `mx::api::NameDisplayData` holds one string, so Denigma writes the accidental as a Unicode character within one `<display-text>`, as it already does for `<part-name>`.
+A `<part-name-display>` or `<part-abbreviation-display>` is shown or hidden by its own `print-object` attribute, independently of `<part-name>`. `mx::api::NameDisplayData`, used mid-part, writes `printData.printObject` there, but `PartData::displayNamePrintData` and `displayAbbreviationPrintData` leave it out, so a score part's display always reads as visible. Denigma therefore writes no display for a part whose names start hidden, as Finale's own export does, and such a part loses the line breaks and accidental runs of its names.
 
-Needed API shape: an ordered collection of display-text and accidental-text runs on `NameDisplayData`, each with its own font.
+Needed API shape: write `printObject` from `displayNamePrintData` and `displayAbbreviationPrintData` on the score part's display elements.
+
+### Accidentals in part-group names
+
+`mx::api::PartGroupData` holds its display name and abbreviation as single strings, without the display-text and accidental-text runs that `PartData` and `NameDisplayData` now carry. A group name with an accidental, such as "Clarinets in B♭", is therefore written with the accidental as a Unicode character within one `<display-text>`.
+
+Needed API shape: display-text and accidental-text runs on `PartGroupData`'s group-name and group-abbreviation displays, as `PartData` has.
 
 ### Nested sound children
 

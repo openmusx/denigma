@@ -997,9 +997,7 @@ void processSmartShapesForStaff(
                 } else if constexpr (std::is_same_v<Value, classify::smartshape::ArpeggiatedTie>) {
                     processArpeggiatedTie(context, value);
                 } else if constexpr (std::is_same_v<Value, classify::PseudoTie>) {
-                    if (value.type == classify::PseudoTie::Type::LaissezVibrer) {
-                        applyPseudoLvTies(context, shape->startTermSeg->endPoint->calcAssociatedEntry());
-                    }
+                    deferPseudoTies(context, shape->startTermSeg->endPoint->calcAssociatedEntry(), value.type);
                 } else if constexpr (std::is_same_v<Value, classify::smartshape::NonArpeggio>) {
                     appendArpeggioCandidate(context, value.candidate);
                 } else if constexpr (std::is_same_v<Value, classify::smartshape::Suppress>) {

@@ -1282,6 +1282,54 @@ TEST(MusicXmlNotes, TieTargetTypesArpeggiatedTiesExportSmoke)
         << "expected a G4 arpeggiated tie stop in measure 3 (first ending)";
 }
 
+TEST(MusicXmlNotes, TiesIntoASecondEndingArePartialTies)
+{
+    setupTestDataPaths();
+
+    const auto collectIncoming = [](const mx::api::MeasureData& measure) {
+        std::vector<std::pair<mx::api::Step, int>> result;
+        for (const auto& staff : measure.staves) {
+            for (const auto& [voiceIndex, voice] : staff.voices) {
+                static_cast<void>(voiceIndex);
+                for (const auto& note : voice.notes) {
+                    EXPECT_FALSE(note.outgoingPartialTie);
+                    if (note.incomingPartialTie) {
+                        EXPECT_FALSE(note.isTieStop);
+                        result.emplace_back(note.pitchData.step, note.pitchData.octave);
+                    }
+                }
+            }
+        }
+        std::sort(result.begin(), result.end());
+        return result;
+    };
+
+    // Measure 4 is the second ending. Each of its notes is held from measure 2, before the first
+    // ending, so Finale draws a tie into it from the left.
+    const auto targetTypes = loadScoreData(exportMusicXmlFixture("tie_target_types.musx"));
+    ASSERT_TRUE(targetTypes);
+    const auto& targetMeasures = targetTypes->parts.at(0).measures;
+    ASSERT_GE(targetMeasures.size(), 4u);
+    for (size_t measureIndex = 0; measureIndex < targetMeasures.size(); ++measureIndex) {
+        const auto incoming = collectIncoming(targetMeasures[measureIndex]);
+        if (measureIndex == 3) {
+            using Step = mx::api::Step;
+            EXPECT_EQ(incoming, (std::vector<std::pair<Step, int>>{{Step::c, 5}, {Step::e, 4}, {Step::g, 4}}));
+        } else {
+            EXPECT_TRUE(incoming.empty()) << "measure " << measureIndex + 1;
+        }
+    }
+
+    // The B4 that starts the second ending is held from before the first ending and tied on to measure 5.
+    const auto continuation = loadScoreData(exportMusicXmlFixture("tie_continuation.musx"));
+    ASSERT_TRUE(continuation);
+    const auto& continuationMeasures = continuation->parts.at(0).measures;
+    ASSERT_GE(continuationMeasures.size(), 4u);
+    EXPECT_EQ(collectIncoming(continuationMeasures[3]), (std::vector<std::pair<mx::api::Step, int>>{{mx::api::Step::b, 4}}));
+    const auto& secondEndingNote = continuationMeasures[3].staves.at(0).voices.begin()->second.notes.at(0);
+    EXPECT_TRUE(secondEndingNote.isTieStart);
+}
+
 TEST(MusicXmlNotes, NonArpeggioMarksUseTopAndBottomEndpoints)
 {
     const auto score = createScoreDataFromMusxPath(std::filesystem::path(MUSX_TEST_DATA_PATH) / "nonArpeggios.musx");
