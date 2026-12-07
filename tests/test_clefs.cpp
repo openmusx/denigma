@@ -19,11 +19,18 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
+#include <algorithm>
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <vector>
+
 #include "gtest/gtest.h"
 
 #include "core/musx_reader.h"
 #include "denigma/classify/clefs.h"
 #include "musx/musx.h"
+#include "test_utils.h"
 
 using namespace denigma::classify;
 using namespace musx::dom;
@@ -37,7 +44,8 @@ struct ClefDefContext
     MusxInstance<others::Staff> staff;
 };
 
-static ClefDefContext makeClefDefContext(int middleCPos, char32_t clefChar, int staffPosition, bool percussionStaff = false)
+static ClefDefContext makeClefDefContext(
+    int middleCPos, char32_t clefChar, int staffPosition, bool percussionStaff = false, std::string_view fontName = "Maestro")
 {
     std::string xml = R"xml(<?xml version="1.0" encoding="UTF-8"?>
 <finale>
@@ -78,7 +86,9 @@ static ClefDefContext makeClefDefContext(int middleCPos, char32_t clefChar, int 
       <charsetVal>4095</charsetVal>
       <pitch>0</pitch>
       <family>0</family>
-      <name>Maestro</name>
+      <name>)xml";
+    xml += fontName;
+    xml += R"xml(</name>
     </fontName>
   </others>
 </finale>)xml";
@@ -92,6 +102,30 @@ static ClefDefContext makeClefDefContext(int middleCPos, char32_t clefChar, int 
     };
 }
 
+/// Exports @p inputFile to MNX and returns every clef object in its parts.
+static std::vector<nlohmann::json> exportMnxClefs(const std::string& inputFile)
+{
+    setupTestDataPaths();
+    std::filesystem::path inputPath;
+    copyInputToOutput(inputFile, inputPath);
+    ArgList args = {DENIGMA_NAME, "export", pathString(inputPath), "--mnx"};
+    checkStderr({"Processing", pathString(inputPath.filename())},
+        [&]() { EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0) << "export to mnx: " << pathString(inputPath); });
+    nlohmann::json mnx;
+    openJson(getOutputPath() / std::filesystem::path(inputPath).replace_extension(".mnx").filename(), mnx);
+    std::vector<nlohmann::json> result;
+    for (const auto& part : mnx.at("parts")) {
+        for (const auto& measure : part.at("measures")) {
+            if (const auto clefs = measure.find("clefs"); clefs != measure.end()) {
+                for (const auto& positioned : *clefs) {
+                    result.push_back(positioned.at("clef"));
+                }
+            }
+        }
+    }
+    return result;
+}
+
 } // namespace
 
 TEST(ClefClassification, ClassifiesStandardClefInfo)
@@ -103,9 +137,10 @@ TEST(ClefClassification, ClassifiesStandardClefInfo)
     EXPECT_EQ(classification.type, music_theory::ClefType::G);
     EXPECT_EQ(classification.octave, 0);
     EXPECT_FALSE(classification.isBlank);
-    EXPECT_TRUE(classification.showOctave);
+    EXPECT_FALSE(classification.showOctave);
     ASSERT_TRUE(classification.glyphName);
     EXPECT_EQ(classification.glyphName.value(), "gClef");
+    EXPECT_TRUE(classification.glyphIsOrdinary);
 }
 
 TEST(ClefClassification, ClassifiesBlankClefInfo)
@@ -117,7 +152,7 @@ TEST(ClefClassification, ClassifiesBlankClefInfo)
     EXPECT_EQ(classification.type, music_theory::ClefType::G);
     EXPECT_EQ(classification.octave, 0);
     EXPECT_TRUE(classification.isBlank);
-    EXPECT_TRUE(classification.showOctave);
+    EXPECT_FALSE(classification.showOctave);
     EXPECT_FALSE(classification.glyphName);
 }
 
@@ -130,7 +165,7 @@ TEST(ClefClassification, ClassifiesBlankPercussionClefInfo)
     EXPECT_EQ(classification.type, music_theory::ClefType::Percussion1);
     EXPECT_EQ(classification.octave, 0);
     EXPECT_TRUE(classification.isBlank);
-    EXPECT_TRUE(classification.showOctave);
+    EXPECT_FALSE(classification.showOctave);
     EXPECT_FALSE(classification.glyphName);
 }
 
@@ -144,6 +179,7 @@ TEST(ClefClassification, HidesOctaveForTransposingPlainClefGlyph)
     EXPECT_FALSE(classification.showOctave);
     ASSERT_TRUE(classification.glyphName);
     EXPECT_EQ(classification.glyphName.value(), "gClef");
+    EXPECT_TRUE(classification.glyphIsOrdinary);
 }
 
 TEST(ClefClassification, ShowsOctaveForTransposingOctaveClefGlyph)
@@ -155,5 +191,123 @@ TEST(ClefClassification, ShowsOctaveForTransposingOctaveClefGlyph)
     EXPECT_EQ(classification.octave, -1);
     EXPECT_TRUE(classification.showOctave);
     ASSERT_TRUE(classification.glyphName);
-    EXPECT_NE(classification.glyphName.value(), "gClef");
+    EXPECT_EQ(classification.glyphName.value(), "gClef8vb");
+    EXPECT_TRUE(classification.glyphIsOrdinary);
+}
+
+TEST(ClefClassification, HidesOctaveGlyphShowsButClefDoesNotTranspose)
+{
+    // Maestro character 86 draws gClef8vb, but the clef places notes as a treble clef does.
+    const auto context = makeClefDefContext(-10, 86, -6);
+    const auto classification = classifyClef(context.def);
+
+    EXPECT_EQ(classification.type, music_theory::ClefType::G);
+    EXPECT_EQ(classification.octave, 0);
+    EXPECT_FALSE(classification.showOctave);
+    EXPECT_EQ(classification.glyphName, "gClef8vb");
+    EXPECT_FALSE(classification.glyphIsOrdinary);
+}
+
+TEST(ClefClassification, ReportsNoOptionalGlyphButJudgesItsOctave)
+{
+    // cClefFrench is one of Finale's optional glyphs. It still reads as a plain C clef, so the octave is not shown.
+    const auto context = makeClefDefContext(3, 0xF408, -4, false, "Finale Maestro");
+    const auto classification = classifyClef(context.def);
+
+    EXPECT_EQ(classification.type, music_theory::ClefType::C);
+    EXPECT_EQ(classification.octave, -1);
+    EXPECT_FALSE(classification.showOctave);
+    EXPECT_FALSE(classification.glyphName);
+}
+
+TEST(ClefClassification, ReportsStandardPercussionGlyph)
+{
+    const auto context = makeClefDefContext(-10, 0xE06A, -4, true, "Finale Maestro");
+    const auto classification = classifyClef(context.def, context.staff);
+
+    EXPECT_EQ(classification.type, music_theory::ClefType::Percussion2);
+    ASSERT_TRUE(classification.glyphName);
+    EXPECT_EQ(classification.glyphName.value(), "unpitchedPercussionClef2");
+}
+
+TEST(ClefClassification, ShowsOctaveForFinaleOctaveGlyph)
+{
+    // gClef8Below is one of Finale's optional glyphs. It is not reported, but it does show the octave.
+    const auto context = makeClefDefContext(-3, 0xF549, -6, false, "Finale Maestro");
+    const auto classification = classifyClef(context.def);
+
+    EXPECT_EQ(classification.type, music_theory::ClefType::G);
+    EXPECT_EQ(classification.octave, -1);
+    EXPECT_TRUE(classification.showOctave);
+    EXPECT_FALSE(classification.glyphName);
+}
+
+TEST(ClefClassification, HidesOctaveForGlyphNotKnownToShowOne)
+{
+    const auto context = makeClefDefContext(-3, 47, -6, true);
+    const auto classification = classifyClef(context.def, context.staff);
+
+    EXPECT_EQ(classification.type, music_theory::ClefType::Percussion1);
+    EXPECT_EQ(classification.octave, -1);
+    EXPECT_FALSE(classification.showOctave);
+    ASSERT_TRUE(classification.glyphName);
+    EXPECT_EQ(classification.glyphName.value(), "unpitchedPercussionClef1");
+    EXPECT_FALSE(classification.glyphIsOrdinary);
+}
+
+TEST(ClefClassification, TreatsGlyphOfAnotherClefAsCustom)
+{
+    // A C clef glyph placed where a treble clef puts middle C: notes read as treble, but a C clef is drawn.
+    const auto context = makeClefDefContext(-10, 66, -6);
+    const auto classification = classifyClef(context.def);
+
+    EXPECT_EQ(classification.type, music_theory::ClefType::G);
+    EXPECT_FALSE(classification.showOctave);
+    EXPECT_EQ(classification.glyphName, "cClef");
+    EXPECT_FALSE(classification.glyphIsOrdinary);
+}
+
+TEST(ClefClassification, HidesOctaveForGlyphOfAnotherClef)
+{
+    // fClef8vb on a G clef that transposes down an octave: the glyph shows an octave, but it is not a G clef glyph.
+    const auto context = makeClefDefContext(-3, 0xE064, -6, false, "Finale Maestro");
+    const auto classification = classifyClef(context.def);
+
+    EXPECT_EQ(classification.type, music_theory::ClefType::G);
+    EXPECT_EQ(classification.octave, -1);
+    EXPECT_FALSE(classification.showOctave);
+    EXPECT_EQ(classification.glyphName, "fClef8vb");
+    EXPECT_FALSE(classification.glyphIsOrdinary);
+}
+
+TEST(ClefClassification, ReportsStylisticVariantOfGlyph)
+{
+    const auto context = makeClefDefContext(-3, 0xE057, -6, false, "Finale Maestro");
+    const auto classification = classifyClef(context.def);
+
+    EXPECT_EQ(classification.octave, -1);
+    EXPECT_TRUE(classification.showOctave);
+    EXPECT_EQ(classification.glyphName, "gClef8vbParens");
+    EXPECT_FALSE(classification.glyphIsOrdinary);
+}
+
+TEST(MnxClefExport, PercussionClefNamesItsGlyph)
+{
+    const auto clefs = exportMnxClefs("drumset.musx");
+    const auto percussion = std::find_if(clefs.begin(), clefs.end(), [](const auto& clef) { return clef.at("sign") == "P"; });
+    ASSERT_NE(percussion, clefs.end());
+    ASSERT_TRUE(percussion->contains("glyph"));
+    EXPECT_EQ(percussion->at("glyph"), "unpitchedPercussionClef1");
+}
+
+TEST(MnxClefExport, LetterClefsOmitTheGlyphTheirOctaveImplies)
+{
+    const auto clefs = exportMnxClefs("voices_keyboard.musx");
+    ASSERT_FALSE(clefs.empty());
+    bool foundOctaveClef = false;
+    for (const auto& clef : clefs) {
+        EXPECT_FALSE(clef.contains("glyph")) << clef.dump();
+        foundOctaveClef = foundOctaveClef || clef.value("octave", 0) != 0;
+    }
+    EXPECT_TRUE(foundOctaveClef);
 }

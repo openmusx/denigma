@@ -179,14 +179,18 @@ static std::optional<ClefIndex> createClef(const MnxMusxMappingPtr& context, mnx
         if (location) {
             mnxClef.ensure_position(mnxFractionFromFraction(location));
         }
-        if (!clef.showOctave) {
-            mnxClef.clef().set_showOctave(false);
+        // MNX defines showOctave only for a transposing clef, so it is left out of any other.
+        if (octave != 0) {
+            mnxClef.clef().set_or_clear_showOctave(clef.showOctave);
         }
         if (mnxStaffNumber) {
             mnxClef.set_staff(mnxStaffNumber.value());
         }
-        if (clef.glyphName && !clef.isBlank) {
-            mnxClef.clef().set_glyph(clef.glyphName.value());
+        // MNX asks for the glyph to be used sparingly, so an ordinary glyph, which the sign, octave and showOctave
+        // already express, is left out. A percussion glyph is never ordinary: MNX's sign does not say which of the
+        // SMuFL percussion clefs to draw. A hidden clef draws nothing, so its glyph would have no effect.
+        if (!hide && clef.glyphName && !clef.glyphIsOrdinary) {
+            mnxClef.clef().set_glyph(*clef.glyphName);
         }
         mnxClef.clef().set_or_clear_hide(hide);
         return clefIndex;
