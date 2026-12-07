@@ -39,10 +39,15 @@ struct ClefClassification
     int octave{};
     /// True when the source clef is a blank Finale clef.
     bool isBlank{};
-    /// True when octave information should be shown with the clef.
-    bool showOctave{true};
-    /// SMuFL glyph name associated with the clef, when available.
+    /// True when the clef's glyph is a known glyph of #type that displays the clef's own #octave, such as the 8 of
+    /// gClef8vb on a G clef that transposes down an octave. False for every other clef, including one whose glyph
+    /// shows an octave it does not transpose by or belongs to another clef.
+    bool showOctave{};
+    /// The standard SMuFL glyph the clef draws, or nullopt for an optional or unrecognized glyph.
     std::optional<std::string> glyphName;
+    /// True when #glyphName is the ordinary glyph of #type, showing #octave when #showOctave is set and no octave
+    /// otherwise. Such a glyph adds nothing to those fields. False for any other glyph, including one of another clef.
+    bool glyphIsOrdinary{};
 
     /// Returns true when the source was recognized as a clef.
     bool isClef() const noexcept { return type != music_theory::ClefType::Unknown; }

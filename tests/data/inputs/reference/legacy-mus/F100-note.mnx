@@ -48,7 +48,6 @@
                     "clefs": [
                         {
                             "clef": {
-                                "glyph": "gClef",
                                 "sign": "G",
                                 "staffPosition": -2
                             }

@@ -22,39 +22,103 @@
 #include "denigma/classify/clefs.h"
 
 #include <string_view>
+#include <tuple>
+#include <unordered_map>
 
+#include "classify.h"
+#include "core/denigma.h"
 #include "smufl_mapping.h"
 
 namespace denigma::classify {
 
 namespace {
 
-static bool isPlainGClef(char32_t symbol, std::optional<std::string_view> glyphName)
+/// What a letter-clef glyph draws, apart from which clef it is.
+struct LetterClefGlyph
 {
-    return symbol == 0x1D11E || glyphName == "gClef" || glyphName == "gClefSmall";
+    int octave{};           ///< The octave the glyph displays, such as -1 for an 8 below. Zero when it displays none.
+    bool isOrdinary{};      ///< True when the glyph is the ordinary form of its clef for #octave, not a stylistic variant.
+};
+
+using LetterClefGlyphTable = std::unordered_map<std::string_view, LetterClefGlyph>;
+
+// The standard SMuFL glyphs of each letter clef. Finale's optional glyphs are listed only where they display an
+// octave, because the octave is shown only for a glyph known to show it: gClef8Below, gClef8Above and gClef15Below.
+static const LetterClefGlyphTable& gClefGlyphs()
+{
+    static const LetterClefGlyphTable table = {
+        {"gClef", {0, true}},
+        {"gClef8vb", {-1, true}},
+        {"gClef8va", {1, true}},
+        {"gClef15mb", {-2, true}},
+        {"gClef15ma", {2, true}},
+        {"gClef8vbOld", {-1, false}},
+        {"gClef8vbCClef", {-1, false}},
+        {"gClef8vbParens", {-1, false}},
+        {"gClefLigatedNumberBelow", {0, false}},
+        {"gClefLigatedNumberAbove", {0, false}},
+        {"gClefArrowUp", {0, false}},
+        {"gClefArrowDown", {0, false}},
+        {"gClefReversed", {0, false}},
+        {"gClefTurned", {0, false}},
+        {"gClefChange", {0, false}},
+        {"gClef8Below", {-1, false}},
+        {"gClef8Above", {1, false}},
+        {"gClef15Below", {-2, false}},
+    };
+    return table;
 }
 
-static bool isPlainCClef(char32_t symbol, std::optional<std::string_view> glyphName)
+static const LetterClefGlyphTable& cClefGlyphs()
 {
-    return symbol == 0x1D121 || glyphName == "cClef" || glyphName == "cClefSquare" || glyphName == "cClefFrench" || glyphName == "cClefFrench20C";
+    static const LetterClefGlyphTable table = {
+        {"cClef", {0, true}},
+        {"cClef8vb", {-1, true}},
+        {"cClefArrowUp", {0, false}},
+        {"cClefArrowDown", {0, false}},
+        {"cClefSquare", {0, false}},
+        {"cClefCombining", {0, false}},
+        {"cClefReversed", {0, false}},
+        {"cClefChange", {0, false}},
+    };
+    return table;
 }
 
-static bool isPlainFClef(char32_t symbol, std::optional<std::string_view> glyphName)
+static const LetterClefGlyphTable& fClefGlyphs()
 {
-    return symbol == 0x1D122 || glyphName == "fClef" || glyphName == "fClefFrench" || glyphName == "fClef19thCentury";
+    static const LetterClefGlyphTable table = {
+        {"fClef", {0, true}},
+        {"fClef8vb", {-1, true}},
+        {"fClef8va", {1, true}},
+        {"fClef15mb", {-2, true}},
+        {"fClef15ma", {2, true}},
+        {"fClefArrowUp", {0, false}},
+        {"fClefArrowDown", {0, false}},
+        {"fClefReversed", {0, false}},
+        {"fClefTurned", {0, false}},
+        {"fClefChange", {0, false}},
+    };
+    return table;
 }
 
-static bool shouldShowOctave(music_theory::ClefType type, int octave, char32_t symbol, std::optional<std::string_view> glyphName)
+/// Returns what @p glyphName draws when it is one of the known glyphs of a @p type clef, or nullopt for any other glyph,
+/// which is a custom glyph as far as @p type is concerned.
+static std::optional<LetterClefGlyph> findLetterClefGlyph(music_theory::ClefType type, const std::optional<std::string>& glyphName)
 {
-    if (octave == 0) {
-        return true;
+    if (!glyphName) {
+        return std::nullopt;
     }
+    const LetterClefGlyphTable* table = nullptr;
     switch (type) {
-    case music_theory::ClefType::G: return !isPlainGClef(symbol, glyphName);
-    case music_theory::ClefType::C: return !isPlainCClef(symbol, glyphName);
-    case music_theory::ClefType::F: return !isPlainFClef(symbol, glyphName);
-    default: return true;
+    case music_theory::ClefType::G: table = &gClefGlyphs(); break;
+    case music_theory::ClefType::C: table = &cClefGlyphs(); break;
+    case music_theory::ClefType::F: table = &fClefGlyphs(); break;
+    default: return std::nullopt;
     }
+    if (const auto it = table->find(*glyphName); it != table->end()) {
+        return it->second;
+    }
+    return std::nullopt;
 }
 
 } // namespace
@@ -62,7 +126,7 @@ static bool shouldShowOctave(music_theory::ClefType type, int octave, char32_t s
 ClefClassification classifyClef(
     const musx::dom::MusxInstance<musx::dom::options::ClefOptions::ClefDef>& clefDef, const musx::dom::MusxInstance<musx::dom::others::Staff>& staff)
 {
-    if (!clefDef) {
+    ASSERT_IF (!clefDef) {
         return {};
     }
 
@@ -77,13 +141,17 @@ ClefClassification classifyClef(
             }
         }
     }
-    std::optional<std::string_view> glyphNameView;
-    if (glyphName) {
-        glyphNameView = glyphName.value();
-    }
 
-    auto [type, octave] = clefDef->calcInfo(staff);
-    return {type, octave, isBlank, shouldShowOctave(type, octave, clefDef->clefChar, glyphNameView), std::move(glyphName)};
+    ClefClassification result;
+    std::tie(result.type, result.octave) = clefDef->calcInfo(staff);
+    result.isBlank = isBlank;
+    // Only a glyph known for the clef's own type says anything about it. The octave is shown only when that glyph
+    // displays the clef's own octave. Finale's optional glyphs count, though only a standard glyph is reported.
+    const auto knownGlyph = findLetterClefGlyph(result.type, glyphName);
+    result.showOctave = result.octave != 0 && knownGlyph && knownGlyph->octave == result.octave;
+    result.glyphIsOrdinary = knownGlyph && knownGlyph->isOrdinary && knownGlyph->octave == (result.showOctave ? result.octave : 0);
+    result.glyphName = detail::reportedGlyphName(std::move(glyphName));
+    return result;
 }
 
 } // namespace denigma::classify
