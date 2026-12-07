@@ -86,6 +86,17 @@ std::vector<StaffStateChange> collectChanges(const DocumentPtr& document, StaffC
     return result;
 }
 
+std::vector<std::vector<StaffStateChange>> collectMeasureChanges(const DocumentPtr& document, StaffCmper staffId)
+{
+    std::vector<std::vector<StaffStateChange>> result;
+    const bool completed = iterateStaffStateChangesByMeasure(document, SCORE_PARTID, staffId, {}, [&](const std::vector<StaffStateChange>& changes) {
+        result.push_back(changes);
+        return true;
+    });
+    EXPECT_TRUE(completed);
+    return result;
+}
+
 } // namespace
 
 TEST(StaffStateClassification, DefaultStaffReportsNothing)
@@ -156,6 +167,64 @@ TEST(StaffStateClassification, CallbackCanStopWalk)
     });
     EXPECT_FALSE(completed);
     EXPECT_EQ(calls, 1);
+}
+
+TEST(StaffStateClassification, BatchesChangesByMeasure)
+{
+    const auto document = makeStaffStyleDocument();
+    const auto measures = collectMeasureChanges(document, 1);
+    ASSERT_EQ(measures.size(), 2u);
+    ASSERT_EQ(measures[0].size(), 2u);
+    EXPECT_EQ(measures[0][0].point, MusicPoint(2, Fraction(1, 2)));
+    EXPECT_EQ(measures[0][1].point, MusicPoint(2, Fraction(3, 4)));
+    ASSERT_EQ(measures[1].size(), 1u);
+    EXPECT_EQ(measures[1][0].point, MusicPoint(3, Fraction(1, 2)));
+}
+
+TEST(StaffStateClassification, BatchCallbackCanStopWalk)
+{
+    const auto document = makeStaffStyleDocument();
+    int calls = 0;
+    const bool completed = iterateStaffStateChangesByMeasure(document, SCORE_PARTID, 1, {}, [&](const std::vector<StaffStateChange>&) {
+        ++calls;
+        return false;
+    });
+    EXPECT_FALSE(completed);
+    EXPECT_EQ(calls, 1);
+}
+
+TEST(StaffStateClassification, FoldsMeasureChanges)
+{
+    const auto document = makeStaffStyleDocument();
+    const auto measures = collectMeasureChanges(document, 1);
+    ASSERT_EQ(measures.size(), 2u);
+    const auto linesChanged = [](const StaffState& previous, const StaffState& current) { return previous.numberOfLines != current.numberOfLines; };
+
+    // Measure 2 starts and ends the style, so its changes cancel out at the last one.
+    bool foldsEarlierChanges = false;
+    const auto measure2 = foldStaffStateChanges(measures[0], linesChanged, foldsEarlierChanges);
+    ASSERT_TRUE(measure2);
+    EXPECT_TRUE(foldsEarlierChanges);
+    EXPECT_EQ(measure2->point, MusicPoint(2, Fraction(3, 4)));
+    EXPECT_EQ(measure2->previous, measure2->current);
+    EXPECT_TRUE(measure2->staff);
+
+    const auto measure3 = foldStaffStateChanges(measures[1], linesChanged, foldsEarlierChanges);
+    ASSERT_TRUE(measure3);
+    EXPECT_FALSE(foldsEarlierChanges);
+    EXPECT_EQ(measure3->point, MusicPoint(3, Fraction(1, 2)));
+    EXPECT_EQ(measure3->previous.numberOfLines, 5);
+    EXPECT_EQ(measure3->current.numberOfLines, 1);
+}
+
+TEST(StaffStateClassification, FoldSkipsUncountedChanges)
+{
+    const auto document = makeStaffStyleDocument();
+    const auto measures = collectMeasureChanges(document, 1);
+    ASSERT_FALSE(measures.empty());
+    bool foldsEarlierChanges = true;
+    EXPECT_FALSE(foldStaffStateChanges(measures[0], [](const StaffState&, const StaffState&) { return false; }, foldsEarlierChanges));
+    EXPECT_FALSE(foldsEarlierChanges);
 }
 
 TEST(StaffStateClassification, ReportsForcedClefAndNames)

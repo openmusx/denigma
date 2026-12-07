@@ -845,76 +845,94 @@ void assignStaffAttributes(MusicXmlMusxMapping& context, mx::api::PartData& part
         // The part already states the names it starts with.
         MusicXmlPartNames prevNames = startingNamesIt->second;
 
-        // mx::api can write staff lines and staff size only at the start of a measure (see
-        // mx-api-gaps.md). A change within a measure is written at the next barline with the state
-        // Finale has there, so a change that is undone within the same measure is lost.
-        std::map<MeasCmper, std::pair<classify::StaffState, MusxInstance<others::StaffComposite>>> barlineStates;
-        classify::iterateStaffStateChanges(context.document, context.forPartId, staffId, {}, [&](const classify::StaffStateChange& change) {
-            const MeasCmper barline = change.point.position == 0 ? change.point.measureId : change.point.measureId + 1;
-            if (size_t(barline) <= part.measures.size()) {
-                barlineStates[barline] = {change.current, change.staff};
-            }
-
-            const bool transpositionChanged = change.current.transposition != change.previous.transposition;
-            // The part's names are those of its top staff, and they apply to the whole part.
-            const bool namesChanged = staffIndex == 0
-                                      && (change.current.fullNameTextId != change.previous.fullNameTextId
-                                          || change.current.abbreviatedNameTextId != change.previous.abbreviatedNameTextId
-                                          || change.current.showNames != change.previous.showNames);
-            if (!transpositionChanged && !namesChanged) {
-                return true;
-            }
-            auto* measure = staffMeasure(change.point, "transposition and name");
-            if (!measure) {
-                return false;
-            }
-            const int tickTimePosition = context.timing.calcNearestMusicXmlDivisions(change.point.position);
-
-            if (transpositionChanged) {
-                assignTranspositionChange(context, *measure, change, exportedStaffIndex, tickTimePosition);
-            }
-
-            if (namesChanged) {
-                assignNameChange(context, *measure, change, prevNames);
-            }
-            return true;
-        });
-
+        // mx::api writes one staff-details change per staff per measure (see mx-api-gaps.md). Each
+        // measure's changes are written together at the last one, as the state the measure ends with.
+        const auto staffDetailsChanged = [](const classify::StaffState& previous, const classify::StaffState& current) {
+            return previous.numberOfLines != current.numberOfLines || previous.omittedLinePositions != current.omittedLinePositions
+                   || previous.hideStaffLines != current.hideStaffLines || previous.lineSpace != current.lineSpace
+                   || previous.staffScaling != current.staffScaling || previous.tablature != current.tablature;
+        };
+        // A change is located in staff time, and ticks count the measure's time.
+        const auto calcTickTimePosition = [&](const classify::StaffStateChange& change) {
+            const auto& musxMeasure = musxMeasures[size_t(change.point.measureId - 1)];
+            return context.timing.calcNearestMusicXmlDivisions(change.point.position * musxMeasure->calcTimeStretch(staffId));
+        };
         classify::StaffState written;
         MusicXmlStaffLines writtenLines;
-        for (const auto& [measureId, stateAndStaff] : barlineStates) {
-            const auto& [state, barlineStaff] = stateAndStaff;
-            const auto lines = musicXmlStaffLines(barlineStaff);
-            const bool linesChanged = lines != writtenLines;
-            const bool sizeChanged = state.lineSpace != written.lineSpace || state.staffScaling != written.staffScaling;
-            const bool tablatureChanged = state.tablature != written.tablature;
-            if (!linesChanged && !sizeChanged && !tablatureChanged) {
-                continue;
-            }
-            auto* measure = staffMeasure(MusicPoint(measureId, Fraction{}), "measure-start staff");
-            if (!measure) {
-                break;
-            }
-            auto& staffData = measure->staves[staffIndex];
-            if (linesChanged) {
-                staffData.staffLines = lines.count;
-                for (const int hiddenLine : lines.hiddenLines) {
-                    auto& lineDetail = staffData.lineDetails.emplace_back();
-                    lineDetail.line = hiddenLine;
-                    lineDetail.printObject = mx::api::Bool::no;
+        classify::iterateStaffStateChangesByMeasure(
+            context.document, context.forPartId, staffId, {}, [&](const std::vector<classify::StaffStateChange>& changes) {
+                for (const auto& change : changes) {
+                    const bool transpositionChanged = change.current.transposition != change.previous.transposition;
+                    // The part's names are those of its top staff, and they apply to the whole part.
+                    const bool namesChanged = staffIndex == 0
+                                              && (change.current.fullNameTextId != change.previous.fullNameTextId
+                                                  || change.current.abbreviatedNameTextId != change.previous.abbreviatedNameTextId
+                                                  || change.current.showNames != change.previous.showNames);
+                    if (!transpositionChanged && !namesChanged) {
+                        continue;
+                    }
+                    auto* measure = staffMeasure(change.point, "transposition and name");
+                    if (!measure) {
+                        return false;
+                    }
+                    const int tickTimePosition = calcTickTimePosition(change);
+
+                    if (transpositionChanged) {
+                        assignTranspositionChange(context, *measure, change, exportedStaffIndex, tickTimePosition);
+                    }
+
+                    if (namesChanged) {
+                        assignNameChange(context, *measure, change, prevNames);
+                    }
                 }
-            }
-            if (sizeChanged) {
-                const Fraction lineSpaceFactor{state.lineSpace, Evpu(EVPU_PER_SPACE)};
-                context.layout.setStaffSize(staffData, staffId, lineSpaceFactor * state.staffScaling, state.staffScaling);
-            }
-            if (tablatureChanged && state.tablature) {
-                assignTablatureStaffDetails(
-                    context, staffData, *state.tablature, written.tablature, lines.count, musxMeasures[size_t(measureId - 1)], staffId);
-            }
-            written = state;
-            writtenLines = lines;
-        }
+
+                bool foldsEarlierChanges = false;
+                const auto change = classify::foldStaffStateChanges(changes, staffDetailsChanged, foldsEarlierChanges);
+                if (!change) {
+                    return true;
+                }
+                const auto measureId = change->point.measureId;
+                const auto& state = change->current;
+                if (foldsEarlierChanges) {
+                    context.logMessage(LogMsg() << "Staff " << staffId << " changes its staff details more than once in measure " << measureId
+                                                << "; they are written together at the last change, with the state the measure ends with.",
+                        MessageSeverity::Verbose);
+                }
+                const auto lines = musicXmlStaffLines(change->staff);
+                const bool linesChanged = lines != writtenLines;
+                const bool sizeChanged = state.lineSpace != written.lineSpace || state.staffScaling != written.staffScaling;
+                const bool tablatureChanged = state.tablature != written.tablature;
+                if (!linesChanged && !sizeChanged && !tablatureChanged) {
+                    return true;
+                }
+                auto* measure = staffMeasure(change->point, "staff-details");
+                if (!measure) {
+                    return false;
+                }
+                const auto& musxMeasure = musxMeasures[size_t(measureId - 1)];
+                auto& staffData = measure->staves[staffIndex];
+                if (change->point.position) {
+                    staffData.staffDetailsTickTimePosition = calcTickTimePosition(*change);
+                }
+                if (linesChanged) {
+                    staffData.staffLines = lines.count;
+                    for (const int hiddenLine : lines.hiddenLines) {
+                        auto& lineDetail = staffData.lineDetails.emplace_back();
+                        lineDetail.line = hiddenLine;
+                        lineDetail.printObject = mx::api::Bool::no;
+                    }
+                }
+                if (sizeChanged) {
+                    const Fraction lineSpaceFactor{state.lineSpace, Evpu(EVPU_PER_SPACE)};
+                    context.layout.setStaffSize(staffData, staffId, lineSpaceFactor * state.staffScaling, state.staffScaling);
+                }
+                if (tablatureChanged && state.tablature) {
+                    assignTablatureStaffDetails(context, staffData, *state.tablature, written.tablature, lines.count, musxMeasure, staffId);
+                }
+                written = state;
+                writtenLines = lines;
+                return true;
+            });
     }
 }
 
