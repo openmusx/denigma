@@ -766,8 +766,8 @@ static EntryInfoPtr::InterpretedIterator addEntryToContent(const MnxMusxMappingP
 static mnxdom::sequence::Tuplet appendMeasureTimeTuplet(const MnxMusxMappingPtr& context, mnxdom::sequence::SequenceContent content,
     const musx::util::Fraction& staffDuration, const musx::util::Fraction& measureDuration)
 {
-    auto tuplet = content.appendTuplet(
-        mnxNoteValueQuantityFromFraction(context, staffDuration), mnxNoteValueQuantityFromFraction(context, measureDuration));
+    auto tuplet =
+        content.appendTuplet(mnxNoteValueQuantityFromFraction(context, staffDuration), mnxNoteValueQuantityFromFraction(context, measureDuration));
     tuplet.set_or_clear_bracket(mnxdom::AutoYesNo::No);
     tuplet.set_or_clear_showNumber(mnxdom::TupletDisplaySetting::NoNumber);
     tuplet.set_or_clear_showValue(mnxdom::TupletDisplaySetting::NoNumber);

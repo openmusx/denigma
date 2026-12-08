@@ -157,7 +157,8 @@ using StringAndFret = std::pair<int, int>;
 void collectMusicXmlTablature(const mx::api::ScoreData& score, std::string_view sample, std::multiset<StringAndFret>& result)
 {
     for (const auto& part : score.parts) {
-        if (part.measures.empty() || part.measures.front().staves.empty() || denigma::test::musicxml::staffDetailsAtMeasureEnd(part.measures.front().staves.front()).staffTunings.empty()) {
+        if (part.measures.empty() || part.measures.front().staves.empty()
+            || denigma::test::musicxml::staffDetailsAtMeasureEnd(part.measures.front().staves.front()).staffTunings.empty()) {
             continue;
         }
         const int transposition = part.transposition ? part.transposition->chromatic : 0;

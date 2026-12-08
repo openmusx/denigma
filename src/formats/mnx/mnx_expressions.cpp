@@ -568,7 +568,9 @@ void appendTempos(
             }
             const auto tempo = calcExpressionTempo(group.classification);
             const bool emitted =
-                tempo && temposAtPositions.emplace(calcExpressionMeasurePosition(primary), TempoCandidate{*tempo, core::calcExpressionId(primary), &group}).second;
+                tempo
+                && temposAtPositions.emplace(calcExpressionMeasurePosition(primary), TempoCandidate{*tempo, core::calcExpressionId(primary), &group})
+                       .second;
             if (emitted || !gapCollector || !textExpressions) {
                 continue;
             }

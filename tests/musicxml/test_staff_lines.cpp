@@ -113,8 +113,8 @@ struct StaffDetailsChange
 
 std::ostream& operator<<(std::ostream& os, const StaffDetailsChange& change)
 {
-    return os << "{" << change.quarters << " quarters, lines " << change.staffLines.value_or(-1) << ", print-object "
-              << int(change.printObject) << ", print-spacing " << int(change.printSpacing) << "}";
+    return os << "{" << change.quarters << " quarters, lines " << change.staffLines.value_or(-1) << ", print-object " << int(change.printObject)
+              << ", print-spacing " << int(change.printSpacing) << "}";
 }
 
 // Each part's line-count and visibility changes, by measure.

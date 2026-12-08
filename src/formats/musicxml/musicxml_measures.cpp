@@ -876,7 +876,8 @@ void assignStaffAttributes(MusicXmlMusxMapping& context, mx::api::PartData& part
                    || previous.visibility != current.visibility;
         };
         const auto calcTickTimePosition = [&](const classify::StaffStateChange& change) {
-            return context.timing.calcNearestMusicXmlDivisionsForStaff(musxMeasures[size_t(change.point.measureId - 1)], staffId, change.point.position);
+            return context.timing.calcNearestMusicXmlDivisionsForStaff(
+                musxMeasures[size_t(change.point.measureId - 1)], staffId, change.point.position);
         };
         classify::StaffState written;
         MusicXmlStaffLines writtenLines;

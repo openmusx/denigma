@@ -74,8 +74,8 @@ int MusicXmlTimingPlan::calcNearestMusicXmlDivisions(const musx::util::Fraction&
     return static_cast<int>(rounded);
 }
 
-int MusicXmlTimingPlan::calcNearestMusicXmlDivisionsForStaff(
-    const musx::dom::MusxInstance<musx::dom::others::Measure>& measure, musx::dom::StaffCmper staffId, const musx::util::Fraction& staffPosition) const
+int MusicXmlTimingPlan::calcNearestMusicXmlDivisionsForStaff(const musx::dom::MusxInstance<musx::dom::others::Measure>& measure,
+    musx::dom::StaffCmper staffId, const musx::util::Fraction& staffPosition) const
 {
     ASSERT_IF (!measure) {
         throw std::logic_error("A position in staff " + std::to_string(staffId) + "'s time needs its measure to convert to MusicXML.");
@@ -83,8 +83,7 @@ int MusicXmlTimingPlan::calcNearestMusicXmlDivisionsForStaff(
     return calcNearestMusicXmlDivisions(staffPosition * measure->calcTimeStretch(staffId));
 }
 
-void MusicXmlLayoutState::setStaffSize(
-    mx::api::StaffDetailsData& staffDetails, musx::dom::StaffCmper staffId, const musx::util::Fraction& staffSize,
+void MusicXmlLayoutState::setStaffSize(mx::api::StaffDetailsData& staffDetails, musx::dom::StaffCmper staffId, const musx::util::Fraction& staffSize,
     const musx::util::Fraction& staffScaling)
 {
     auto& current = staffLayout[staffId];

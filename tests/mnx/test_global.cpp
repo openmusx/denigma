@@ -239,7 +239,8 @@ void checkGlobalTimes(const std::string& fileName, const std::vector<std::option
     std::filesystem::path inputPath;
     copyInputToOutput(fileName + ".musx", inputPath);
     ArgList args = {DENIGMA_NAME, "export", pathString(inputPath), "--mnx"};
-    checkStderr({"Processing", pathString(inputPath.filename()), "!validation error"}, [&]() { EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0) << "export to mnx: " << pathString(inputPath); });
+    checkStderr({"Processing", pathString(inputPath.filename()), "!validation error"},
+        [&]() { EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0) << "export to mnx: " << pathString(inputPath); });
 
     auto displayName = [](const std::optional<mnxdom::TimeSignatureDisplay>& display) -> std::string {
         if (!display) {

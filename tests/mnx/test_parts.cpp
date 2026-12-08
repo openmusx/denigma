@@ -19,6 +19,7 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -27,7 +28,6 @@
 #include <span>
 #include <sstream>
 #include <string>
-#include <algorithm>
 #include <vector>
 
 #include "core/denigma.h"
@@ -391,7 +391,8 @@ namespace {
 /// The length of an MNX note value quantity, as a fraction of a whole note.
 musx::util::Fraction quantityLength(const nlohmann::json& quantity)
 {
-    static const std::map<std::string, int> wholesPerBase = {{"breve", -2}, {"whole", 1}, {"half", 2}, {"quarter", 4}, {"eighth", 8}, {"16th", 16}, {"32nd", 32}};
+    static const std::map<std::string, int> wholesPerBase = {
+        {"breve", -2}, {"whole", 1}, {"half", 2}, {"quarter", 4}, {"eighth", 8}, {"16th", 16}, {"32nd", 32}};
     const int divisor = wholesPerBase.at(quantity["duration"]["base"].get<std::string>());
     musx::util::Fraction value = divisor < 0 ? musx::util::Fraction(-divisor) : musx::util::Fraction(1, divisor);
     musx::util::Fraction dotValue = value;
@@ -457,7 +458,8 @@ TEST(MnxParts, StaffPositionsAreInMeasureTime)
         textPositions.push_back(fraction(text["position"]));
     }
     std::sort(textPositions.begin(), textPositions.end());
-    EXPECT_EQ(textPositions, (std::vector<musx::util::Fraction>{musx::util::Fraction(1, 4), musx::util::Fraction::fromEdu(2156) * musx::util::Fraction(2, 3)}));
+    EXPECT_EQ(textPositions,
+        (std::vector<musx::util::Fraction>{musx::util::Fraction(1, 4), musx::util::Fraction::fromEdu(2156) * musx::util::Fraction(2, 3)}));
 }
 
 TEST(MnxParts, IndependentTimeMatchesHiddenMeasureTuplet)
