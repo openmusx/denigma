@@ -40,10 +40,10 @@ if(EXISTS ${BUILD_DIR}/CMakeCache.txt)
     endif()
 endif()
 
-set(BUILD_SYSTEM, "")
+set(BUILD_SYSTEM "")
 if(NOT MULTI_CONFIG_FOUND)
     message(STATUS "Setting build system to Ninja")
-    set(BUILD_SYSTEM, "-G Ninja")
+    set(BUILD_SYSTEM "-G Ninja")
 endif()
 
 # Configure the project for single-config systems or if CMakeCache is missing
