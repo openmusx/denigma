@@ -56,8 +56,9 @@ std::vector<MeasureStaffSummary> summarizeStaffLines(const mx::api::ScoreData& s
     for (const auto& measure : part.measures) {
         auto& summary = result.emplace_back();
         const auto& staff = measure.staves.front();
-        summary.staffLines = staff.staffLines;
-        for (const auto& lineDetail : staff.lineDetails) {
+        const auto staffDetails = staffDetailsAtMeasureEnd(staff);
+        summary.staffLines = staffDetails.staffLines.value_or(mx::api::VALUE_UNSPECIFIED);
+        for (const auto& lineDetail : staffDetails.lineDetails) {
             summary.hiddenLines.emplace_back(lineDetail.line, lineDetail.printObject == mx::api::Bool::no);
         }
         for (const auto& clef : staff.clefs) {
@@ -93,6 +94,94 @@ TEST(MusicXmlStaffLines, CustomStavesMatchFinale)
     ASSERT_EQ(actual.size(), expected.size());
     for (size_t index = 0; index < actual.size(); ++index) {
         EXPECT_EQ(actual[index], expected[index]) << "measure " << index + 1;
+    }
+}
+
+namespace {
+
+// One staff-details change, as the quarter notes into its measure at which it happens and the line
+// count and visibility it sets.
+struct StaffDetailsChange
+{
+    musx::util::Fraction quarters;
+    std::optional<int> staffLines;
+    mx::api::Bool printObject{};
+    mx::api::Bool printSpacing{};
+
+    bool operator==(const StaffDetailsChange&) const = default;
+};
+
+std::ostream& operator<<(std::ostream& os, const StaffDetailsChange& change)
+{
+    return os << "{" << change.quarters << " quarters, lines " << change.staffLines.value_or(-1) << ", print-object " << int(change.printObject)
+              << ", print-spacing " << int(change.printSpacing) << "}";
+}
+
+// Each part's line-count and visibility changes, by measure.
+std::vector<std::vector<std::vector<StaffDetailsChange>>> summarizeStaffDetailsChanges(const mx::api::ScoreData& score)
+{
+    std::vector<std::vector<std::vector<StaffDetailsChange>>> result;
+    for (const auto& part : score.parts) {
+        auto& partChanges = result.emplace_back();
+        for (const auto& measure : part.measures) {
+            auto& measureChanges = partChanges.emplace_back();
+            for (const auto& staffDetails : measure.staves.front().staffDetails) {
+                if (!staffDetails.staffLines && staffDetails.printObject == mx::api::Bool::unspecified) {
+                    continue;
+                }
+                measureChanges.push_back({musx::util::Fraction(staffDetails.tickTimePosition, score.ticksPerQuarter), staffDetails.staffLines,
+                    staffDetails.printObject, staffDetails.printSpacing});
+            }
+        }
+    }
+    return result;
+}
+
+} // namespace
+
+// Staff styles that hide a staff or change its lines start and end at their own places in a measure, even partway
+// through a note. Staff 1 is hidden by a cutaway, staff 2 has one line in places, and staff 3 is collapsed in the
+// score and parts.
+TEST(MusicXmlStaffLines, StaffStylesMatchFinale)
+{
+    setupTestDataPaths();
+
+    const auto score = createScoreDataFromMusicXmlFixture("staff_styles.musx");
+    const auto reference = loadScoreData(getInputPath() / "musicxml" / "staff_styles-ref.musicxml");
+    ASSERT_TRUE(score);
+    ASSERT_TRUE(reference);
+    const auto actual = summarizeStaffDetailsChanges(*score);
+    auto expected = summarizeStaffDetailsChanges(*reference);
+    ASSERT_EQ(actual.size(), 3u);
+    ASSERT_EQ(actual.size(), expected.size());
+    // Finale's export puts a change that falls partway through a note before the next note. Denigma writes it
+    // where the staff style starts or ends.
+    using musx::util::Fraction;
+    const auto setQuarters = [&](size_t partIndex, size_t measureIndex, size_t changeIndex, Fraction quarters) {
+        ASSERT_LT(changeIndex, expected[partIndex][measureIndex].size());
+        expected[partIndex][measureIndex][changeIndex].quarters = quarters;
+    };
+    setQuarters(1, 0, 0, Fraction(5, 2));
+    setQuarters(1, 0, 1, Fraction(7, 2));
+    setQuarters(1, 1, 0, Fraction(3, 2));
+    setQuarters(1, 1, 1, Fraction(5, 2));
+    setQuarters(1, 2, 1, Fraction(1, 2));
+    setQuarters(2, 1, 0, Fraction(5, 2));
+    // Finale leaves print-spacing out on a collapsed staff. Denigma states that it gives up its space.
+    for (auto& measureChanges : expected[2]) {
+        for (auto& change : measureChanges) {
+            if (change.printObject == mx::api::Bool::no) {
+                EXPECT_EQ(change.printSpacing, mx::api::Bool::unspecified);
+                change.printSpacing = mx::api::Bool::no;
+            }
+        }
+    }
+    for (size_t partIndex = 0; partIndex < actual.size(); ++partIndex) {
+        ASSERT_EQ(actual[partIndex].size(), expected[partIndex].size()) << "part " << partIndex + 1;
+        for (size_t measureIndex = 0; measureIndex < actual[partIndex].size(); ++measureIndex) {
+            EXPECT_EQ(actual[partIndex][measureIndex], expected[partIndex][measureIndex])
+                << "part " << partIndex + 1 << ", measure " << measureIndex + 1;
+        }
     }
 }
 

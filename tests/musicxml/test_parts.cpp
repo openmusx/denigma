@@ -25,6 +25,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -1347,6 +1348,44 @@ TEST(MusicXmlParts, VoicedPartsApplyVoicingToLinkedParts)
     }
 }
 
+namespace {
+
+// Each clef, direction and chord symbol after the start of its measure, as its part and measure, what it is, and how
+// far through the measure it falls, in order. The fraction does not depend on whether a file counts a staff's measure
+// in the staff's own time or in the measure's time.
+std::vector<std::tuple<size_t, size_t, std::string, musx::util::Fraction>> midMeasurePlacements(const mx::api::ScoreData& score)
+{
+    std::vector<std::tuple<size_t, size_t, std::string, musx::util::Fraction>> result;
+    for (size_t partIndex = 0; partIndex < score.parts.size(); ++partIndex) {
+        const auto& measures = score.parts[partIndex].measures;
+        for (size_t measureIndex = 0; measureIndex < measures.size(); ++measureIndex) {
+            for (const auto& staff : measures[measureIndex].staves) {
+                int measureEnd = 0;
+                for (const auto& [voiceNumber, voice] : staff.voices) {
+                    for (const auto& note : voice.notes) {
+                        measureEnd = (std::max)(measureEnd, note.tickTimePosition + note.durationData.durationTimeTicks);
+                    }
+                }
+                const auto add = [&](int tick, std::string kind) {
+                    if (tick > 0 && measureEnd > 0) {
+                        result.emplace_back(partIndex, measureIndex, std::move(kind), musx::util::Fraction(tick, measureEnd));
+                    }
+                };
+                for (const auto& clef : staff.clefs) {
+                    add(clef.tickTimePosition, "clef " + std::to_string(int(clef.symbol)));
+                }
+                for (const auto& direction : staff.directions) {
+                    add(directionDrawnTick(direction), direction.chords.empty() ? "direction" : "chord");
+                }
+            }
+        }
+    }
+    std::sort(result.begin(), result.end());
+    return result;
+}
+
+} // namespace
+
 TEST(MusicXmlParts, IndependentTimeSignaturesMatchFinale)
 {
     setupTestDataPaths();
@@ -1358,6 +1397,12 @@ TEST(MusicXmlParts, IndependentTimeSignaturesMatchFinale)
     ASSERT_TRUE(expectedScore);
 
     compareTimeSignatures(*actualScore, *expectedScore);
+
+    // On a staff with its own time signature, a clef, an expression, a dynamic, a chord symbol and measure text fall
+    // between the same notes as in Finale's export.
+    const auto actualPlacements = midMeasurePlacements(*actualScore);
+    ASSERT_FALSE(actualPlacements.empty());
+    EXPECT_EQ(actualPlacements, midMeasurePlacements(*expectedScore));
 }
 
 TEST(MusicXmlParts, SystemStaffScalingSetsStaffSize)
@@ -1369,15 +1414,15 @@ TEST(MusicXmlParts, SystemStaffScalingSetsStaffSize)
 
     // The first two staves are reduced to 80% in the system's staff list; the third is not.
     for (size_t partIndex = 0; partIndex < 2; ++partIndex) {
-        const auto& staff = score->parts.at(partIndex).measures.at(0).staves.at(0);
-        EXPECT_DOUBLE_EQ(staff.staffSize, 80.0) << "part " << partIndex;
-        EXPECT_DOUBLE_EQ(staff.staffScaling, 80.0) << "part " << partIndex;
+        const auto staffDetails = staffDetailsAtMeasureEnd(score->parts.at(partIndex).measures.at(0).staves.at(0));
+        EXPECT_EQ(staffDetails.staffSize, std::optional<double>(80.0)) << "part " << partIndex;
+        EXPECT_EQ(staffDetails.staffScaling, std::optional<double>(80.0)) << "part " << partIndex;
     }
-    const auto& unscaled = score->parts.at(2).measures.at(0).staves.at(0);
-    EXPECT_DOUBLE_EQ(unscaled.staffSize, mx::api::DOUBLE_UNSPECIFIED);
+    const auto unscaled = staffDetailsAtMeasureEnd(score->parts.at(2).measures.at(0).staves.at(0));
+    EXPECT_FALSE(unscaled.staffSize.has_value());
 }
 
-TEST(MusicXmlParts, StaffLinesChangeAtLastChangeInMeasure)
+TEST(MusicXmlParts, StaffLinesChangeAtEachChange)
 {
     setupTestDataPaths();
 
@@ -1426,12 +1471,50 @@ TEST(MusicXmlParts, StaffLinesChangeAtLastChangeInMeasure)
     const auto& measures = score.parts.front().measures;
     ASSERT_EQ(measures.size(), 2u);
 
-    // mx::api writes one staff-details change per staff per measure, so measure 1's three changes are
-    // written together on beat 4, where its last one is: the beat-2 range is lost.
-    constexpr int beatsBeforeLastChange = 3;
-    EXPECT_EQ(measures[0].staves.at(0).staffLines, 1);
-    EXPECT_EQ(measures[0].staves.at(0).staffDetailsTickTimePosition, beatsBeforeLastChange * score.ticksPerQuarter);
-    EXPECT_EQ(measures[1].staves.at(0).staffLines, mx::api::VALUE_UNSPECIFIED);
+    // Each change is written where it happens: one line on beat 2, five on beat 3, one again on beat 4.
+    const auto& measure1 = measures[0].staves.at(0).staffDetails;
+    ASSERT_EQ(measure1.size(), 3u);
+    const std::vector<std::pair<int, int>> expected = {{1, 1}, {2, 5}, {3, 1}};
+    for (size_t index = 0; index < expected.size(); ++index) {
+        EXPECT_EQ(measure1[index].tickTimePosition, expected[index].first * score.ticksPerQuarter) << "change " << index;
+        EXPECT_EQ(measure1[index].staffLines, std::optional<int>(expected[index].second)) << "change " << index;
+    }
+    EXPECT_TRUE(measures[1].staves.at(0).staffDetails.empty());
+}
+
+TEST(MusicXmlParts, StaffHiddenByItsOwnSettingIsHiddenFromTheStart)
+{
+    setupTestDataPaths();
+
+    Buffer buffer;
+    const auto inputPath = getInputPath() / "reference" / utils::utf8ToPath("notAscii-其れ.enigmaxml");
+    readFile(inputPath, buffer);
+    std::string xml(buffer.begin(), buffer.end());
+
+    const std::string staffNeedle = "<staffSpec cmper=\"1\">";
+    const auto staffPos = xml.find(staffNeedle);
+    ASSERT_NE(staffPos, std::string::npos);
+    xml.insert(staffPos + staffNeedle.size(), "<hideMode>scoreParts</hideMode>");
+
+    CommandInputData inputData;
+    inputData.primaryBuffer.assign(xml.begin(), xml.end());
+    DenigmaContext context(DENIGMA_NAME);
+    context.inputFilePath = inputPath;
+    const auto score = formats::musicxml::detail::createMusicXmlDocument(inputData, context);
+    ASSERT_EQ(score.parts.size(), 1u);
+    const auto& measures = score.parts.front().measures;
+    ASSERT_FALSE(measures.empty());
+
+    const auto& firstChanges = measures.front().staves.at(0).staffDetails;
+    ASSERT_FALSE(firstChanges.empty());
+    EXPECT_EQ(firstChanges.front().tickTimePosition, 0);
+    EXPECT_EQ(firstChanges.front().printObject, mx::api::Bool::no);
+    EXPECT_EQ(firstChanges.front().printSpacing, mx::api::Bool::no);
+    for (size_t index = 1; index < measures.size(); ++index) {
+        for (const auto& staffDetails : measures[index].staves.at(0).staffDetails) {
+            EXPECT_EQ(staffDetails.printObject, mx::api::Bool::unspecified) << "measure " << index + 1;
+        }
+    }
 }
 
 TEST(MusicXmlParts, InstrumentChangesMatchFinale)

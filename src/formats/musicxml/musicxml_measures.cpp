@@ -625,7 +625,7 @@ void assignClefs(MusicXmlMusxMapping& context, mx::api::StaffData& staff, StaffC
         }
 
         auto clef = musicXmlClefFromMusxClef(context.finaleOptions.clefOptions->getClefDef(clefIndex), musxStaff);
-        clef.tickTimePosition = context.timing.calcNearestMusicXmlDivisions(location);
+        clef.tickTimePosition = context.timing.calcNearestMusicXmlDivisionsForStaff(musxMeasure, staffId, location);
         // MUSX only records "place clef after barline" for a measure-start clef, and MusicXML
         // ignores after-barline on mid-measure clefs. Finale's default placement (before the
         // barline) is also the notation default, so leave that case unspecified.
@@ -693,7 +693,9 @@ void assignInstrumentChanges(MusicXmlMusxMapping& context, mx::api::PartData& pa
             continue;
         }
         mx::api::DirectionData direction;
-        direction.tickTimePosition = context.timing.calcNearestMusicXmlDivisions(point.position);
+        // musxdom locates an instrument change where its staff style assignment does, in the top staff's time.
+        const auto musxMeasure = context.document->getOthers()->get<others::Measure>(context.forPartId, point.measureId);
+        direction.tickTimePosition = context.timing.calcNearestMusicXmlDivisionsForStaff(musxMeasure, staves.front(), point.position);
         direction.isStaffValueSpecified = false;
         direction.soundData.instrumentChange = mx::api::InstrumentChangeData{};
         direction.soundData.instrumentChange->soundID = sound->soundId;
@@ -769,7 +771,7 @@ void assignNameChange(
 ///
 /// The tuning is the open strings without the capo, which the capo then raises, so a fret counts from the capo as it
 /// does in Finale. Finale's own export does the same.
-static void assignTablatureStaffDetails(MusicXmlMusxMapping& context, mx::api::StaffData& staffData,
+static void assignTablatureStaffDetails(MusicXmlMusxMapping& context, mx::api::StaffDetailsData& staffDetails,
     const classify::staff_state::Tablature& tablature, const std::optional<classify::staff_state::Tablature>& written, int staffLines,
     const MusxInstance<others::Measure>& musxMeasure, StaffCmper staffId)
 {
@@ -790,7 +792,7 @@ static void assignTablatureStaffDetails(MusicXmlMusxMapping& context, mx::api::S
         if (line < 1) {
             continue;
         }
-        auto& tuning = staffData.staffTunings.emplace_back();
+        auto& tuning = staffDetails.staffTunings.emplace_back();
         tuning.line = line;
         tuning.tuningStep = enumConvert<mx::api::Step>(pitches[index].noteName);
         tuning.tuningAlter = pitches[index].alteration;
@@ -799,13 +801,35 @@ static void assignTablatureStaffDetails(MusicXmlMusxMapping& context, mx::api::S
     // A capo or letters stay in effect until stated otherwise, so their removal is stated too.
     const bool hadCapo = written && written->capoPosition != 0;
     if (tablature.capoPosition != 0 || hadCapo) {
-        staffData.capo = tablature.capoPosition;
+        staffDetails.capo = tablature.capoPosition;
     }
     const bool hadLetters = written && written->useLetters;
     if (tablature.useLetters) {
-        staffData.showFrets = mx::api::ShowFrets::letters;
+        staffDetails.showFrets = mx::api::ShowFrets::letters;
     } else if (hadLetters) {
-        staffData.showFrets = mx::api::ShowFrets::numbers;
+        staffDetails.showFrets = mx::api::ShowFrets::numbers;
+    }
+}
+
+/// @brief Writes whether a staff is shown, and whether a hidden staff keeps its space, where its Force Hide Staff visibility changes.
+///
+/// A cutaway staff keeps its space and a hidden one gives it up. A hidden staff states `print-spacing="no"` rather than
+/// leaving it to the reader's default.
+static void assignStaffVisibility(mx::api::StaffDetailsData& staffDetails, StaffVisibility visibility)
+{
+    switch (visibility) {
+    case StaffVisibility::Show:
+        staffDetails.printObject = mx::api::Bool::yes;
+        staffDetails.printSpacing = mx::api::Bool::unspecified;
+        break;
+    case StaffVisibility::Hide:
+        staffDetails.printObject = mx::api::Bool::no;
+        staffDetails.printSpacing = mx::api::Bool::no;
+        break;
+    case StaffVisibility::Cutaway:
+        staffDetails.printObject = mx::api::Bool::no;
+        staffDetails.printSpacing = mx::api::Bool::yes;
+        break;
     }
 }
 
@@ -845,94 +869,86 @@ void assignStaffAttributes(MusicXmlMusxMapping& context, mx::api::PartData& part
         // The part already states the names it starts with.
         MusicXmlPartNames prevNames = startingNamesIt->second;
 
-        // mx::api writes one staff-details change per staff per measure (see mx-api-gaps.md). Each
-        // measure's changes are written together at the last one, as the state the measure ends with.
         const auto staffDetailsChanged = [](const classify::StaffState& previous, const classify::StaffState& current) {
             return previous.numberOfLines != current.numberOfLines || previous.omittedLinePositions != current.omittedLinePositions
                    || previous.hideStaffLines != current.hideStaffLines || previous.lineSpace != current.lineSpace
-                   || previous.staffScaling != current.staffScaling || previous.tablature != current.tablature;
+                   || previous.staffScaling != current.staffScaling || previous.tablature != current.tablature
+                   || previous.visibility != current.visibility;
         };
-        // A change is located in staff time, and ticks count the measure's time.
         const auto calcTickTimePosition = [&](const classify::StaffStateChange& change) {
-            const auto& musxMeasure = musxMeasures[size_t(change.point.measureId - 1)];
-            return context.timing.calcNearestMusicXmlDivisions(change.point.position * musxMeasure->calcTimeStretch(staffId));
+            return context.timing.calcNearestMusicXmlDivisionsForStaff(
+                musxMeasures[size_t(change.point.measureId - 1)], staffId, change.point.position);
         };
         classify::StaffState written;
         MusicXmlStaffLines writtenLines;
-        classify::iterateStaffStateChangesByMeasure(
-            context.document, context.forPartId, staffId, {}, [&](const std::vector<classify::StaffStateChange>& changes) {
-                for (const auto& change : changes) {
-                    const bool transpositionChanged = change.current.transposition != change.previous.transposition;
-                    // The part's names are those of its top staff, and they apply to the whole part.
-                    const bool namesChanged = staffIndex == 0
-                                              && (change.current.fullNameTextId != change.previous.fullNameTextId
-                                                  || change.current.abbreviatedNameTextId != change.previous.abbreviatedNameTextId
-                                                  || change.current.showNames != change.previous.showNames);
-                    if (!transpositionChanged && !namesChanged) {
-                        continue;
-                    }
-                    auto* measure = staffMeasure(change.point, "transposition and name");
-                    if (!measure) {
-                        return false;
-                    }
-                    const int tickTimePosition = calcTickTimePosition(change);
-
-                    if (transpositionChanged) {
-                        assignTranspositionChange(context, *measure, change, exportedStaffIndex, tickTimePosition);
-                    }
-
-                    if (namesChanged) {
-                        assignNameChange(context, *measure, change, prevNames);
-                    }
-                }
-
-                bool foldsEarlierChanges = false;
-                const auto change = classify::foldStaffStateChanges(changes, staffDetailsChanged, foldsEarlierChanges);
-                if (!change) {
-                    return true;
-                }
-                const auto measureId = change->point.measureId;
-                const auto& state = change->current;
-                if (foldsEarlierChanges) {
-                    context.logMessage(LogMsg() << "Staff " << staffId << " changes its staff details more than once in measure " << measureId
-                                                << "; they are written together at the last change, with the state the measure ends with.",
-                        MessageSeverity::Verbose);
-                }
-                const auto lines = musicXmlStaffLines(change->staff);
-                const bool linesChanged = lines != writtenLines;
-                const bool sizeChanged = state.lineSpace != written.lineSpace || state.staffScaling != written.staffScaling;
-                const bool tablatureChanged = state.tablature != written.tablature;
-                if (!linesChanged && !sizeChanged && !tablatureChanged) {
-                    return true;
-                }
-                auto* measure = staffMeasure(change->point, "staff-details");
+        classify::iterateStaffStateChanges(context.document, context.forPartId, staffId, {}, [&](const classify::StaffStateChange& change) {
+            const bool transpositionChanged = change.current.transposition != change.previous.transposition;
+            // The part's names are those of its top staff, and they apply to the whole part.
+            const bool namesChanged = staffIndex == 0
+                                      && (change.current.fullNameTextId != change.previous.fullNameTextId
+                                          || change.current.abbreviatedNameTextId != change.previous.abbreviatedNameTextId
+                                          || change.current.showNames != change.previous.showNames);
+            if (transpositionChanged || namesChanged) {
+                auto* measure = staffMeasure(change.point, "transposition and name");
                 if (!measure) {
                     return false;
                 }
-                const auto& musxMeasure = musxMeasures[size_t(measureId - 1)];
-                auto& staffData = measure->staves[staffIndex];
-                if (change->point.position) {
-                    staffData.staffDetailsTickTimePosition = calcTickTimePosition(*change);
+                if (transpositionChanged) {
+                    assignTranspositionChange(context, *measure, change, exportedStaffIndex, calcTickTimePosition(change));
                 }
-                if (linesChanged) {
-                    staffData.staffLines = lines.count;
-                    for (const int hiddenLine : lines.hiddenLines) {
-                        auto& lineDetail = staffData.lineDetails.emplace_back();
-                        lineDetail.line = hiddenLine;
-                        lineDetail.printObject = mx::api::Bool::no;
-                    }
+                if (namesChanged) {
+                    assignNameChange(context, *measure, change, prevNames);
                 }
-                if (sizeChanged) {
-                    const Fraction lineSpaceFactor{state.lineSpace, Evpu(EVPU_PER_SPACE)};
-                    context.layout.setStaffSize(staffData, staffId, lineSpaceFactor * state.staffScaling, state.staffScaling);
-                }
-                if (tablatureChanged && state.tablature) {
-                    assignTablatureStaffDetails(context, staffData, *state.tablature, written.tablature, lines.count, musxMeasure, staffId);
-                }
-                written = state;
-                writtenLines = lines;
+            }
+
+            if (!staffDetailsChanged(change.previous, change.current)) {
                 return true;
-            });
+            }
+            const auto& state = change.current;
+            const auto lines = musicXmlStaffLines(change.staff);
+            const bool linesChanged = lines != writtenLines;
+            const bool sizeChanged = state.lineSpace != written.lineSpace || state.staffScaling != written.staffScaling;
+            const bool tablatureChanged = state.tablature != written.tablature;
+            const bool visibilityChanged = state.visibility != written.visibility;
+            if (!linesChanged && !sizeChanged && !tablatureChanged && !visibilityChanged) {
+                return true;
+            }
+            auto* measure = staffMeasure(change.point, "staff-details");
+            if (!measure) {
+                return false;
+            }
+            const auto& musxMeasure = musxMeasures[size_t(change.point.measureId - 1)];
+            auto& staffDetailsList = measure->staves[staffIndex].staffDetails;
+            // Two changes can round to the same tick. mx::api takes one entry per tick, so the later change adds to it.
+            const int tickTimePosition = change.point.position ? calcTickTimePosition(change) : 0;
+            if (staffDetailsList.empty() || staffDetailsList.back().tickTimePosition != tickTimePosition) {
+                staffDetailsList.emplace_back().tickTimePosition = tickTimePosition;
+            }
+            auto& staffDetails = staffDetailsList.back();
+            if (linesChanged) {
+                staffDetails.staffLines = lines.count;
+                staffDetails.lineDetails.clear();
+                for (const int hiddenLine : lines.hiddenLines) {
+                    auto& lineDetail = staffDetails.lineDetails.emplace_back();
+                    lineDetail.line = hiddenLine;
+                    lineDetail.printObject = mx::api::Bool::no;
+                }
+            }
+            if (sizeChanged) {
+                const Fraction lineSpaceFactor{state.lineSpace, Evpu(EVPU_PER_SPACE)};
+                context.layout.setStaffSize(staffDetails, staffId, lineSpaceFactor * state.staffScaling, state.staffScaling);
+            }
+            if (tablatureChanged && state.tablature) {
+                staffDetails.staffTunings.clear();
+                assignTablatureStaffDetails(context, staffDetails, *state.tablature, written.tablature, lines.count, musxMeasure, staffId);
+            }
+            if (visibilityChanged) {
+                assignStaffVisibility(staffDetails, state.visibility);
+            }
+            written = state;
+            writtenLines = lines;
+            return true;
+        });
     }
 }
 
@@ -960,7 +976,8 @@ void processMeasureTexts(
         }
 
         auto direction = mx::api::DirectionData{};
-        direction.tickTimePosition = context.timing.calcNearestMusicXmlDivisions(Fraction::fromEdu((std::max)(Edu{}, assignment->xDispEdu)));
+        direction.tickTimePosition =
+            context.timing.calcNearestMusicXmlDivisionsForStaff(musxMeasure, staffId, Fraction::fromEdu((std::max)(Edu{}, assignment->xDispEdu)));
         auto words = musicXmlWordsFromEnigmaText(context, rawText);
         if (words.empty()) {
             continue;

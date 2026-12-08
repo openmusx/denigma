@@ -124,7 +124,10 @@ mx::api::DirectionData createDynamicDirection(const MusicXmlMusxMapping& context
     const MusxInstance<others::MeasureExprAssign>& assignment, VerticalPlacement placement, bool isStaffValueSpecified)
 {
     auto direction = mx::api::DirectionData{};
-    direction.tickTimePosition = context.timing.calcNearestMusicXmlDivisions(Fraction::fromEdu(assignment->eduPosition));
+    // An expression is located in the time of the staff it is assigned to.
+    const auto musxMeasure = context.document->getOthers()->get<others::Measure>(assignment->getRequestedPartId(), assignment->getCmper());
+    direction.tickTimePosition = context.timing.calcNearestMusicXmlDivisionsForStaff(
+        musxMeasure, assignment->calcAssignedStaffId(false), Fraction::fromEdu(assignment->eduPosition));
     direction.placement = enumConvert<mx::api::Placement>(placement);
     if (isTopStaffAssignment(assignment)) {
         direction.systemRelation = mx::api::SystemRelation::onlyTop;

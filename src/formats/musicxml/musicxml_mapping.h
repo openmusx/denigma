@@ -89,6 +89,17 @@ struct MusicXmlTimingPlan
     }
 
     int calcNearestMusicXmlDivisions(const musx::util::Fraction& wholeNoteFraction) const;
+
+    /// @brief Converts a position in a staff's own time to the nearest tick in the measure's time.
+    ///
+    /// A staff with an independent time signature counts its measure in its own time, and every tick counts the
+    /// measure's time (see design-decisions.md).
+    /// @param measure The measure the position is in.
+    /// @param staffId The staff whose time the position is in.
+    /// @param staffPosition The position, as a fraction of a whole note in the staff's time.
+    /// @throws std::logic_error if @p measure is null.
+    int calcNearestMusicXmlDivisionsForStaff(const musx::dom::MusxInstance<musx::dom::others::Measure>& measure, musx::dom::StaffCmper staffId,
+        const musx::util::Fraction& staffPosition) const;
 };
 
 struct MusicXmlCurrentLocation
@@ -123,7 +134,7 @@ struct MusicXmlLayoutState
 
     void clear() { staffLayout.clear(); }
 
-    void setStaffSize(mx::api::StaffData& staffData, musx::dom::StaffCmper staffId, const musx::util::Fraction& staffSize,
+    void setStaffSize(mx::api::StaffDetailsData& staffDetails, musx::dom::StaffCmper staffId, const musx::util::Fraction& staffSize,
         const musx::util::Fraction& staffScaling);
 };
 

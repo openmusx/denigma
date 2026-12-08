@@ -53,7 +53,7 @@ void processMeasureTexts(const MnxMusxMappingPtr& context, const MusxInstance<ot
         context->mnxDocument->assignId(positioned, id);
         setMultiStaffPosition(positioned, mnxStaffNumber, classification.placement, std::nullopt, MnxStaffPolicy::AlwaysInMultistaff);
         if (classification.position != musx::util::Fraction{}) {
-            positioned.ensure_position(mnxFractionFromFraction(classification.position));
+            positioned.ensure_position(mnxFractionFromStaffPosition(musxMeasure, context->current.staff, classification.position));
         }
         setFormattedText(positioned.text(), classification.text, id, *context->mnxDocument, gaps);
         if (gaps) {

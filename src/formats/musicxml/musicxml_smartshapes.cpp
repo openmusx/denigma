@@ -226,9 +226,10 @@ std::optional<MusicXmlNoteLocation> createFloatingSpanAnchor(MusicXmlMusxMapping
         /// @todo Search the whole measure stack (every staff, not just the endpoint's)
         /// for the last entry tick, so the anchor aligns with the latest sounding event
         /// under the endpoint. Probably belongs in a musxdom helper.
-        const auto measureDurationEdu = musxMeasure->calcDuration().calcEduDuration();
-        const auto beatValue = musxMeasure->createTimeSignature(endpoint->staffId)->calcBeatValueAt((std::max)(0, measureDurationEdu - 1));
-        const auto beatTicks = context.timing.calcNearestMusicXmlDivisions(beatValue);
+        // The staff's own time signature counts its beats in the staff's time.
+        const auto staffDurationEdu = musxMeasure->calcDuration(endpoint->staffId).calcEduDuration();
+        const auto beatValue = musxMeasure->createTimeSignature(endpoint->staffId)->calcBeatValueAt((std::max)(0, staffDurationEdu - 1));
+        const auto beatTicks = context.timing.calcNearestMusicXmlDivisionsForStaff(musxMeasure, endpoint->staffId, beatValue);
         int anchorTick = (std::max)(0, measureTicks - beatTicks);
         for (const auto& [voiceIndex, staffVoice] : staff.voices) {
             if (voiceIndex == userVoiceNumber - 1) {

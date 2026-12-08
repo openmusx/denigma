@@ -170,4 +170,43 @@ inline std::vector<mx::api::SpannerStop> directionBracketStops(const mx::api::Di
     return result;
 }
 
+/// The staff-details settings a measure leaves in effect: its changes, in tick order, folded into
+/// one. A setting no change makes stays empty.
+inline mx::api::StaffDetailsData staffDetailsAtMeasureEnd(const mx::api::StaffData& staff)
+{
+    mx::api::StaffDetailsData result;
+    for (const auto& change : staff.staffDetails) {
+        result.tickTimePosition = change.tickTimePosition;
+        if (change.staffType != mx::api::StaffType::unspecified) {
+            result.staffType = change.staffType;
+        }
+        if (change.staffLines) {
+            result.staffLines = change.staffLines;
+            result.lineDetails = change.lineDetails;
+        }
+        if (!change.staffTunings.empty()) {
+            result.staffTunings = change.staffTunings;
+        }
+        if (change.capo) {
+            result.capo = change.capo;
+        }
+        if (change.showFrets != mx::api::ShowFrets::unspecified) {
+            result.showFrets = change.showFrets;
+        }
+        if (change.staffSize) {
+            result.staffSize = change.staffSize;
+        }
+        if (change.staffScaling) {
+            result.staffScaling = change.staffScaling;
+        }
+        if (change.printObject != mx::api::Bool::unspecified) {
+            result.printObject = change.printObject;
+        }
+        if (change.printSpacing != mx::api::Bool::unspecified) {
+            result.printSpacing = change.printSpacing;
+        }
+    }
+    return result;
+}
+
 } // namespace denigma::test::musicxml

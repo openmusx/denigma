@@ -36,7 +36,8 @@ namespace {
 std::vector<std::string> staffTuningNames(const mx::api::StaffData& staff)
 {
     std::vector<std::string> result;
-    for (auto tuning = staff.staffTunings.rbegin(); tuning != staff.staffTunings.rend(); ++tuning) {
+    const auto staffTunings = staffDetailsAtMeasureEnd(staff).staffTunings;
+    for (auto tuning = staffTunings.rbegin(); tuning != staffTunings.rend(); ++tuning) {
         result.push_back(
             std::to_string(int(tuning->tuningStep)) + "/" + std::to_string(tuning->tuningAlter) + "/" + std::to_string(tuning->tuningOctave));
     }
@@ -79,10 +80,11 @@ TEST(MusicXmlTablature, StavesMatchFinale)
     const auto& guitarStaff = guitar.measures.front().staves.front();
     ASSERT_FALSE(guitarStaff.clefs.empty());
     EXPECT_EQ(guitarStaff.clefs.front().symbol, mx::api::ClefSymbol::tab);
-    EXPECT_EQ(guitarStaff.staffLines, 6);
+    const auto guitarDetails = staffDetailsAtMeasureEnd(guitarStaff);
+    EXPECT_EQ(guitarDetails.staffLines, std::optional<int>(6));
     EXPECT_EQ(staffTuningNames(guitarStaff), standardGuitarTuning);
-    EXPECT_FALSE(guitarStaff.capo.has_value());
-    EXPECT_EQ(guitarStaff.showFrets, mx::api::ShowFrets::unspecified);
+    EXPECT_FALSE(guitarDetails.capo.has_value());
+    EXPECT_EQ(guitarDetails.showFrets, mx::api::ShowFrets::unspecified);
     const auto& guitarNotes = firstVoiceNotes(guitar, 0);
     ASSERT_GE(guitarNotes.size(), 3u);
     EXPECT_EQ(stringAndFret(guitarNotes[0]), std::make_pair(std::string("6"), std::string("0")));
@@ -91,7 +93,7 @@ TEST(MusicXmlTablature, StavesMatchFinale)
     const auto& capo = score->parts[1];
     const auto& capoStaff = capo.measures.front().staves.front();
     EXPECT_EQ(staffTuningNames(capoStaff), standardGuitarTuning);
-    EXPECT_EQ(capoStaff.capo, std::optional<int>(2));
+    EXPECT_EQ(staffDetailsAtMeasureEnd(capoStaff).capo, std::optional<int>(2));
     const auto& capoNotes = firstVoiceNotes(capo, 0);
     ASSERT_GE(capoNotes.size(), 2u);
     EXPECT_EQ(stringAndFret(capoNotes[0]), std::make_pair(std::string(), std::string()));
@@ -107,7 +109,7 @@ TEST(MusicXmlTablature, StavesMatchFinale)
 
     // A staff style turns the last staff into tablature from its third measure.
     const auto& styled = score->parts[5];
-    EXPECT_TRUE(styled.measures.front().staves.front().staffTunings.empty());
+    EXPECT_TRUE(staffDetailsAtMeasureEnd(styled.measures.front().staves.front()).staffTunings.empty());
     const auto& styledStaff = styled.measures.at(2).staves.front();
     EXPECT_EQ(staffTuningNames(styledStaff), standardGuitarTuning);
     ASSERT_FALSE(styledStaff.clefs.empty());

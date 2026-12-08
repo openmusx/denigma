@@ -20,26 +20,6 @@ Properly converting Finale shapes that contain embedded text also requires acces
 
 Needed API shape: optional package resources with MIME type, stable archive path, and links from the MusicXML representation to the resource. The rendering path additionally needs a reliable font-loading and FreeType-compatible policy for the target environment. This should remain separate from the score/part packaging work: SVG shape embedding may improve fidelity, but it is not a prerequisite for the core linked-score-and-parts archive, and importer support appears inconsistent.
 
-## Staff Details
-
-### Staff-details fields beyond staff-lines and staff-size
-
-MusicXML `<staff-details>` can represent more than line count and staff size, including staff type and print controls.
-
-`mx::api::StaffData` exposes `staffLines`, `staffSize`, `staffScaling`, staff tunings, capo, show-frets, and per-line `<line-detail>` (`lineDetails`: width, color, line type, and visibility of a single line). Staff type and the `print-object` and `print-spacing` attributes of `<staff-details>` itself are still unavailable.
-
-Needed API shape: a staff details data object with optional fields for the MusicXML `<staff-details>` children and attributes that MX intends to support.
-
-### Mid-measure staff details
-
-MusicXML allows `<attributes>` elements mid-measure, and `<attributes>` may include `<staff-details>`. The spec says mid-measure attributes affect the music in score order.
-
-`mx::api::StaffData::staffDetailsTickTimePosition` places a staff's staff-details change partway through a measure, but a staff has only one such position per measure, shared by `staffLines`, `lineDetails`, `staffTunings`, `capo`, `showFrets`, `staffSize`, and `staffScaling`. A staff that changes these settings more than once in a measure cannot be represented. Requested in [webern/mx#597](https://github.com/webern/mx/issues/597).
-
-Until then, `assignStaffAttributes` writes each measure's changes together at its last change, with the state the measure ends with (`classify::iterateStaffStateChangesByMeasure` and `classify::foldStaffStateChanges`), and logs the measure at Verbose. An earlier change in that measure takes effect late, and a staff style that begins and ends within the measure is lost.
-
-Needed API shape: a vector of staff-details changes on `StaffData`, each with its own `tickTimePosition`, written and read the way `clefs` are.
-
 ## Clefs
 
 ### Clef size percent

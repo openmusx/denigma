@@ -302,10 +302,10 @@ void appendGeneralText(const MnxMusxMappingPtr& context, mnxdom::part::Measure& 
     setMultiStaffPosition(
         positioned, mnxStaffNumber, placement, calcExpressionVoice(asgn, mnxStaffNumber, entryInfo), MnxStaffPolicy::OmitFirstUnlessVoiced);
     if (asgn->eduPosition) {
-        positioned.ensure_position(mnxFractionFromEdu(asgn->eduPosition));
+        positioned.ensure_position(mnxFractionFromFraction(calcExpressionMeasurePosition(asgn)));
     }
     if (const auto graceIndex = calcExpressionGraceIndex(context, asgn, entryInfo)) {
-        positioned.ensure_position(mnxFractionFromEdu(asgn->eduPosition)).set_graceIndex(*graceIndex);
+        positioned.ensure_position(mnxFractionFromFraction(calcExpressionMeasurePosition(asgn))).set_graceIndex(*graceIndex);
     }
     setFormattedText(positioned.text(), text, id, *context->mnxDocument, gaps);
     if (gaps && classification.type != classify::ExpressionType::GenericText && classification.type != classify::ExpressionType::ExpressiveText) {
@@ -348,13 +348,13 @@ void appendDynamic(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxM
         if (dynamicClass->change != DynRelType::Absolute) {
             auto relValue =
                 dynamicClass->change == DynRelType::RelativeIncrease ? mnxdom::DynamicRelativeValue::Louder : mnxdom::DynamicRelativeValue::Softer;
-            auto dyn = mnxMeasure.ensure_dynamics().appendRelative(relValue, mnxFractionFromEdu(asgn->eduPosition));
+            auto dyn = mnxMeasure.ensure_dynamics().appendRelative(relValue, mnxFractionFromFraction(calcExpressionMeasurePosition(asgn)));
             if (shape.value) {
                 dyn.set_value(shape.value.value());
             }
             return dyn;
         } else if (shape.isAccent) {
-            auto dyn = mnxMeasure.ensure_dynamics().appendAccent(shape.value.value(), mnxFractionFromEdu(asgn->eduPosition));
+            auto dyn = mnxMeasure.ensure_dynamics().appendAccent(shape.value.value(), mnxFractionFromFraction(calcExpressionMeasurePosition(asgn)));
             // Both affixes have non-empty defaults in MNX, so an accent that omits them reads as "sfz".
             dyn.set_accentPrefix(shape.accentPrefix);
             dyn.set_accentSuffix(shape.accentSuffix);
@@ -363,7 +363,7 @@ void appendDynamic(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxM
             }
             return dyn;
         } else {
-            return mnxMeasure.ensure_dynamics().appendImmediate(shape.value.value(), mnxFractionFromEdu(asgn->eduPosition));
+            return mnxMeasure.ensure_dynamics().appendImmediate(shape.value.value(), mnxFractionFromFraction(calcExpressionMeasurePosition(asgn)));
         }
     }();
     if (!dynamicClass->prefixText.empty()) {
@@ -556,7 +556,7 @@ void appendTempos(
 {
     auto* const gapCollector = gapCollectorFor(context);
     const auto globalMeasureId = mnxMeasure.id_or("");
-    std::map<Edu, TempoCandidate> temposAtPositions;
+    std::map<Fraction, TempoCandidate> temposAtPositions;
 
     // Search in order of decreasing precedence: text expressions before shape expressions. Using
     // emplace keeps the first tempo at a position.
@@ -568,7 +568,9 @@ void appendTempos(
             }
             const auto tempo = calcExpressionTempo(group.classification);
             const bool emitted =
-                tempo && temposAtPositions.emplace(primary->eduPosition, TempoCandidate{*tempo, core::calcExpressionId(primary), &group}).second;
+                tempo
+                && temposAtPositions.emplace(calcExpressionMeasurePosition(primary), TempoCandidate{*tempo, core::calcExpressionId(primary), &group})
+                       .second;
             if (emitted || !gapCollector || !textExpressions) {
                 continue;
             }
@@ -583,7 +585,7 @@ void appendTempos(
         auto tempo = mnxMeasure.ensure_tempos().append(candidate.tempo.bpm, candidate.tempo.noteValue);
         context->mnxDocument->assignId(tempo, candidate.id);
         if (position) {
-            tempo.ensure_location(mnxFractionFromFraction(Fraction::fromEdu(position)));
+            tempo.ensure_location(mnxFractionFromFraction(position));
         }
         if (!gapCollector) {
             continue;

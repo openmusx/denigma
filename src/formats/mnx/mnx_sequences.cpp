@@ -137,7 +137,10 @@ static mnxdom::sequence::Tuplet createTuplet(const MnxMusxMappingPtr& context, m
         return mnxdom::TupletDisplaySetting::NoNumber;
     }());
 
-    mnxTuplet.set_or_clear_placement(enumConvert<mnxdom::Placement>(tupletClassification.placement));
+    // A tuplet that draws nothing has nothing to place.
+    if (tupletClassification.showNumber || tupletClassification.showBracket) {
+        mnxTuplet.set_or_clear_placement(enumConvert<mnxdom::Placement>(tupletClassification.placement));
+    }
 
     // A tuplet whose every entry crosses to the same staff is drawn on that staff.
     std::optional<StaffCmper> crossedStaff = firstEntryInfo.calcCrossedStaffForAll();
@@ -458,7 +461,7 @@ static void createFullMeasureRest(const MnxMusxMappingPtr& context, mnxdom::sequ
         fullMeasure.ensure_visualDuration(mnxdom::NoteValueBase::Whole, 0);
     }
     processArticulations(context, fullMeasure, musxEntryInfo);
-    content.clear();
+    sequence->content().clear(); // the whole sequence, including any measure-time tuplet that encloses this content
 }
 
 static void createLyrics(const MnxMusxMappingPtr& context, mnxdom::sequence::Event& mnxEvent, const EntryInfoPtr& musxEntryInfo)
@@ -757,6 +760,20 @@ static EntryInfoPtr::InterpretedIterator addEntryToContent(const MnxMusxMappingP
 
 /// @brief Appends the full-measure rest an empty staff measure displays, if the staff displays one.
 /// See "An empty staff measure is written as a full-measure rest" in design-decisions.md.
+/// Appends the invisible tuplet that fits a staff's own time signature into the measure's time.
+/// MNX gives every part the measure's time signature, so the entries of a staff with an independent
+/// time signature are written inside it. See design-decisions.md.
+static mnxdom::sequence::Tuplet appendMeasureTimeTuplet(const MnxMusxMappingPtr& context, mnxdom::sequence::SequenceContent content,
+    const musx::util::Fraction& staffDuration, const musx::util::Fraction& measureDuration)
+{
+    auto tuplet =
+        content.appendTuplet(mnxNoteValueQuantityFromFraction(context, staffDuration), mnxNoteValueQuantityFromFraction(context, measureDuration));
+    tuplet.set_or_clear_bracket(mnxdom::AutoYesNo::No);
+    tuplet.set_or_clear_showNumber(mnxdom::TupletDisplaySetting::NoNumber);
+    tuplet.set_or_clear_showValue(mnxdom::TupletDisplaySetting::NoNumber);
+    return tuplet;
+}
+
 static void appendEmptyMeasureRest(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxMeasure, std::optional<int> mnxStaffNumber,
     const MusxInstance<others::Measure>& musxMeasure)
 {
@@ -781,7 +798,8 @@ static void createEntrySequences(const MnxMusxMappingPtr& context, mnxdom::part:
     if (context->current.cuePlan.isDetectedCueOnly) {
         return;
     }
-    const auto measureDuration = musxMeasure->calcDuration(context->current.staff);
+    const auto staffDuration = musxMeasure->calcDuration(context->current.staff);
+    const auto measureDuration = musxMeasure->calcDuration();
     for (const auto& [layer, numV2] : context->current.layerVoices) {
         if (context->current.cuePlan.isCueLayer(layer)) {
             continue;
@@ -813,9 +831,13 @@ static void createEntrySequences(const MnxMusxMappingPtr& context, mnxdom::part:
                                     layerAtts->freezeStemsUp ? mnxdom::DirectionHint::Upper : mnxdom::DirectionHint::Lower);
                             }
                         }
+                        auto content = sequence.content();
+                        if (staffDuration != measureDuration) {
+                            content = appendMeasureTimeTuplet(context, content, staffDuration, measureDuration).content();
+                        }
                         auto elapsedInVoice = musx::util::Fraction(0);
-                        addEntryToContent(context, sequence.content(), firstEntry, elapsedInVoice, usesV1V2, false);
-                        appendMeasureRemainderSpaces(sequence.content(), elapsedInVoice, measureDuration);
+                        addEntryToContent(context, content, firstEntry, elapsedInVoice, usesV1V2, false);
+                        appendMeasureRemainderSpaces(content, elapsedInVoice, staffDuration);
                         context->current.voice.clear();
                     }
                 }
