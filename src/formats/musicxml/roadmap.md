@@ -46,19 +46,6 @@ notehead parentheses and brackets enclose any displayed accidentals and augmenta
 does. Once it merges and `mx::api` can write the attribute, write brackets around a note as `<notehead bracket="yes">`.
 An enclosed rest keeps `<level>`, because a rest has no notehead.
 
-## Hidden staves
-
-Open question: how to export a staff that Finale hides. A staff can be hidden by its own Force Hide
-Staff setting (`Staff::hideMode`) or by a staff style that sets it. A staff that an optimized system
-leaves out is layout, and is settled in the design decisions. The Jingle Bells vocal score
-(`Repertoire/Holiday Patriotic/Vocal/Jingle Bells.musx`) hides its percussion staff with its own
-setting (`hideMode` cutaway). The Melodic Dictation answer worksheets (7212 to 7217) hide staves 2
-and 3 for the whole piece with a "Hide Staff" style. Finale's own export keeps these staves as parts
-and writes `<staff-details print-object="no">` on them. Denigma exports them as visible staves.
-Decide whether to follow Finale, how the hide modes (cutaway, collapse in score and parts, collapse
-in score only) should differ, and how a style that hides a staff for only some measures should
-export.
-
 ## Notehead fill on crossed shapes
 
 The `filled` attribute changes the appearance of enclosed shapes, so it says nothing about an X notehead. The classifier still gives X glyphs a fill for their duration variant, which writes `filled` where one disagrees with the note value, such as `noteheadXBlack` on a half note. Omit `filled` for `x` once the effect on other readers is checked.

@@ -83,6 +83,7 @@ public:
         if (staff->notationStyle == others::Staff::NotationStyle::Tablature) {
             state.tablature = staff_state::Tablature{staff->getFretInstrument(), staff->capoPos, staff->useTabLetters};
         }
+        state.visibility = staff->calcVisibility();
         state.staffScaling = Fraction{1};
         if (m_systems) {
             const auto system = m_document->calcSystemFromMeasure(m_partId, point.measureId);
@@ -148,48 +149,6 @@ bool iterateStaffStateChanges(const DocumentPtr& document, Cmper partId, StaffCm
         previous = current;
     }
     return true;
-}
-
-bool iterateStaffStateChangesByMeasure(const DocumentPtr& document, Cmper partId, StaffCmper staffId, const StaffState& baseline,
-    const std::function<bool(const std::vector<StaffStateChange>& changes)>& callback)
-{
-    std::vector<StaffStateChange> measureChanges;
-    bool stopped = false;
-    iterateStaffStateChanges(document, partId, staffId, baseline, [&](const StaffStateChange& change) {
-        if (!measureChanges.empty() && change.point.measureId != measureChanges.front().point.measureId) {
-            if (!callback(measureChanges)) {
-                stopped = true;
-                return false;
-            }
-            measureChanges.clear();
-        }
-        measureChanges.push_back(change);
-        return true;
-    });
-    if (stopped) {
-        return false;
-    }
-    return measureChanges.empty() || callback(measureChanges);
-}
-
-std::optional<StaffStateChange> foldStaffStateChanges(const std::vector<StaffStateChange>& changes,
-    const std::function<bool(const StaffState& previous, const StaffState& current)>& isCounted, bool& foldsEarlierChanges)
-{
-    foldsEarlierChanges = false;
-    std::optional<StaffStateChange> result;
-    for (const auto& change : changes) {
-        if (!isCounted(change.previous, change.current)) {
-            continue;
-        }
-        if (result) {
-            foldsEarlierChanges = true;
-        } else {
-            result = StaffStateChange{change.point, changes.front().previous, changes.back().current, change.staff};
-        }
-        result->point = change.point;
-        result->staff = change.staff;
-    }
-    return result;
 }
 
 std::vector<music_theory::Pitch> staff_state::Tablature::calcStringPitches(bool includeCapo, bool preferFlats) const

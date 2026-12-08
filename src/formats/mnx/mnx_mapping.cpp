@@ -104,9 +104,27 @@ mnxdom::FractionValue mnxFractionFromSmartShapeEndPoint(const MusxInstance<smart
 {
     // findExact true needed for ottavas. revisit as we add other items.
     if (auto entryInfo = endPoint->calcAssociatedEntry(/*findExact*/ true)) {
-        return mnxFractionFromFraction(entryInfo->elapsedDuration);
+        return mnxFractionFromFraction(entryInfo.calcGlobalElapsedDuration());
     }
-    return mnxFractionFromFraction(endPoint->calcPosition());
+    return mnxFractionFromFraction(endPoint->calcGlobalPosition());
+}
+
+mnxdom::FractionValue mnxFractionFromStaffPosition(
+    const MusxInstance<others::Measure>& measure, StaffCmper staffId, const musx::util::Fraction& staffPosition)
+{
+    ASSERT_IF (!measure) {
+        throw std::logic_error("A position in staff " + std::to_string(staffId) + "'s time needs its measure to convert to MNX.");
+    }
+    return mnxFractionFromFraction(staffPosition * measure->calcTimeStretch(staffId));
+}
+
+musx::util::Fraction calcExpressionMeasurePosition(const MusxInstance<others::MeasureExprAssign>& assignment)
+{
+    const auto measure = assignment->getDocument()->getOthers()->get<others::Measure>(assignment->getRequestedPartId(), assignment->getCmper());
+    ASSERT_IF (!measure) {
+        throw std::logic_error("Expression assignment in measure " + std::to_string(assignment->getCmper()) + " has no measure.");
+    }
+    return musx::util::Fraction::fromEdu(assignment->eduPosition) * measure->calcTimeStretch(assignment->calcAssignedStaffId(false));
 }
 
 int mnxStaffPosition(const MusxInstance<others::Staff>& staff, int musxStaffPosition)

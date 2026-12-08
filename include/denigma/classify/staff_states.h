@@ -106,6 +106,8 @@ struct StaffState
     bool showNames{true};
     /// Tablature settings, present when the staff is drawn as tablature.
     std::optional<staff_state::Tablature> tablature;
+    /// How Force Hide Staff shows or hides the staff in the part, as `others::Staff::calcVisibility` reports.
+    musx::dom::StaffVisibility visibility{musx::dom::StaffVisibility::Show};
 
     bool operator==(const StaffState&) const = default;
 };
@@ -122,8 +124,7 @@ struct StaffStateChange
     musx::dom::MusicPoint point;
     /// State before the change: the previously reported state, or the caller's baseline.
     StaffState previous;
-    /// State from #point onward. At least one member differs from #previous, except in a change from
-    /// #foldStaffStateChanges whose folded changes cancel out.
+    /// State from #point onward. At least one member differs from #previous.
     StaffState current;
     /// Effective staff at #point.
     musx::dom::MusxInstance<musx::dom::others::StaffComposite> staff;
@@ -153,35 +154,6 @@ StaffState calcStaffState(
 /// @throws std::invalid_argument if @p partId has no staff @p staffId.
 bool iterateStaffStateChanges(const musx::dom::DocumentPtr& document, musx::dom::Cmper partId, musx::dom::StaffCmper staffId,
     const StaffState& baseline, const std::function<bool(const StaffStateChange&)>& callback);
-
-/// Reports, in order, the changes in the effective state of a staff, one measure at a time.
-///
-/// The changes are those #iterateStaffStateChanges reports, batched by the measure they occur in.
-/// @param document The source document.
-/// @param partId The part whose staff styles and systems apply.
-/// @param staffId The staff.
-/// @param baseline State the caller already holds before the first measure.
-/// @param callback Called once per measure that has a change, with its changes in order. Return
-/// false to stop the walk.
-/// @return True if every measure was reported. False if @p callback stopped the walk.
-/// @throws std::invalid_argument if @p partId has no staff @p staffId.
-bool iterateStaffStateChangesByMeasure(const musx::dom::DocumentPtr& document, musx::dom::Cmper partId, musx::dom::StaffCmper staffId,
-    const StaffState& baseline, const std::function<bool(const std::vector<StaffStateChange>& changes)>& callback);
-
-/// Folds consecutive changes, such as one measure's from #iterateStaffStateChangesByMeasure, into
-/// one, for a consumer that can record at most one change in that span.
-///
-/// Every change advances the folded state, but only one that @p isCounted accepts moves its location.
-/// The folded change is located at the last counted change, with the effective staff there, the state
-/// before the first change as its `previous`, and the state after the last change as its `current`.
-/// When the changes cancel out, `previous` and `current` are equal.
-/// @param changes The changes, in order.
-/// @param isCounted Given the states before and after one change, reports whether the change counts.
-/// @param[out] foldsEarlierChanges Set to whether more than one change counts, so that the earlier
-/// ones are not at their own locations.
-/// @return The folded change, or std::nullopt if no change counts.
-std::optional<StaffStateChange> foldStaffStateChanges(const std::vector<StaffStateChange>& changes,
-    const std::function<bool(const StaffState& previous, const StaffState& current)>& isCounted, bool& foldsEarlierChanges);
 
 } // namespace classify
 } // namespace denigma

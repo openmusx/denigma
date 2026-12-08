@@ -54,6 +54,20 @@ mnxdom::FractionValue mnxFractionFromFraction(const musx::util::Fraction& fracti
 mnxdom::FractionValue mnxFractionFromEdu(Edu eduValue);
 mnxdom::FractionValue mnxFractionFromSmartShapeEndPoint(const MusxInstance<smartshape::EndPoint>& smartShape);
 
+/// @brief Converts a position in a staff's own time to an MNX position, which is in the measure's time.
+/// @param measure The measure the position is in.
+/// @param staffId The staff whose time the position is in.
+/// @param staffPosition The position, as a fraction of a whole note in the staff's time.
+/// @throws std::logic_error if @p measure is null.
+mnxdom::FractionValue mnxFractionFromStaffPosition(
+    const MusxInstance<others::Measure>& measure, StaffCmper staffId, const musx::util::Fraction& staffPosition);
+
+/// @brief Calculates the position of an expression in the measure's time.
+///
+/// An expression is located in the time of the staff it is assigned to.
+/// @throws std::logic_error if the expression's measure does not exist.
+musx::util::Fraction calcExpressionMeasurePosition(const MusxInstance<others::MeasureExprAssign>& assignment);
+
 int mnxStaffPosition(const MusxInstance<others::Staff>& staff, int musxStaffPosition);
 
 mnxdom::MultiStaffPlacement mnxMultiStaffPlacementFromVerticalPlacement(const std::optional<int>& mnxStaffNumber, VerticalPlacement placement);

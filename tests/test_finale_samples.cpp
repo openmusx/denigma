@@ -157,7 +157,7 @@ using StringAndFret = std::pair<int, int>;
 void collectMusicXmlTablature(const mx::api::ScoreData& score, std::string_view sample, std::multiset<StringAndFret>& result)
 {
     for (const auto& part : score.parts) {
-        if (part.measures.empty() || part.measures.front().staves.empty() || part.measures.front().staves.front().staffTunings.empty()) {
+        if (part.measures.empty() || part.measures.front().staves.empty() || denigma::test::musicxml::staffDetailsAtMeasureEnd(part.measures.front().staves.front()).staffTunings.empty()) {
             continue;
         }
         const int transposition = part.transposition ? part.transposition->chromatic : 0;
@@ -166,14 +166,15 @@ void collectMusicXmlTablature(const mx::api::ScoreData& score, std::string_view 
         int capo = 0;
         for (size_t measureIndex = 0; measureIndex < part.measures.size(); ++measureIndex) {
             const auto& staff = part.measures[measureIndex].staves.front();
-            if (staff.staffLines > 0) {
-                staffLines = staff.staffLines;
+            const auto staffDetails = denigma::test::musicxml::staffDetailsAtMeasureEnd(staff);
+            if (staffDetails.staffLines.value_or(0) > 0) {
+                staffLines = *staffDetails.staffLines;
             }
-            for (const auto& tuning : staff.staffTunings) {
+            for (const auto& tuning : staffDetails.staffTunings) {
                 lineKeys[tuning.line] = midiKey(int(tuning.tuningStep), tuning.tuningAlter, tuning.tuningOctave);
             }
-            if (staff.capo) {
-                capo = *staff.capo;
+            if (staffDetails.capo) {
+                capo = *staffDetails.capo;
             }
             for (const auto& [voiceNumber, voice] : staff.voices) {
                 for (const auto& note : voice.notes) {
@@ -796,6 +797,7 @@ TEST(FinaleSamples, TablatureLettersExportToMusicXml)
     const auto& staff = score->parts.front().measures.front().staves.front();
     ASSERT_FALSE(staff.clefs.empty());
     EXPECT_EQ(staff.clefs.front().symbol, mx::api::ClefSymbol::tab);
-    EXPECT_EQ(staff.staffTunings.size(), 6u);
-    EXPECT_EQ(staff.showFrets, mx::api::ShowFrets::letters);
+    const auto staffDetails = denigma::test::musicxml::staffDetailsAtMeasureEnd(staff);
+    EXPECT_EQ(staffDetails.staffTunings.size(), 6u);
+    EXPECT_EQ(staffDetails.showFrets, mx::api::ShowFrets::letters);
 }

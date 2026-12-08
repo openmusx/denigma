@@ -134,6 +134,16 @@ A kit note inherits its component's notehead, and a pitched note the reader's de
 
 A kit component's id combines the percussion map with the note type, because the staff position and noteheads belong to the map: two maps in one part can place or draw the same instrument differently, and a kit note can override neither. Components from different maps share their name and sound, so playback identity is unchanged.
 
+## Measure time
+
+### Every position is in the measure's time
+
+MNX gives a measure one time signature, shared by every part, so a position in a measure means the same moment in every part. Denigma writes every position in that time. musxdom gives many positions in the time of the staff they belong to: clef changes, staff style assignments (and with them staff and string configs), expressions and dynamics, and measure text. `mnxFractionFromStaffPosition` and `calcExpressionMeasurePosition` convert them with `others::Measure::calcTimeStretch`. Positions musxdom already gives in the measure's time, such as `smartshape::EndPoint::calcGlobalPosition`, an entry's `calcGlobalElapsedDuration`, and a Tempo tool change, are written as they are.
+
+A staff with an independent time signature cannot keep its own meter in MNX. In a measure where that meter's length differs from the measure's, each of the staff's sequences is wrapped in one tuplet that fits the staff's length into the measure's: a 6/8 staff in a 2/4 measure becomes 3 quarters in the time of a half. The tuplet draws no bracket, number, or value, because Finale shows none. This is the same tuplet Finale users enter by hand to fake an independent time signature (a display-only time signature over a hidden measure-long tuplet), and the two scale their notes alike. Its notes then land in the measure's time with the positions converted above, and the measure validates. The staff's own time signature is not written, since MNX has nowhere to put it; the global measure carries the score's.
+
+Revisit this when MNX supports a time signature per part. A staff could then keep its own meter without the tuplet, and its positions would be written in its own time.
+
 ## Sequences
 
 ### An empty staff measure is written as a full-measure rest

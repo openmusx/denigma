@@ -163,7 +163,10 @@ mx::api::DirectionData createExpressionDirection(const MusicXmlMusxMapping& cont
     const MusxInstance<others::MeasureExprAssign>& assignment, VerticalPlacement placement, bool isStaffValueSpecified = true)
 {
     auto direction = mx::api::DirectionData{};
-    direction.tickTimePosition = context.timing.calcNearestMusicXmlDivisions(Fraction::fromEdu(assignment->eduPosition));
+    // An expression is located in the time of the staff it is assigned to.
+    const auto musxMeasure = context.document->getOthers()->get<others::Measure>(assignment->getRequestedPartId(), assignment->getCmper());
+    direction.tickTimePosition =
+        context.timing.calcNearestMusicXmlDivisionsForStaff(musxMeasure, assignment->calcAssignedStaffId(false), Fraction::fromEdu(assignment->eduPosition));
     direction.placement = enumConvert<mx::api::Placement>(placement);
     // A Finale TOP assignment draws the expression on the top staff of every system rather than on
     // one part, which is what MusicXML system="only-top" means. The staff value is left off to match.

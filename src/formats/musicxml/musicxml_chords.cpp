@@ -177,7 +177,7 @@ void processChords(MusicXmlMusxMapping& context, mx::api::StaffData& staff, cons
         }
 
         auto direction = mx::api::DirectionData{};
-        direction.tickTimePosition = context.timing.calcNearestMusicXmlDivisions(position);
+        direction.tickTimePosition = context.timing.calcNearestMusicXmlDivisionsForStaff(musxMeasure, staffId, position);
 
         // <harmony> requires a root, so a chord that hides its root shows only printed text. Its
         // visible suffix becomes words; see the unrepresentable-chord entry in design-decisions.md.

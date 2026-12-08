@@ -177,7 +177,8 @@ static std::optional<ClefIndex> createClef(const MnxMusxMappingPtr& context, mnx
     if (clefSign) {
         auto mnxClef = mnxMeasure.ensure_clefs().append(clefSign.value(), staffPosition, mnxdom::OttavaAmountOrZero(octave));
         if (location) {
-            mnxClef.ensure_position(mnxFractionFromFraction(location));
+            const auto musxMeasure = musxStaff->getDocument()->getOthers()->get<others::Measure>(musxStaff->getRequestedPartId(), measure);
+            mnxClef.ensure_position(mnxFractionFromStaffPosition(musxMeasure, musxStaff->getCmper(), location));
         }
         // MNX defines showOctave only for a transposing clef, so it is left out of any other.
         if (octave != 0) {
@@ -471,7 +472,8 @@ static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnx
         const auto writeStaffConfig = [&](const classify::StaffStateChange& change) {
             auto mnxStaffConfig = mnxMeasures.at(static_cast<size_t>(change.point.measureId - 1)).ensure_staffConfigs().append();
             if (change.point.position) {
-                mnxStaffConfig.ensure_position(mnxFractionFromFraction(change.point.position));
+                const auto musxMeasure = context->document->getOthers()->get<others::Measure>(SCORE_PARTID, change.point.measureId);
+                mnxStaffConfig.ensure_position(mnxFractionFromStaffPosition(musxMeasure, staffCmper, change.point.position));
             }
             if (staffNumber) {
                 mnxStaffConfig.set_staff(staffNumber.value());
@@ -509,7 +511,7 @@ static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnx
             const bool preferFlats = musxMeasure && classify::calcKeyPrefersFlats(musxMeasure, staffCmper);
             auto stringConfig = mnxMeasures.at(static_cast<size_t>(change.point.measureId - 1)).ensure_stringConfigs().append();
             if (change.point.position) {
-                stringConfig.ensure_position(mnxFractionFromFraction(change.point.position));
+                stringConfig.ensure_position(mnxFractionFromStaffPosition(musxMeasure, staffCmper, change.point.position));
             }
             for (const auto& pitch : tablature->calcStringPitches(/*includeCapo*/ true, preferFlats)) {
                 stringConfig.config().strings().append(

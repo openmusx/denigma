@@ -21,10 +21,13 @@
  */
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <map>
 #include <span>
 #include <sstream>
 #include <string>
+#include <algorithm>
 #include <vector>
 
 #include "core/denigma.h"
@@ -381,6 +384,133 @@ TEST(MnxParts, MeasureRepeatCounters)
         // The fixture's counters sit above the staff.
         EXPECT_EQ(counter->placement(), mnx::MultiStaffPlacement::Above) << label;
     }
+}
+
+namespace {
+
+/// The length of an MNX note value quantity, as a fraction of a whole note.
+musx::util::Fraction quantityLength(const nlohmann::json& quantity)
+{
+    static const std::map<std::string, int> wholesPerBase = {{"breve", -2}, {"whole", 1}, {"half", 2}, {"quarter", 4}, {"eighth", 8}, {"16th", 16}, {"32nd", 32}};
+    const int divisor = wholesPerBase.at(quantity["duration"]["base"].get<std::string>());
+    musx::util::Fraction value = divisor < 0 ? musx::util::Fraction(-divisor) : musx::util::Fraction(1, divisor);
+    musx::util::Fraction dotValue = value;
+    for (int dot = 0; dot < quantity["duration"].value("dots", 0); dot++) {
+        dotValue /= 2;
+        value += dotValue;
+    }
+    return value * quantity.value("multiple", 1);
+}
+
+/// The factor by which a tuplet scales its content.
+musx::util::Fraction tupletScale(const nlohmann::json& tuplet)
+{
+    return quantityLength(tuplet["outer"]) / quantityLength(tuplet["inner"]);
+}
+
+} // namespace
+
+TEST(MnxParts, StaffPositionsAreInMeasureTime)
+{
+    setupTestDataPaths();
+    std::filesystem::path inputPath;
+    copyInputToOutput("indtime_clefchange.musx", inputPath);
+    ArgList args = {DENIGMA_NAME, "export", pathString(inputPath), "--mnx"};
+    checkStderr({"Processing", pathString(inputPath.filename()), "!validation error"},
+        [&]() { EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0) << "export to mnx: " << pathString(inputPath); });
+
+    nlohmann::json mnx;
+    openJson(inputPath.parent_path() / "indtime_clefchange.mnx", mnx);
+    const auto& measures = mnx["parts"][1]["measures"];
+    ASSERT_GE(measures.size(), 3u);
+    const auto fraction = [](const nlohmann::json& position) {
+        return musx::util::Fraction(position["fraction"][0].get<int>(), position["fraction"][1].get<int>());
+    };
+
+    // The 6/8 staff's entries go in an invisible tuplet that fits its 3 quarters into the 2/4 measure's 2.
+    for (size_t index = 1; index <= 2; index++) {
+        const auto& content = measures[index]["sequences"][0]["content"];
+        ASSERT_EQ(content.size(), 1u) << "measure " << index + 1;
+        const auto& tuplet = content[0];
+        EXPECT_EQ(tuplet["type"], "tuplet");
+        EXPECT_EQ(quantityLength(tuplet["inner"]), musx::util::Fraction(3, 4));
+        EXPECT_EQ(quantityLength(tuplet["outer"]), musx::util::Fraction(1, 2));
+        EXPECT_EQ(tuplet["bracket"], "no");
+        EXPECT_EQ(tuplet.value("showNumber", "noNumber"), "noNumber");
+        EXPECT_EQ(tuplet.value("showValue", "noNumber"), "noNumber");
+        EXPECT_FALSE(tuplet.contains("placement"));
+    }
+
+    // The 6/8 staff's positions are its own (3072 Edus to the measure) scaled into the 2/4 measure (2048 Edus).
+    // Measure 2: one line from staff Edu 512 to 2048.
+    const auto& staffConfigs = measures[1]["staffConfigs"];
+    ASSERT_EQ(staffConfigs.size(), 2u);
+    EXPECT_EQ(fraction(staffConfigs[0]["position"]), musx::util::Fraction(1, 12));
+    EXPECT_EQ(fraction(staffConfigs[1]["position"]), musx::util::Fraction(1, 3));
+    // Measure 3: a clef and a dynamic at staff Edu 1024, an expression at 1536, and measure text at 2156.
+    ASSERT_EQ(measures[2]["clefs"].size(), 1u);
+    EXPECT_EQ(fraction(measures[2]["clefs"][0]["position"]), musx::util::Fraction(1, 6));
+    ASSERT_EQ(measures[2]["dynamics"].size(), 1u);
+    EXPECT_EQ(fraction(measures[2]["dynamics"][0]["position"]), musx::util::Fraction(1, 6));
+    std::vector<musx::util::Fraction> textPositions;
+    for (const auto& text : measures[2]["text"]) {
+        textPositions.push_back(fraction(text["position"]));
+    }
+    std::sort(textPositions.begin(), textPositions.end());
+    EXPECT_EQ(textPositions, (std::vector<musx::util::Fraction>{musx::util::Fraction(1, 4), musx::util::Fraction::fromEdu(2156) * musx::util::Fraction(2, 3)}));
+}
+
+TEST(MnxParts, IndependentTimeMatchesHiddenMeasureTuplet)
+{
+    setupTestDataPaths();
+    std::filesystem::path inputPath;
+    copyInputToOutput("indtime_fake2real.musx", inputPath);
+    ArgList args = {DENIGMA_NAME, "export", pathString(inputPath), "--mnx"};
+    checkStderr({"Processing", pathString(inputPath.filename()), "!validation error"},
+        [&]() { EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0) << "export to mnx: " << pathString(inputPath); });
+
+    nlohmann::json mnx;
+    openJson(inputPath.parent_path() / "indtime_fake2real.mnx", mnx);
+    const auto& measures = mnx["parts"][1]["measures"];
+    ASSERT_EQ(measures.size(), 2u);
+
+    // Measure 1 is 4/4 with a 12/8 display time signature and a hidden tuplet of 4 dotted quarters in the time of 4 quarters.
+    // Measure 2 is a real 12/8. Both should export as the same music.
+    const std::function<nlohmann::json(const nlohmann::json&)> withoutIds = [&](const nlohmann::json& value) {
+        if (value.is_object()) {
+            nlohmann::json result = nlohmann::json::object();
+            for (const auto& [key, member] : value.items()) {
+                if (key != "id") {
+                    result[key] = withoutIds(member);
+                }
+            }
+            return result;
+        }
+        if (value.is_array()) {
+            nlohmann::json result = nlohmann::json::array();
+            for (const auto& member : value) {
+                result.push_back(withoutIds(member));
+            }
+            return result;
+        }
+        return value;
+    };
+    // The two tuplets may state their ratios in different note values, so they are compared by the factor they scale by.
+    auto first = withoutIds(measures[0]["sequences"]);
+    auto second = withoutIds(measures[1]["sequences"]);
+    ASSERT_EQ(first.size(), 1u);
+    ASSERT_EQ(second.size(), 1u);
+    auto& firstTuplet = first[0]["content"][0];
+    auto& secondTuplet = second[0]["content"][0];
+    ASSERT_EQ(firstTuplet["type"], "tuplet");
+    ASSERT_EQ(secondTuplet["type"], "tuplet");
+    EXPECT_EQ(tupletScale(firstTuplet), tupletScale(secondTuplet));
+    EXPECT_EQ(tupletScale(firstTuplet), musx::util::Fraction(2, 3));
+    for (auto* tuplet : {&firstTuplet, &secondTuplet}) {
+        tuplet->erase("inner");
+        tuplet->erase("outer");
+    }
+    EXPECT_EQ(first, second) << first.dump(4) << "\n" << second.dump(4);
 }
 
 TEST(MnxParts, DynamicAccentAffixes)

@@ -233,17 +233,13 @@ struct ExpectedTime
 /// @brief Verifies the `time` object of each global measure. A `std::nullopt` entry means the measure
 /// carries the previous measure's time signature forward and must not emit a `time` object of its own.
 /// @param expectCleanValidation Pass false for a document with a known, unrelated semantic validation error.
-void checkGlobalTimes(const std::string& fileName, const std::vector<std::optional<ExpectedTime>>& expected, bool expectCleanValidation = true)
+void checkGlobalTimes(const std::string& fileName, const std::vector<std::optional<ExpectedTime>>& expected)
 {
     setupTestDataPaths();
     std::filesystem::path inputPath;
     copyInputToOutput(fileName + ".musx", inputPath);
     ArgList args = {DENIGMA_NAME, "export", pathString(inputPath), "--mnx"};
-    std::vector<std::string> expectedMessages = {"Processing", pathString(inputPath.filename())};
-    if (expectCleanValidation) {
-        expectedMessages.emplace_back("!validation error");
-    }
-    checkStderr(expectedMessages, [&]() { EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0) << "export to mnx: " << pathString(inputPath); });
+    checkStderr({"Processing", pathString(inputPath.filename()), "!validation error"}, [&]() { EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0) << "export to mnx: " << pathString(inputPath); });
 
     auto displayName = [](const std::optional<mnxdom::TimeSignatureDisplay>& display) -> std::string {
         if (!display) {
@@ -282,16 +278,14 @@ TEST(MnxGlobal, TimeSignatureDisplaySymbols)
     //
     // MNX gives a measure exactly one time signature, shared by every part, so it cannot represent the
     // independent (per-staff) time signatures this document uses. The expectations below are therefore all
-    // score-level meters, and the export emits a semantic validation error unrelated to time signature
-    // display: entries on a staff with its own meter overfill the global measure duration.
+    // score-level meters. A staff with its own meter is fitted into them with an invisible tuplet.
     checkGlobalTimes("timesigs_independent",
         {ExpectedTime{4, Unit::Quarter, std::nullopt},  // 4/4, but common time is not abbreviated document-wide
             std::nullopt, ExpectedTime{3, Unit::Quarter, std::nullopt}, std::nullopt, std::nullopt,
             ExpectedTime{4, Unit::Quarter, Display::Common}, // abbreviated 4/4 display time signature
             ExpectedTime{2, Unit::Half, Display::Cut},       // 2/2 abbreviated by the document-wide cut time option
             ExpectedTime{6, Unit::Eighth, std::nullopt},     // 2/4 display time signature: not representable in MNX
-            ExpectedTime{5, Unit::Eighth, std::nullopt}, std::nullopt, ExpectedTime{3, Unit::Quarter, std::nullopt}, std::nullopt, std::nullopt},
-        /*expectCleanValidation*/ false);
+            ExpectedTime{5, Unit::Eighth, std::nullopt}, std::nullopt, ExpectedTime{3, Unit::Quarter, std::nullopt}, std::nullopt, std::nullopt});
 }
 
 TEST(MnxGlobal, TimeSignatureDisplayNotAbbreviated)

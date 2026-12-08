@@ -86,17 +86,6 @@ std::vector<StaffStateChange> collectChanges(const DocumentPtr& document, StaffC
     return result;
 }
 
-std::vector<std::vector<StaffStateChange>> collectMeasureChanges(const DocumentPtr& document, StaffCmper staffId)
-{
-    std::vector<std::vector<StaffStateChange>> result;
-    const bool completed = iterateStaffStateChangesByMeasure(document, SCORE_PARTID, staffId, {}, [&](const std::vector<StaffStateChange>& changes) {
-        result.push_back(changes);
-        return true;
-    });
-    EXPECT_TRUE(completed);
-    return result;
-}
-
 } // namespace
 
 TEST(StaffStateClassification, DefaultStaffReportsNothing)
@@ -169,62 +158,53 @@ TEST(StaffStateClassification, CallbackCanStopWalk)
     EXPECT_EQ(calls, 1);
 }
 
-TEST(StaffStateClassification, BatchesChangesByMeasure)
+TEST(StaffStateClassification, ReportsForceHideStaffVisibilityForPart)
 {
-    const auto document = makeStaffStyleDocument();
-    const auto measures = collectMeasureChanges(document, 1);
-    ASSERT_EQ(measures.size(), 2u);
-    ASSERT_EQ(measures[0].size(), 2u);
-    EXPECT_EQ(measures[0][0].point, MusicPoint(2, Fraction(1, 2)));
-    EXPECT_EQ(measures[0][1].point, MusicPoint(2, Fraction(3, 4)));
-    ASSERT_EQ(measures[1].size(), 1u);
-    EXPECT_EQ(measures[1][0].point, MusicPoint(3, Fraction(1, 2)));
-}
+    // Staff 1 is hidden in the score only by a style on measure 2. Staff 2 hides itself with a
+    // cutaway everywhere.
+    const std::string xml = R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<finale>
+  <others>
+    <measSpec cmper="1"><beats>4</beats><divbeat>1024</divbeat></measSpec>
+    <measSpec cmper="2"><beats>4</beats><divbeat>1024</divbeat></measSpec>
+    <measSpec cmper="3"><beats>4</beats><divbeat>1024</divbeat></measSpec>
+    <staffSpec cmper="1"><staffLines>5</staffLines><lineSpace>24</lineSpace><hasStyles/></staffSpec>
+    <staffSpec cmper="2"><staffLines>5</staffLines><lineSpace>24</lineSpace><hideMode>cutaway</hideMode></staffSpec>
+    <staffStyle cmper="1">
+      <staffLines>5</staffLines>
+      <lineSpace>24</lineSpace>
+      <hideMode>score</hideMode>
+      <styleName>Hide in score</styleName>
+      <mask><hideStaff/></mask>
+    </staffStyle>
+    <staffStyleAssign cmper="1" inci="0">
+      <style>1</style>
+      <startMeas>2</startMeas>
+      <endMeas>2</endMeas>
+      <endEdu>4095</endEdu>
+    </staffStyleAssign>
+    <partDef cmper="1"><partOrder>1</partOrder><extractPart/></partDef>
+  </others>
+</finale>
+)xml";
+    const std::vector<char> buffer(xml.begin(), xml.end());
+    const auto document = musx::factory::DocumentFactory::create<denigma::MusxReader>(buffer);
 
-TEST(StaffStateClassification, BatchCallbackCanStopWalk)
-{
-    const auto document = makeStaffStyleDocument();
-    int calls = 0;
-    const bool completed = iterateStaffStateChangesByMeasure(document, SCORE_PARTID, 1, {}, [&](const std::vector<StaffStateChange>&) {
-        ++calls;
-        return false;
-    });
-    EXPECT_FALSE(completed);
-    EXPECT_EQ(calls, 1);
-}
+    const auto scoreChanges = collectChanges(document, 1);
+    ASSERT_EQ(scoreChanges.size(), 2u);
+    EXPECT_EQ(scoreChanges[0].point, MusicPoint(2, Fraction{}));
+    EXPECT_EQ(scoreChanges[0].current.visibility, StaffVisibility::Hide);
+    EXPECT_EQ(scoreChanges[1].point, MusicPoint(3, Fraction{}));
+    EXPECT_EQ(scoreChanges[1].current.visibility, StaffVisibility::Show);
 
-TEST(StaffStateClassification, FoldsMeasureChanges)
-{
-    const auto document = makeStaffStyleDocument();
-    const auto measures = collectMeasureChanges(document, 1);
-    ASSERT_EQ(measures.size(), 2u);
-    const auto linesChanged = [](const StaffState& previous, const StaffState& current) { return previous.numberOfLines != current.numberOfLines; };
+    // A linked part does not hide a staff that only the score hides.
+    EXPECT_EQ(calcStaffState(document, 1, 1, MusicPoint(2, Fraction{})).visibility, StaffVisibility::Show);
 
-    // Measure 2 starts and ends the style, so its changes cancel out at the last one.
-    bool foldsEarlierChanges = false;
-    const auto measure2 = foldStaffStateChanges(measures[0], linesChanged, foldsEarlierChanges);
-    ASSERT_TRUE(measure2);
-    EXPECT_TRUE(foldsEarlierChanges);
-    EXPECT_EQ(measure2->point, MusicPoint(2, Fraction(3, 4)));
-    EXPECT_EQ(measure2->previous, measure2->current);
-    EXPECT_TRUE(measure2->staff);
-
-    const auto measure3 = foldStaffStateChanges(measures[1], linesChanged, foldsEarlierChanges);
-    ASSERT_TRUE(measure3);
-    EXPECT_FALSE(foldsEarlierChanges);
-    EXPECT_EQ(measure3->point, MusicPoint(3, Fraction(1, 2)));
-    EXPECT_EQ(measure3->previous.numberOfLines, 5);
-    EXPECT_EQ(measure3->current.numberOfLines, 1);
-}
-
-TEST(StaffStateClassification, FoldSkipsUncountedChanges)
-{
-    const auto document = makeStaffStyleDocument();
-    const auto measures = collectMeasureChanges(document, 1);
-    ASSERT_FALSE(measures.empty());
-    bool foldsEarlierChanges = true;
-    EXPECT_FALSE(foldStaffStateChanges(measures[0], [](const StaffState&, const StaffState&) { return false; }, foldsEarlierChanges));
-    EXPECT_FALSE(foldsEarlierChanges);
+    const auto ownSettingChanges = collectChanges(document, 2);
+    ASSERT_EQ(ownSettingChanges.size(), 1u);
+    EXPECT_EQ(ownSettingChanges[0].point, MusicPoint(1, Fraction{}));
+    EXPECT_EQ(ownSettingChanges[0].current.visibility, StaffVisibility::Cutaway);
+    EXPECT_EQ(calcStaffState(document, 1, 2, MusicPoint(2, Fraction{})).visibility, StaffVisibility::Cutaway);
 }
 
 TEST(StaffStateClassification, ReportsForcedClefAndNames)
