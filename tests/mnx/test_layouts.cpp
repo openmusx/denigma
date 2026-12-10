@@ -401,9 +401,7 @@ TEST(MnxLayouts, GroupKeepsRemainingStavesWhenSystemHidesItsFirstStaff)
     nlohmann::json mnx;
     openJson(inputPath.parent_path() / "tempo_varied_staves.mnx", mnx);
     ASSERT_TRUE(mnx["layouts"].is_array());
-    const auto layoutIt = std::find_if(mnx["layouts"].begin(), mnx["layouts"].end(), [](const auto& layout) {
-        return layout["id"] == "S0-Sys2";
-    });
+    const auto layoutIt = std::find_if(mnx["layouts"].begin(), mnx["layouts"].end(), [](const auto& layout) { return layout["id"] == "S0-Sys2"; });
     ASSERT_NE(layoutIt, mnx["layouts"].end());
 
     // The second system hides the first four staves of the woodwind bracket (P1-P14). The bracket
