@@ -1186,8 +1186,8 @@ TEST(MnxGapReport, StaffScalingIsAGapOnEveryScaledLayoutStaff)
         EXPECT_FALSE(gap.contains("position"));
         EXPECT_FALSE(gap["staffState"].contains("from"));
         EXPECT_EQ(gap["staffState"]["staffScaling"], fractionJson(4, 5));
-        scaledAnchors.push_back(gap["anchor"]);
-        EXPECT_NE(std::find(layoutStaffIds.begin(), layoutStaffIds.end(), gap["anchor"]), layoutStaffIds.end()) << gap["anchor"];
+        scaledAnchors.push_back(gap["anchor"].get<std::string>());
+        EXPECT_NE(std::find(layoutStaffIds.begin(), layoutStaffIds.end(), gap["anchor"].get<std::string>()), layoutStaffIds.end()) << gap["anchor"];
     }
     EXPECT_EQ(scaledAnchors, (std::vector<std::string>{"S0-Sys1.s1", "S0-Sys1.s2"}));
 }
@@ -1261,7 +1261,7 @@ TEST(MnxGapReport, LinkedPartLayoutsReportTheirOwnStaffSettings)
         if (gap["staffState"].contains("visibility")) {
             EXPECT_EQ(gap["staffState"]["visibility"], "cutaway") << gap["anchor"];
             EXPECT_FALSE(gap["staffState"].contains("from")) << gap["anchor"];
-            anchors.push_back(gap["anchor"]);
+            anchors.push_back(gap["anchor"].get<std::string>());
         }
     }
     EXPECT_NE(std::find(expectedAnchors.begin(), expectedAnchors.end(), "S1-Sys1.s1"), expectedAnchors.end());
@@ -1302,7 +1302,7 @@ TEST(MnxGapReport, StaffLineSettingsAreGapsWhereTheyChange)
     std::map<std::string, nlohmann::json> omittedByMeasure;
     for (const auto& gap : staffStateGaps(report)) {
         if (gap["staffState"].contains("omittedLinePositions")) {
-            omittedByMeasure[gap["anchor"]] = gap["staffState"]["omittedLinePositions"];
+            omittedByMeasure[gap["anchor"].get<std::string>()] = gap["staffState"]["omittedLinePositions"];
         }
     }
     ASSERT_EQ(omittedByMeasure.size(), 3u);
