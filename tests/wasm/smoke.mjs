@@ -286,7 +286,7 @@ withInput(chordInput, 'chords.musx', (dataPointer, namePointer) => {
       throw new Error(`MNX output declares schema ${mnxDocument.mnx.version}; the module reports ${mnxSchemaVersion}.`);
     }
     const report = gapReport(result);
-    if (report.schemaVersion !== 7) {
+    if (report.schemaVersion !== 8) {
       throw new Error('Chord gap report has invalid envelope metadata.');
     }
     const chordGaps = report.gaps.filter((gap) => gap.type === 'chord-symbol');

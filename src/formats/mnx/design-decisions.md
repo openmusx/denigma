@@ -190,6 +190,10 @@ A clef with `ShowClefMode::Never`, or with `WhenNeeded` on a staff that hides cl
 
 `lines` defaults to 5, so a staff config that returns a staff to five lines could omit it. It is written anyway, departing from the exporter's usual preference for omitting defaults. A config exists only where the count changes, so one that returns to five lines records a real change, and stating the count makes that change explicit rather than leaving it implied by the schema default. A staff that has five lines from the start gets no staff config at all.
 
+### Staff settings a staff config cannot carry are gaps
+
+A staff config carries only the line count. A staff's line spacing, the lines a custom staff leaves out between its top and bottom lines, and hidden staff lines are reported as `staff-state` gaps where they change, in the same walk that writes the staff configs. Staff scaling and Force Hide Staff visibility are layout features, so they are reported on layout staves instead; see the next section and the gap report's design decisions.
+
 ## Tablature
 
 ### String configs include the capo
@@ -231,6 +235,10 @@ Each system layout belongs to one Finale system, which shows either full or abbr
 ### A group stays a group on a system that shows one of its staves
 
 A system that hides all but one staff of a group still draws the group's name and, when the bracket shows on a single staff, its bracket. The layout writes a group around that staff rather than a staff carrying the group's name. Finale positions group names separately from staff names, so whether the two coincide depends on the document's settings. MNX layouts carry no label positions, so where a group's label goes is the reader's choice. A staff could not hold both names when the remaining staff shows its own, nor a group's barline style.
+
+### Every layout staff has an id
+
+A layout staff's id is its layout's id followed by `.s<staff>`, the Finale staff it draws, so it records the staff's provenance as other ids do. Every layout staff gets one, in the scroll view too, whether or not a gap report is requested, so a gap can be anchored to the staff whose scaling or visibility MNX cannot carry.
 
 ## Schema items not exported
 

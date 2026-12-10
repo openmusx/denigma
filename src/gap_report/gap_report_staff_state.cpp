@@ -1,0 +1,65 @@
+/*
+ * Copyright (C) 2026, Robert Patterson
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+#include "gap_report_json.h"
+
+namespace denigma {
+namespace gap_report {
+
+namespace {
+
+std::string_view staffVisibilityName(musx::dom::StaffVisibility visibility)
+{
+    switch (visibility) {
+    case musx::dom::StaffVisibility::Show: return "show";
+    case musx::dom::StaffVisibility::Hide: return "hide";
+    case musx::dom::StaffVisibility::Cutaway: return "cutaway";
+    }
+    return "unknown";
+}
+
+} // namespace
+
+json staffStateJson(const classify::StaffStateGap& gap)
+{
+    using Member = classify::StaffStateGap::Member;
+    const auto& state = gap.state;
+    json result = json::object();
+    // Every listed member is written, even at its default, because a return to the default is a change.
+    for (const Member member : gap.members) {
+        switch (member) {
+        case Member::StaffScaling:
+            result["staffScaling"] = {
+                {"numerator", state.staffScaling.numerator()},
+                {"denominator", state.staffScaling.denominator()},
+            };
+            break;
+        case Member::LineSpace: result["lineSpace"] = state.lineSpace; break;
+        case Member::OmittedLinePositions: result["omittedLinePositions"] = state.omittedLinePositions; break;
+        case Member::HideStaffLines: result["hideStaffLines"] = state.hideStaffLines; break;
+        case Member::Visibility: result["visibility"] = staffVisibilityName(state.visibility); break;
+        }
+    }
+    return result;
+}
+
+} // namespace gap_report
+} // namespace denigma

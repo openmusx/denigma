@@ -54,6 +54,8 @@ A consumer of the report has the converted document and nothing else. A Finale r
 
 The ids the exporters write (`ev<entry>`, `ev<entry>n<note>`, `<part>.m<cmper>`) derive from Finale identity, so they are stable across runs and across unrelated exporter changes, and the same id names the same entity in every target format. A JSON pointer was rejected as an anchor: it breaks as soon as a consumer inserts into the document, and it makes reference fixtures shift whenever the exporter emits a new element kind. Any object that needs an id for anchoring gets one derived the same way, added to `element_ids`, not minted in an exporter.
 
+MNX layout ids are the exception: `calcSystemLayoutId` and `calcLayoutStaffId` live in the MNX exporter (`mnx.h`). They derive from Finale identity like the others (the linked part, the system or scroll view, and the staff), but they name objects only MNX has, so no other target shares them.
+
 An id records Finale provenance, not target semantics; the semantics are already in the target document. An object derived from a measure-expression assignment is therefore `m<cmper>.textExp<def>.inci<n>` (or `shapeExp`), whatever the target made of it, and one derived from a Tempo Tool record is `m<cmper>.tempoDef.inci<n>`. A staff-list group, which is several assignments for one marking, takes the inci of the member that names the group (see `classify::ExpressionAssignmentGroup`).
 
 A target object with no Finale counterpart has no provenance to derive an id from, and a counter is the only choice. The MNX part is one: Finale has no part entity (a Finale "part" is a linked part, which MNX writes as a score), an MNX part is one per instrument or per split instrument, and multi-instrument performers will make it a collection of such parts. Its id (`P1`, `P2`, …) is therefore numbered in the order the exporter writes parts, and it can change when an option such as instrument splitting changes which parts are written. Ids built on a part id, such as `<part>.m<cmper>`, are stable only as far as the part id is. Such an id is minted by the exporter, never derived elsewhere from Finale identity.
@@ -123,6 +125,28 @@ Version 6 adds the `spanning-enclosure` articulation payload, one end of an encl
 ### Report schema version 7
 
 Version 7 adds the `tablature` payload, the tablature settings of a staff written where they take effect, and the `clef` payload, a clef the target cannot write.
+
+### Report schema version 8
+
+Version 8 adds the `staff-state` payload, the staff settings a target cannot carry, and its optional `from`. It coincides with MNX layout staves carrying ids, which `staff-state` gaps on layout staves name.
+
+### A staff setting the target cannot carry is a gap
+
+The payload is `classify::StaffState`, the staff state the exporters already walk, with the list of its members the target lost (`classify::StaffStateGap`). Only those members are written, each under its `StaffState` name, and each is written even when it returns to its default, because the return is a change:
+
+- `staffScaling`: the staff percent in the system's staff list, as a fraction (`numerator`, `denominator`), 1 being 100%;
+- `lineSpace`: the distance between staff lines, in EVPU (24 for a standard staff);
+- `omittedLinePositions`: the lines a custom staff leaves out between its top and bottom lines, as staff positions relative to Finale's reference line, from top to bottom, as `others::Staff::calcOmittedLinePositions` reports them;
+- `hideStaffLines`: whether every line is hidden while keeping its position;
+- `visibility`: Force Hide Staff, as `show`, `hide` (the staff gives up its space) or `cutaway` (it keeps it).
+
+Which members a target lost, and where each is reported, is the exporter's decision. A new member is reported by adding it to `StaffStateGap::Member`, which the serializer must then name. A staff setting is reported where it takes effect: anchored to the part measure, staff and position for a setting of the staff itself, and to a layout staff for a setting of the layout, as the next entry describes. The `tablature` payload predates this one and keeps its own type.
+
+### Layout features are reported on every layout staff they apply to
+
+Staff scaling and Force Hide visibility belong to the layout: Finale sets scaling for each staff of each system, and a linked part has its own systems and staff styles. An MNX layout inherits nothing from the system before it, so a layout feature is reported on each layout staff it applies to, not only where it changes from the previous system. A staff drawn at 80% on every system has a gap on every system layout. One at 100% and shown has none. The gap is anchored to the layout staff's id, and it states the setting in effect where the system starts.
+
+Visibility can change partway through a system, because a staff style can start or end anywhere in a measure. Each such change is a further gap on the same layout staff, whose `from` is an anchor to the global measure, with the position in the measure's time, saying where in the system the change takes effect. It names no part, because a layout staff can draw more than one part, and which one it draws can change within the system; a position in measure time means the same moment in every part. A return to `show` is reported too, because it ends what came before. A staff a system leaves out of its staff list has no layout staff and nothing to report.
 
 ### A tablature setting is a gap where it takes effect
 

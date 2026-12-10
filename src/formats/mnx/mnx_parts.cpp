@@ -415,6 +415,9 @@ static void createMeasureRepeats(const MnxMusxMappingPtr& context, mnxdom::Part&
 /// checked where its own tuning changes and where a new string config takes effect. Each tablature setting is also a
 /// gap, because MNX has no way to say that a staff is drawn as tablature, nor to carry a capo, fret letters or the
 /// spacing of frets.
+///
+/// When a gap report is requested, the same walk reports the other staff settings MNX cannot carry, and records for
+/// the score's layouts the settings they report.
 static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnxdom::Part& part, mnxdom::Array<mnxdom::part::Measure>& mnxMeasures)
 {
     // The walk starts from what the MNX part already states: the staff-config default of a standard
@@ -451,6 +454,8 @@ static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnx
         bool sharesTuning = true;
         bool hasTablature = false;
         std::vector<int> writtenTuning;
+        // Gaps about the staff itself, not this part's view of it, come from one part's walk only.
+        auto* const staffGaps = isGapOwnerOfStaff(context, staffCmper, part.id_or("")) ? gapCollectorFor(context) : nullptr;
 
         // Notes on a staff other than the first tablature staff carry strings only if it is tuned as the string
         // config in effect wherever it is tablature.
@@ -491,7 +496,7 @@ static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnx
                 return;
             }
             hasTablature = true;
-            if (auto* gaps = gapCollectorFor(context)) {
+            if (auto* gaps = staffGaps) {
                 const auto position = change.point.position ? std::optional<Fraction>(change.point.position) : std::nullopt;
                 if (auto anchor = partMeasureAnchor(context, staffCmper, change.point.measureId, position)) {
                     gaps->add(std::move(*anchor), *tablature, classify::GapExtent::Partial);
@@ -527,6 +532,16 @@ static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnx
             }
             if (change.current.tablature != change.previous.tablature) {
                 processTablature(change);
+            }
+            if (auto* gaps = staffGaps) {
+                auto lost = calcLostStaffStateMembers(change.previous, change.current, /*layoutMembers*/ false);
+                if (!lost.empty()) {
+                    if (auto anchor = staffPointAnchor(context, staffCmper, change.point)) {
+                        gaps->add(std::move(*anchor), classify::StaffStateGap{change.current, std::move(lost), std::nullopt});
+                    }
+                }
+                // The score's layouts take their staff settings from this walk; each linked part's come from its own.
+                recordLayoutStaffStateChange(context, SCORE_PARTID, staffCmper, change);
             }
             return true;
         });

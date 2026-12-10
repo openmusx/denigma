@@ -21,6 +21,7 @@
  */
 #include <algorithm>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <span>
 #include <sstream>
@@ -37,6 +38,7 @@
 #include "denigma/formats/mnx.h"
 #include "denigma/gap_report.h"
 #include "denigma/io/random_access_reader.h"
+#include "formats/enigmaxml/enigmaxml.h"
 #include "test_utils.h"
 
 TEST(MnxGapReport, MusxToMnxJsonReportsChordSymbolGaps)
@@ -1098,4 +1100,232 @@ TEST(MnxGapReport, SpanningEnclosuresAreCompleteGaps)
     expectGap(droppedReport, "ev7", "spanning-enclosure");
     EXPECT_EQ(findGap(droppedReport, "ev13", "articulation"), nullptr);
     EXPECT_EQ(findGap(droppedReport, "ev15", "articulation"), nullptr);
+}
+
+namespace {
+
+/// @brief Converts a fixture to MNX with a gap collector after @p edit changes its EnigmaXML.
+MnxWithGaps convertEditedMusxWithGaps(const std::string& fileName, const std::function<void(std::string&)>& edit, bool splitInstruments = false)
+{
+    std::filesystem::path musxPath;
+    copyInputToOutput(fileName, musxPath);
+    denigma::DenigmaContext denigmaContext(DENIGMA_NAME);
+    denigmaContext.inputFilePath = musxPath;
+    const auto inputData = denigma::formats::enigmaxml::detail::extractMusxInputData(musxPath, denigmaContext);
+    std::string xml(inputData.primaryBuffer.begin(), inputData.primaryBuffer.end());
+    edit(xml);
+
+    denigma::ConverterRegistry registry;
+    denigma::formats::mnx::registerConverters(registry);
+    const auto* converter = registry.find(denigma::FormatId::EnigmaXml, denigma::FormatId::MnxJson);
+    EXPECT_NE(converter, nullptr);
+    std::ostringstream output;
+    denigma::formats::mnx::Options options;
+    options.common.sourceName = fileName;
+    options.common.validate = false;
+    options.splitInstruments = splitInstruments;
+    denigma::classify::GapCollector collector;
+    options.common.gapCollector = &collector;
+    converter->convert(std::as_bytes(std::span<const char>(xml.data(), xml.size())), output, denigma::ConversionRequest{&options});
+    return {nlohmann::json::parse(output.str()), nlohmann::json::parse(denigma::serializeGapReport(collector, {{"denigma", "TEST", "abc123"}, {}}))};
+}
+
+std::vector<nlohmann::json> staffStateGaps(const nlohmann::json& report)
+{
+    std::vector<nlohmann::json> result;
+    for (const auto& gap : report["gaps"]) {
+        if (gap["type"] == "staff-state") {
+            result.push_back(gap);
+        }
+    }
+    return result;
+}
+
+/// @brief The ids of the staves in a layout's content, groups included, in order.
+void collectLayoutStaffIds(const nlohmann::json& content, std::vector<std::string>& ids)
+{
+    for (const auto& item : content) {
+        if (item.value("type", "") == "group") {
+            collectLayoutStaffIds(item["content"], ids);
+        } else {
+            ids.push_back(item.value("id", ""));
+        }
+    }
+}
+
+nlohmann::json fractionJson(int numerator, int denominator)
+{
+    return {{"numerator", numerator}, {"denominator", denominator}};
+}
+
+} // namespace
+
+TEST(MnxGapReport, StaffScalingIsAGapOnEveryScaledLayoutStaff)
+{
+    setupTestDataPaths();
+    const auto [mnx, report] = convertMusxWithGaps("piano3staff.musx");
+
+    // The score's one system reduces its first two staves to 80%. The linked parts keep their staves at 100%, so
+    // their layouts report nothing, and neither does the scroll view, which has no staff-list scaling.
+    std::vector<std::string> layoutStaffIds;
+    for (const auto& layout : mnx["layouts"]) {
+        std::vector<std::string> staffIds;
+        collectLayoutStaffIds(layout["content"], staffIds);
+        for (const auto& staffId : staffIds) {
+            EXPECT_EQ(staffId.rfind(layout["id"].get<std::string>() + ".s", 0), 0u) << staffId;
+        }
+        layoutStaffIds.insert(layoutStaffIds.end(), staffIds.begin(), staffIds.end());
+    }
+    std::vector<std::string> scaledAnchors;
+    for (const auto& gap : staffStateGaps(report)) {
+        if (!gap["staffState"].contains("staffScaling")) {
+            continue;
+        }
+        EXPECT_EQ(gap["extent"], "complete");
+        EXPECT_FALSE(gap.contains("staff"));
+        EXPECT_FALSE(gap.contains("position"));
+        EXPECT_FALSE(gap["staffState"].contains("from"));
+        EXPECT_EQ(gap["staffState"]["staffScaling"], fractionJson(4, 5));
+        scaledAnchors.push_back(gap["anchor"].get<std::string>());
+        EXPECT_NE(std::find(layoutStaffIds.begin(), layoutStaffIds.end(), gap["anchor"].get<std::string>()), layoutStaffIds.end()) << gap["anchor"];
+    }
+    EXPECT_EQ(scaledAnchors, (std::vector<std::string>{"S0-Sys1.s1", "S0-Sys1.s2"}));
+}
+
+TEST(MnxGapReport, ForceHideVisibilityIsAGapOnLayoutStaves)
+{
+    setupTestDataPaths();
+    const auto [mnx, report] = convertMusxWithGaps("staff_styles.musx");
+
+    // Staff 1 is hidden by a cutaway and staff 3 collapses; each style starts and ends partway through a measure of
+    // the one system, so the state at the system's start is followed by the changes within it.
+    struct ExpectedVisibility
+    {
+        std::string anchor;
+        std::string visibility;
+        std::optional<std::string> fromMeasure;
+        std::optional<nlohmann::json> fromPosition;
+    };
+    const std::vector<ExpectedVisibility> expected = {
+        {"S0-Sys1.s1", "cutaway", std::nullopt, std::nullopt},
+        {"S0-Sys1.s1", "show", "m1", fractionJson(1, 2)},
+        {"S0-Sys1.s1", "cutaway", "m2", fractionJson(1, 4)},
+        {"S0-Sys1.s1", "show", "m2", fractionJson(1, 2)},
+        {"S0-Sys1.s1", "cutaway", "m3", std::nullopt},
+        {"S0-Sys1.s3", "hide", std::nullopt, std::nullopt},
+        {"S0-Sys1.s3", "show", "m2", fractionJson(5, 8)},
+    };
+    std::vector<nlohmann::json> visibilityGaps;
+    for (const auto& gap : staffStateGaps(report)) {
+        if (gap["staffState"].contains("visibility")) {
+            visibilityGaps.push_back(gap);
+        }
+    }
+    ASSERT_EQ(visibilityGaps.size(), expected.size());
+    for (size_t index = 0; index < expected.size(); ++index) {
+        const auto& gap = visibilityGaps[index];
+        const auto& state = gap["staffState"];
+        EXPECT_EQ(gap["anchor"], expected[index].anchor) << "gap " << index;
+        EXPECT_EQ(state["visibility"], expected[index].visibility) << "gap " << index;
+        ASSERT_EQ(state.contains("from"), expected[index].fromMeasure.has_value()) << "gap " << index;
+        if (expected[index].fromMeasure) {
+            EXPECT_EQ(state["from"]["anchor"], *expected[index].fromMeasure) << "gap " << index;
+            EXPECT_EQ(state["from"].contains("position"), expected[index].fromPosition.has_value()) << "gap " << index;
+            if (expected[index].fromPosition) {
+                EXPECT_EQ(state["from"]["position"], *expected[index].fromPosition) << "gap " << index;
+            }
+        }
+    }
+}
+
+TEST(MnxGapReport, LinkedPartLayoutsReportTheirOwnStaffSettings)
+{
+    setupTestDataPaths();
+    // Staff 1 hides itself with a cutaway, in the score and in the linked part that shows only that staff.
+    const auto [mnx, report] = convertEditedMusxWithGaps("tablature.musx", [](std::string& xml) {
+        const std::string staffNeedle = "<staffSpec cmper=\"1\">";
+        const auto staffPos = xml.find(staffNeedle);
+        ASSERT_NE(staffPos, std::string::npos);
+        xml.insert(staffPos + staffNeedle.size(), "<hideMode>cutaway</hideMode>");
+    });
+
+    std::vector<std::string> expectedAnchors;
+    for (const auto& layout : mnx["layouts"]) {
+        const std::string layoutId = layout["id"];
+        if (layoutId.find("-Sys") != std::string::npos) {
+            expectedAnchors.push_back(layoutId + ".s1");
+        }
+    }
+    std::vector<std::string> anchors;
+    for (const auto& gap : staffStateGaps(report)) {
+        if (gap["staffState"].contains("visibility")) {
+            EXPECT_EQ(gap["staffState"]["visibility"], "cutaway") << gap["anchor"];
+            EXPECT_FALSE(gap["staffState"].contains("from")) << gap["anchor"];
+            anchors.push_back(gap["anchor"].get<std::string>());
+        }
+    }
+    EXPECT_NE(std::find(expectedAnchors.begin(), expectedAnchors.end(), "S1-Sys1.s1"), expectedAnchors.end());
+    EXPECT_EQ(anchors, expectedAnchors);
+}
+
+TEST(MnxGapReport, StaffLineSettingsAreGapsWhereTheyChange)
+{
+    setupTestDataPaths();
+    {
+        const auto [mnx, report] = convertMusxWithGaps("hidden_staff_lines.musx");
+        const auto gaps = staffStateGaps(report);
+        ASSERT_EQ(gaps.size(), 1u);
+        EXPECT_EQ(gaps[0]["anchor"], "P1.m1");
+        EXPECT_EQ(gaps[0]["staffState"], nlohmann::json({{"hideStaffLines", true}}));
+    }
+
+    // As in the MusicXML staff-lines test, measure 10 leaves out the middle of three lines, measure 11 returns to
+    // four contiguous lines, and measure 12 leaves out the inner two of four.
+    const auto [mnx, report] = convertEditedMusxWithGaps("custom_staves_2.musx", [](std::string& xml) {
+        const auto replaceStyleLines = [&](const std::string& styleName, const std::vector<int>& lineNumbers) {
+            const auto namePosition = xml.find("<styleName>" + styleName + "</styleName>");
+            ASSERT_NE(namePosition, std::string::npos) << styleName;
+            const auto start = xml.rfind("<customStaff>", namePosition);
+            ASSERT_NE(start, std::string::npos) << styleName;
+            const std::string endTag = "</customStaff>";
+            const auto end = xml.find(endTag, start);
+            ASSERT_NE(end, std::string::npos) << styleName;
+            std::string lines = "<customStaff>";
+            for (const int number : lineNumbers) {
+                lines += "<staffLine>" + std::to_string(number) + "</staffLine>";
+            }
+            xml.replace(start, end + endTag.size() - start, lines + endTag);
+        };
+        replaceStyleLines("3-lines middle", {12, 14});
+        replaceStyleLines("4-lines bottom", {12, 15});
+    });
+    std::map<std::string, nlohmann::json> omittedByMeasure;
+    for (const auto& gap : staffStateGaps(report)) {
+        if (gap["staffState"].contains("omittedLinePositions")) {
+            omittedByMeasure[gap["anchor"].get<std::string>()] = gap["staffState"]["omittedLinePositions"];
+        }
+    }
+    ASSERT_EQ(omittedByMeasure.size(), 3u);
+    EXPECT_EQ(omittedByMeasure["P1.m10"].size(), 1u);
+    EXPECT_TRUE(omittedByMeasure["P1.m11"].empty());
+    EXPECT_EQ(omittedByMeasure["P1.m12"].size(), 2u);
+}
+
+TEST(MnxGapReport, SplitInstrumentStaffSettingsAreReportedOnce)
+{
+    setupTestDataPaths();
+    // Staff 1 changes instruments, so splitting writes it into several parts. Its hidden lines belong to the staff, not
+    // to any one of those parts, so they are one gap. Tablature gaps take the same path in the same walk.
+    const auto hideLines = [](std::string& xml) {
+        const std::string staffNeedle = "<staffSpec cmper=\"1\">";
+        const auto staffPos = xml.find(staffNeedle);
+        ASSERT_NE(staffPos, std::string::npos);
+        xml.insert(staffPos + staffNeedle.size(), "<hideStaffLines/>");
+    };
+    const auto [mnx, report] = convertEditedMusxWithGaps("instchange.musx", hideLines, /*splitInstruments*/ true);
+    ASSERT_GT(mnx["parts"].size(), 1u);
+    const auto gaps = staffStateGaps(report);
+    ASSERT_EQ(gaps.size(), 1u);
+    EXPECT_EQ(gaps[0]["anchor"], "P1.m1");
+    EXPECT_EQ(gaps[0]["staffState"], nlohmann::json({{"hideStaffLines", true}}));
 }

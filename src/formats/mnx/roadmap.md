@@ -18,9 +18,9 @@ The gap report embeds arrowhead SVGs, and text drawn inside such a shape is size
 
 One end of a parenthesis or bracket enclosure around several entries (`classify::articulation::SpanningEnclosure`) is a gap, because MNX has no enclosure that spans events (w3c-cg/mnx#156). When MNX gains one, the two ends need pairing across entries in the same voice, which the classifier leaves to the exporter, as the MusicXML exporter leaves it to the reader with `<level type="start">` and `type="stop"`.
 
-## Staff size in staff configs
+## Staff size and visibility
 
-MNX `staff-config` carries only the number of staff lines. Finale can also change a staff's size, through staff-style line spacing and through the staff percent in each system's staff list. Once `staff-config` has a size field, `processStaffStateChanges` can write it in its staff configs from `classify::StaffState::lineSpace` and `staffScaling`, which the staff-state classifier already reports, as the MusicXML exporter does for `<staff-size>`.
+MNX cannot say how large a staff is drawn or that Force Hide Staff hides it, and both are reported as `staff-state` gaps. Staff size is a layout feature whose MNX form is not yet known. Finale sets it in two places: the staff percent in each system's staff list (`classify::StaffState::staffScaling`), which is reported on each layout staff in `buildMnxStaff`, and staff-style line spacing (`lineSpace`), which is reported where it changes in `processStaffStateChanges`. Visibility is reported on layout staves, with the changes inside a system. When MNX gains a way to carry either, write it at the site that reports it, as the MusicXML exporter does for `<staff-size>` and `print-object`, and drop its member from the gap. The walk of each linked part's staff states in `createLayouts` then runs whether or not a report is requested.
 
 ## Complete text-insert occurrence provenance
 

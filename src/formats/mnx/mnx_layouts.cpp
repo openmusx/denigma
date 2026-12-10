@@ -22,9 +22,11 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <unordered_map>
 
 #include "mnx.h"
+#include "mnx_gaps.h"
 
 namespace denigma {
 namespace formats {
@@ -76,10 +78,45 @@ static void setLayoutName(LayoutObject& mnxObject, mnxdom::LabelRefType nameRef,
     }
 }
 
-// Helper function to create a JSON representation of a single staff
-static void buildMnxStaff(mnxdom::layout::Staff&& mnxStaff, const MnxMusxMappingPtr& context, const MusxInstance<others::Measure>& meas,
-    const MusxInstance<others::StaffUsed>& staffSlot, mnxdom::LabelRefType nameRef)
+/// @brief Reports the staff settings MNX cannot carry on one layout staff of @p system: those in effect where the system
+/// starts, and each change before the next system starts. A layout inherits nothing from the system before it, so a
+/// setting is reported on every system it applies to. See the gap report's design decisions.
+static void addLayoutStaffStateGaps(const MnxMusxMappingPtr& context, classify::GapCollector& gaps, const MusxInstance<others::StaffSystem>& system,
+    StaffCmper staffId, const std::string& layoutStaffId)
 {
+    const auto changesIt = context->layoutStaffStateChanges.find({system->getRequestedPartId(), staffId});
+    if (changesIt == context->layoutStaffStateChanges.end()) {
+        return;
+    }
+    const auto& changes = changesIt->second;
+    auto next = changes.upper_bound(MusicPoint(system->startMeas, Fraction{}));
+    if (next != changes.begin()) {
+        const auto& atStart = std::prev(next)->second.state;
+        auto lost = calcLostStaffStateMembers(classify::StaffState{}, atStart, /*layoutMembers*/ true);
+        if (!lost.empty()) {
+            gaps.add(classify::GapAnchor{layoutStaffId, std::nullopt, std::nullopt}, classify::StaffStateGap{atStart, std::move(lost), std::nullopt});
+        }
+    }
+    // A layout staff may draw more than one part, so where a change takes effect names the global measure, not a part.
+    for (; next != changes.end() && next->first.measureId < system->endMeas; ++next) {
+        gaps.add(classify::GapAnchor{layoutStaffId, std::nullopt, std::nullopt},
+            classify::StaffStateGap{next->second.state, next->second.changed, globalStaffPointAnchor(context, staffId, next->first)});
+    }
+}
+
+/// @brief Builds one staff of a layout.
+/// @param system The Finale system the layout belongs to, or null for the scroll-view layout.
+static void buildMnxStaff(mnxdom::layout::Staff&& mnxStaff, const MnxMusxMappingPtr& context, const MusxInstance<others::Measure>& meas,
+    const MusxInstance<others::StaffUsed>& staffSlot, mnxdom::LabelRefType nameRef, const std::string& layoutId,
+    const MusxInstance<others::StaffSystem>& system)
+{
+    const auto layoutStaffId = calcLayoutStaffId(layoutId, staffSlot->staffId);
+    context->mnxDocument->assignId(mnxStaff, layoutStaffId);
+    if (system) {
+        if (auto* gaps = gapCollectorFor(context)) {
+            addLayoutStaffStateGaps(context, *gaps, system, staffSlot->staffId, layoutStaffId);
+        }
+    }
     auto it = context->inst2Part.find(staffSlot->staffId);
     if (it == context->inst2Part.end()) {
         throw std::logic_error("Staff id " + std::to_string(staffSlot->staffId) + " was not assigned to any MNX part.");
@@ -137,8 +174,9 @@ static bool hasInstrumentStaffGroupMapping(const MnxMusxMappingPtr& context, con
 
 static void buildOrderedContent(mnxdom::layout::LayoutContent&& content, const MnxMusxMappingPtr& context,
     const std::vector<details::StaffGroupInfo>& groups, const MusxInstanceList<others::StaffUsed>& systemStaves,
-    const MusxInstance<others::Measure> forMeas, mnxdom::LabelRefType nameRef, size_t fromIndex = 0,
-    size_t toIndex = (std::numeric_limits<size_t>::max)(), size_t groupIndex = 0)
+    const MusxInstance<others::Measure> forMeas, mnxdom::LabelRefType nameRef, const std::string& layoutId,
+    const MusxInstance<others::StaffSystem>& system, size_t fromIndex = 0, size_t toIndex = (std::numeric_limits<size_t>::max)(),
+    size_t groupIndex = 0)
 {
     json retval = json::array();
     size_t index = fromIndex;
@@ -178,11 +216,12 @@ static void buildOrderedContent(mnxdom::layout::LayoutContent&& content, const M
                 mnxGroup.set_or_clear_symbol(enumConvert<mnxdom::LayoutSymbol>(group.group->bracket->style));
             }
             // @todo add group properties to content
-            buildOrderedContent(mnxGroup.content(), context, groups, systemStaves, forMeas, nameRef, index, *group.endSlot, groupIndex + 1);
+            buildOrderedContent(
+                mnxGroup.content(), context, groups, systemStaves, forMeas, nameRef, layoutId, system, index, *group.endSlot, groupIndex + 1);
             index = (std::max)(*group.endSlot + 1, index);
         } else {
             auto mnxStaff = content.appendStaff();
-            buildMnxStaff(std::move(mnxStaff), context, forMeas, systemStaves[index++], nameRef);
+            buildMnxStaff(std::move(mnxStaff), context, forMeas, systemStaves[index++], nameRef, layoutId, system);
         }
         if (index > toIndex) {
             break;
@@ -215,16 +254,18 @@ static void sortGroups(std::vector<details::StaffGroupInfo>& groups)
 
 /// @brief Builds one layout for @p linkedPart from the staff list identified by @p staffListCmper,
 /// with staff groups as they stand at @p forMeas.
-/// @param isScrollView True for the scroll-view layout, which leaves the choice of full or abbreviated names to the reader.
+/// @param system The Finale system the layout belongs to, or null for the scroll-view layout, which leaves the choice of
+/// full or abbreviated names to the reader.
 static void createLayout(const MnxMusxMappingPtr& context, const MusxInstance<others::PartDefinition>& linkedPart, Cmper staffListCmper,
-    MeasCmper forMeas, bool isScrollView)
+    MeasCmper forMeas, const MusxInstance<others::StaffSystem>& system)
 {
     auto& mnxDocument = context->mnxDocument;
     if (!mnxDocument->layouts()) {
         mnxDocument->ensure_layouts();
     }
     auto layout = mnxDocument->layouts().value().append();
-    mnxDocument->assignId(layout, calcSystemLayoutId(linkedPart, staffListCmper));
+    const auto layoutId = calcSystemLayoutId(linkedPart, staffListCmper);
+    mnxDocument->assignId(layout, layoutId);
 
     // Retrieve staff groups and staves in staff-list order.
     const auto systemStaves = context->document->getOthers()->getArray<others::StaffUsed>(linkedPart->getCmper(), staffListCmper);
@@ -237,8 +278,8 @@ static void createLayout(const MnxMusxMappingPtr& context, const MusxInstance<ot
             "No Measure instance found for measure " + std::to_string(forMeas) + " in linked part " + std::to_string(linkedPart->getCmper()));
     }
     const auto nameRef =
-        isScrollView ? mnxdom::LabelRefType::Auto : (meas->calcShouldShowFullNames() ? mnxdom::LabelRefType::Name : mnxdom::LabelRefType::ShortName);
-    buildOrderedContent(layout.content(), context, groups, systemStaves, meas, nameRef);
+        !system ? mnxdom::LabelRefType::Auto : (meas->calcShouldShowFullNames() ? mnxdom::LabelRefType::Name : mnxdom::LabelRefType::ShortName);
+    buildOrderedContent(layout.content(), context, groups, systemStaves, meas, nameRef, layoutId, system);
 }
 
 void createLayouts(const MnxMusxMappingPtr& context)
@@ -246,7 +287,7 @@ void createLayouts(const MnxMusxMappingPtr& context)
     // Iterate over each linked part and generate layouts.
     for (const auto& linkedPart : context->musxParts) {
         // The scroll-view layout derives from calcScrollViewCmper and measure 1, so it needs no page layout.
-        createLayout(context, linkedPart, linkedPart->calcScrollViewCmper(), 1, true);
+        createLayout(context, linkedPart, linkedPart->calcScrollViewCmper(), 1, nullptr);
         // Without a calculated layout, StaffSystem::startMeas is a zero placeholder, so per-system
         // layouts cannot be built at all: the measure lookup would find no measure 0. Emit only
         // the scroll-view layout. createScores omits this part's pages to match.
@@ -256,10 +297,22 @@ void createLayouts(const MnxMusxMappingPtr& context)
                 MessageSeverity::Verbose);
             continue;
         }
+        // The score's staff settings were recorded by the walk that exports its staves. A linked part has its own
+        // systems and staff styles, so its layouts need a walk of their own, which only a gap report uses.
+        if (linkedPart->getCmper() != SCORE_PARTID && gapCollectorFor(context)) {
+            for (const auto& staffSlot : context->document->getScrollViewStaves(linkedPart->getCmper())) {
+                const StaffCmper staffId = staffSlot->staffId;
+                classify::iterateStaffStateChanges(
+                    context->document, linkedPart->getCmper(), staffId, {}, [&](const classify::StaffStateChange& change) {
+                        recordLayoutStaffStateChange(context, linkedPart->getCmper(), staffId, change);
+                        return true;
+                    });
+            }
+        }
         for (const auto& staffSystem : context->document->getOthers()->getArray<others::StaffSystem>(linkedPart->getCmper())) {
             // A system on no page is left over from a layout that ran past the last measure; no page refers to it.
             if (staffSystem->pageId) {
-                createLayout(context, linkedPart, staffSystem->getCmper(), staffSystem->startMeas, false);
+                createLayout(context, linkedPart, staffSystem->getCmper(), staffSystem->startMeas, staffSystem);
             }
         }
     }

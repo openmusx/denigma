@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 7,
+  "schemaVersion": 8,
   "producer": {
     "name": "denigma",
     "version": "TEST",
@@ -35,6 +35,14 @@
             }
           ]
         }
+      }
+    },
+    {
+      "anchor": "P1.m1",
+      "extent": "complete",
+      "type": "staff-state",
+      "staffState": {
+        "lineSpace": 36
       }
     },
     {
@@ -80,6 +88,14 @@
     {
       "anchor": "P2.m1",
       "extent": "complete",
+      "type": "staff-state",
+      "staffState": {
+        "lineSpace": 36
+      }
+    },
+    {
+      "anchor": "P2.m1",
+      "extent": "complete",
       "type": "clef",
       "clef": {
         "type": "tab"
@@ -114,6 +130,14 @@
             }
           ]
         }
+      }
+    },
+    {
+      "anchor": "P3.m1",
+      "extent": "complete",
+      "type": "staff-state",
+      "staffState": {
+        "lineSpace": 36
       }
     },
     {
@@ -163,6 +187,14 @@
       }
     },
     {
+      "anchor": "P4.m1",
+      "extent": "complete",
+      "type": "staff-state",
+      "staffState": {
+        "lineSpace": 36
+      }
+    },
+    {
       "anchor": "P5.m1",
       "extent": "partial",
       "type": "tablature",
@@ -191,6 +223,14 @@
             }
           ]
         }
+      }
+    },
+    {
+      "anchor": "P5.m1",
+      "extent": "complete",
+      "type": "staff-state",
+      "staffState": {
+        "lineSpace": 36
       }
     },
     {
@@ -231,6 +271,14 @@
             }
           ]
         }
+      }
+    },
+    {
+      "anchor": "P6.m3",
+      "extent": "complete",
+      "type": "staff-state",
+      "staffState": {
+        "lineSpace": 36
       }
     },
     {
