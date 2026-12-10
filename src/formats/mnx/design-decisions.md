@@ -228,6 +228,10 @@ The scroll-view layout has no system of its own, so which form of the name to sh
 
 Each system layout belongs to one Finale system, which shows either full or abbreviated names. MNX cannot make `auto` show the full name on a given system, so a system's part-name label names the form Finale draws there. It does so only when Finale's text is exactly the part's `name` or `shortName`. Otherwise the text is written as a `label`. That covers a staff style that renames the staff, a linked part's own group name, and a name that continues past a line break, since a part's name ends at its first line break. Plain labels are written as text, using the full name in the scroll view.
 
+### A group stays a group on a system that shows one of its staves
+
+A system that hides all but one staff of a group still draws the group's name and, when the bracket shows on a single staff, its bracket. The layout writes a group around that staff rather than a staff carrying the group's name. Finale positions group names separately from staff names, so whether the two coincide depends on the document's settings. MNX layouts carry no label positions, so where a group's label goes is the reader's choice. A staff could not hold both names when the remaining staff shows its own, nor a group's barline style.
+
 ## Schema items not exported
 
 Each of these is omitted on purpose. Revisit one if Finale data turns out to carry it.

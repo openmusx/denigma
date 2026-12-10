@@ -19,6 +19,7 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -385,4 +386,35 @@ TEST(MnxLayouts, DistinguishesSquareBracketsBracesAndOrdinaryBrackets)
     EXPECT_EQ(nlohmann::json::parse(group.dump())["symbol"], "square");
     EXPECT_EQ(enumConvert<mnx::LayoutSymbol>(Style::PianoBrace), mnx::LayoutSymbol::Brace);
     EXPECT_EQ(enumConvert<mnx::LayoutSymbol>(Style::BracketStraightHooks), mnx::LayoutSymbol::Bracket);
+}
+
+TEST(MnxLayouts, GroupKeepsRemainingStavesWhenSystemHidesItsFirstStaff)
+{
+    setupTestDataPaths();
+    std::filesystem::path inputPath;
+    copyInputToOutput("tempo_varied_staves.musx", inputPath);
+    ArgList args = {DENIGMA_NAME, "export", pathString(inputPath), "--mnx"};
+    // This fixture reports an unrelated semantic validation error for a tempo, so only the export result is checked.
+    checkStderr({"Processing", pathString(inputPath.filename())},
+        [&]() { EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0) << "export to mnx: " << pathString(inputPath); });
+
+    nlohmann::json mnx;
+    openJson(inputPath.parent_path() / "tempo_varied_staves.mnx", mnx);
+    ASSERT_TRUE(mnx["layouts"].is_array());
+    const auto layoutIt = std::find_if(mnx["layouts"].begin(), mnx["layouts"].end(), [](const auto& layout) {
+        return layout["id"] == "S0-Sys2";
+    });
+    ASSERT_NE(layoutIt, mnx["layouts"].end());
+
+    // The second system hides the first four staves of the woodwind bracket (P1-P14). The bracket
+    // still encloses the staves that remain.
+    const auto& firstItem = (*layoutIt)["content"][0];
+    ASSERT_EQ(firstItem["type"], "group");
+    EXPECT_EQ(firstItem["symbol"], "bracket");
+    const auto& members = firstItem["content"];
+    ASSERT_FALSE(members.empty());
+    ASSERT_EQ(members.front()["type"], "group");
+    EXPECT_EQ(members.front()["content"][0]["sources"][0]["part"], "P5");
+    ASSERT_EQ(members.back()["type"], "staff");
+    EXPECT_EQ(members.back()["sources"][0]["part"], "P14");
 }
