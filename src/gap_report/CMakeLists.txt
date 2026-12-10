@@ -11,6 +11,7 @@ add_denigma_internal_library(denigma_gap_report
     ${CMAKE_CURRENT_LIST_DIR}/gap_report_fretboards.cpp
     ${CMAKE_CURRENT_LIST_DIR}/gap_report_noteheads.cpp
     ${CMAKE_CURRENT_LIST_DIR}/gap_report_smartshapes.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/gap_report_staff_state.cpp
     ${CMAKE_CURRENT_LIST_DIR}/gap_report_tablature.cpp
     ${CMAKE_CURRENT_LIST_DIR}/gap_report_text_blocks.cpp
 )

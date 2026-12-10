@@ -151,6 +151,7 @@ json measureTextJson(const classify::MeasureTextClassification& text);
 json pageTextJson(const classify::PageTextClassification& text, FontTable& fonts);
 json pageTextPositionJson(const musx::dom::others::PageTextAssign& assignment);
 json tablatureJson(const classify::staff_state::Tablature& tablature);
+json staffStateJson(const classify::StaffStateGap& gap);
 json clefJson(const classify::ClefClassification& clef);
 
 // Reporting names shared by more than one serializer.

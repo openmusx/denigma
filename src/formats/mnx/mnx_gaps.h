@@ -50,6 +50,30 @@ classify::GapAnchor measureAnchor(const std::string& measureId, std::optional<in
 std::optional<classify::GapAnchor> partMeasureAnchor(
     const MnxMusxMappingPtr& context, StaffCmper staff, MeasCmper measure, std::optional<Fraction> position);
 
+/// @brief Whether @p partId is the part #partMeasureAnchor names for @p staff.
+///
+/// A staff of a split instrument belongs to every part split from it, so a walk of each part's staves meets it once per
+/// part. A gap about the staff itself is recorded only by the walk of this part, so that it is reported once.
+bool isGapOwnerOfStaff(const MnxMusxMappingPtr& context, StaffCmper staff, const std::string& partId);
+
+/// @brief A #partMeasureAnchor for a point in a staff's own time, with the position converted to the measure's time
+/// and left out at the start of the measure.
+std::optional<classify::GapAnchor> staffPointAnchor(const MnxMusxMappingPtr& context, StaffCmper staff, const MusicPoint& point);
+
+/// @brief An anchor for a point in a staff's own time that names no part: the global measure, with the position
+/// converted to the measure's time and left out at the start of the measure.
+classify::GapAnchor globalStaffPointAnchor(const MnxMusxMappingPtr& context, StaffCmper staff, const MusicPoint& point);
+
+/// @brief The staff-state members MNX cannot carry that differ between @p previous and @p current, in the order
+/// StaffStateGap::Member declares them.
+/// @param layoutMembers True for the members reported on layout staves, false for those reported in part measures.
+std::vector<classify::StaffStateGap::Member> calcLostStaffStateMembers(
+    const classify::StaffState& previous, const classify::StaffState& current, bool layoutMembers);
+
+/// @brief Records @p change in MnxMusxMapping::layoutStaffStateChanges for the layout staves of @p linkedPartId,
+/// when it changes a member layouts report.
+void recordLayoutStaffStateChange(const MnxMusxMappingPtr& context, Cmper linkedPartId, StaffCmper staff, const classify::StaffStateChange& change);
+
 } // namespace detail
 } // namespace mnx
 } // namespace formats

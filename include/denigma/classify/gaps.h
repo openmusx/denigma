@@ -143,8 +143,32 @@ struct PageTextGap
     std::vector<Page> pages;
 };
 
-using GapPayload = std::variant<ChordSymbolClassification, NoteheadClassification, ExpressionGap, FormattedText, PlaybackOnly, SmartShapeGap,
-    TextFormatting, TextInsert, MeasureTextClassification, PageTextGap, ArticulationClassification, staff_state::Tablature, ClefClassification>;
+/// @struct StaffStateGap
+/// @brief Staff settings in effect from the gap's place onward that the target cannot carry.
+struct StaffStateGap
+{
+    /// @enum Member
+    /// @brief A member of StaffState that a gap can report.
+    enum class Member {
+        StaffScaling, ///< StaffState::staffScaling
+        LineSpace, ///< StaffState::lineSpace
+        OmittedLinePositions, ///< StaffState::omittedLinePositions
+        HideStaffLines, ///< StaffState::hideStaffLines
+        Visibility, ///< StaffState::visibility
+    };
+
+    /// @brief The staff state as classified.
+    StaffState state;
+    /// @brief The members of #state the target lost, in the order they are written.
+    std::vector<Member> members;
+    /// @brief Where the state takes effect when that is partway through the system of an anchored layout staff.
+    /// Empty when the anchor alone says where.
+    std::optional<GapAnchor> from;
+};
+
+using GapPayload =
+    std::variant<ChordSymbolClassification, NoteheadClassification, ExpressionGap, FormattedText, PlaybackOnly, SmartShapeGap, TextFormatting,
+        TextInsert, MeasureTextClassification, PageTextGap, ArticulationClassification, staff_state::Tablature, ClefClassification, StaffStateGap>;
 
 /// @struct Gap
 /// @brief One classified feature omitted, in whole or in part, from a conversion target.

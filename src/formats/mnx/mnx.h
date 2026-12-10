@@ -166,6 +166,17 @@ struct MnxMusxMapping
     };
     std::map<MeasCmper, MeasureRepeatCount> measureRepeatCounts;
 
+    /// @brief A change to the staff settings that layouts report, and which of them changed.
+    struct LayoutStaffStateChange
+    {
+        classify::StaffState state;
+        std::vector<classify::StaffStateGap::Member> changed;
+    };
+    /// @brief The changes to each staff's layout settings, keyed by linked part and staff, then by where each takes
+    /// effect in the staff's time. Filled by the staff-state walks only when a gap report is requested, and read
+    /// where layout staves are built.
+    std::map<std::pair<Cmper, StaffCmper>, std::map<MusicPoint, LayoutStaffStateChange>> layoutStaffStateChanges;
+
     struct CurrentMeasureStaff
     {
         MeasCmper meas{};
@@ -225,6 +236,12 @@ inline std::string calcSystemLayoutId(const MusxInstance<others::PartDefinition>
         return "S" + std::to_string(partId) + "-ScrVw";
     }
     return "S" + std::to_string(partId) + "-Sys" + std::to_string(systemId);
+}
+
+/// @brief Computes the id of a layout's staff, from the layout's id and the staff it draws, as `<layout>.s<staff>`.
+inline std::string calcLayoutStaffId(const std::string& layoutId, StaffCmper staffId)
+{
+    return layoutId + ".s" + std::to_string(staffId);
 }
 
 inline std::string calcVoice(int partStaffNum, LayerIndex idx, int voice)
