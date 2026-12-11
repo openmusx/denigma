@@ -22,10 +22,16 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <vector>
 
+#include "core/denigma.h"
+#include "formats/enigmaxml/enigmaxml.h"
+#include "formats/musicxml/musicxml.h"
 #include "musicxml_test.h"
+#include "mx/api/Diagnostics.h"
+#include "mx/api/MusicXml.h"
 #include "mx/api/ScoreData.h"
 #include "test_utils.h"
 #include "gtest/gtest.h"
@@ -246,31 +252,42 @@ TEST(MusicXmlDefaults, UncalculatedPartLayoutKeepsScoreSystemBreaks)
     checkStderr({"Processing", pathString(inputPath.filename())},
         [&]() { EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0) << "export to musicxml: " << pathString(inputPath); });
 
-    const auto countSystemBreaks = [](const std::filesystem::path& path) -> int {
+    struct SystemCounts
+    {
+        int breaks = -1;       ///< Systems that begin after the first measure.
+        int keptTogether = -1; ///< Systems that keep their measures on one line.
+    };
+    const auto countSystems = [](const std::filesystem::path& path) -> SystemCounts {
         const auto score = loadScoreData(path);
         EXPECT_TRUE(score) << "Missing MusicXML output " << pathString(path);
         if (!score) {
-            return -1;
+            return {};
         }
-        // A page break also starts a system, and the exporter writes it without new-system.
-        return static_cast<int>(std::count_if(score->layout.begin(), score->layout.end(), [](const auto& entry) {
-            return entry.second.system.newSystem == mx::api::Bool::yes || entry.second.page.newPage == mx::api::Bool::yes;
-        }));
+        // A page break also starts a system, so the systems list includes every page start.
+        return SystemCounts{
+            static_cast<int>(
+                std::count_if(score->systems.begin(), score->systems.end(), [](const auto& system) { return system.firstMeasureIndex > 0; })),
+            static_cast<int>(std::count_if(score->systems.begin(), score->systems.end(), [](const auto& system) { return system.keepTogether; })),
+        };
     };
 
     auto scorePath = inputPath;
     scorePath.replace_extension(".musicxml");
     // The score's layout is calculated, so its seven locks still produce breaks, and its four page
-    // starts after the first add two more where they do not coincide with a lock. The break at the
-    // first measure is dropped, since MusicXML has nothing to break away from there.
-    EXPECT_EQ(countSystemBreaks(scorePath), 9);
+    // starts after the first add two more where they do not coincide with a lock. MusicXML has no
+    // break at the first measure. Each lock spans several measures, so all seven keep together.
+    const auto scoreCounts = countSystems(scorePath);
+    EXPECT_EQ(scoreCounts.breaks, 9);
+    EXPECT_EQ(scoreCounts.keptTogether, 7);
 
     for (const auto& partName : {"Alto", "Viola", "Piano"}) {
         auto partPath = inputPath;
         partPath.replace_extension("");
         partPath += std::string(".") + partName + ".musicxml";
         SCOPED_TRACE(partName);
-        EXPECT_EQ(countSystemBreaks(partPath), 0);
+        const auto partCounts = countSystems(partPath);
+        EXPECT_EQ(partCounts.breaks, 0);
+        EXPECT_EQ(partCounts.keptTogether, 0);
     }
 }
 
@@ -282,12 +299,14 @@ TEST(MusicXmlDefaults, ExportsAuthoredPageBreaks)
     const auto score = loadScoreData(outputPath);
     ASSERT_TRUE(score);
 
-    const auto pageBreaks =
-        std::count_if(score->layout.begin(), score->layout.end(), [](const auto& entry) { return entry.second.page.newPage == mx::api::Bool::yes; });
+    const auto pageBreaks = std::count_if(score->pages.begin(), score->pages.end(), [](const auto& page) { return page.firstMeasureIndex > 0; });
     EXPECT_EQ(pageBreaks, 1);
-    EXPECT_TRUE(std::none_of(score->layout.begin(), score->layout.end(), [](const auto& entry) {
-        return entry.second.page.newPage == mx::api::Bool::yes && entry.second.system.newSystem != mx::api::Bool::unspecified;
-    }));
+    // A page begins a line of music, so each page start is also a listed system.
+    for (const auto& page : score->pages) {
+        EXPECT_TRUE(std::any_of(
+            score->systems.begin(), score->systems.end(), [&](const auto& system) { return system.firstMeasureIndex == page.firstMeasureIndex; }))
+            << "page at measure index " << page.firstMeasureIndex << " does not begin a system";
+    }
 }
 
 TEST(MusicXmlDefaults, ExportsEveryPageStartWithPageNumber)
@@ -306,13 +325,37 @@ TEST(MusicXmlDefaults, ExportsEveryPageStartWithPageNumber)
     ASSERT_TRUE(score);
 
     std::vector<std::string> pageNumbers;
-    for (const auto& [measureIndex, layout] : score->layout) {
-        if (layout.page.newPage == mx::api::Bool::yes) {
-            ASSERT_TRUE(layout.page.pageNumber) << "page break without page-number at measure index " << measureIndex;
-            pageNumbers.push_back(*layout.page.pageNumber);
-        }
+    for (const auto& page : score->pages) {
+        ASSERT_TRUE(page.pageNumber) << "page without page-number at measure index " << page.firstMeasureIndex;
+        pageNumbers.push_back(*page.pageNumber);
     }
-    EXPECT_EQ(pageNumbers, (std::vector<std::string>{"2", "3", "4", "5"}));
-    ASSERT_TRUE(score->layout.contains(0));
-    EXPECT_EQ(score->layout.at(0).page.pageNumber, std::optional<std::string>("1"));
+    EXPECT_EQ(pageNumbers, (std::vector<std::string>{"1", "2", "3", "4", "5"}));
+    ASSERT_FALSE(score->pages.empty());
+    EXPECT_EQ(score->pages.front().firstMeasureIndex, 0);
+}
+
+// The systems and pages Denigma lists must reach mx in order, one per measure, with every page
+// start also listed as a system, or mx repairs them and reports each repair.
+TEST(MusicXmlDefaults, SystemsAndPagesWriteWithoutDiagnostics)
+{
+    setupTestDataPaths();
+
+    const auto inputPath = getInputPath() / "zwei_gesange.musx";
+    DenigmaContext context(DENIGMA_NAME);
+    context.inputFilePath = inputPath;
+    const auto inputData = formats::enigmaxml::detail::extractMusxInputData(inputPath, context);
+    const auto score = formats::musicxml::detail::createMusicXmlDocument(inputData, context);
+    ASSERT_FALSE(score.systems.empty());
+    ASSERT_FALSE(score.pages.empty());
+
+    std::vector<std::string> messages;
+    auto diagnostics =
+        mx::api::Diagnostics([&](const mx::api::Diagnostic& diagnostic) { messages.emplace_back(mx::api::formatDiagnostic(diagnostic)); });
+    auto documentResult = mx::api::fromScore(score, diagnostics);
+    ASSERT_TRUE(documentResult.ok());
+    std::ostringstream output;
+    ASSERT_TRUE(documentResult.value().writeToStream(output, diagnostics).ok());
+    EXPECT_TRUE(messages.empty()) << messages.front();
+    // The score's system locks keep their measures together.
+    EXPECT_NE(output.str().find(R"(new-system="no")"), std::string::npos);
 }

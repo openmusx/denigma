@@ -21,6 +21,10 @@
 
 #include <algorithm>
 #include <array>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
 #include <string_view>
 
 #include "musx/util/Cue.h"
@@ -167,25 +171,31 @@ void createFontData(const MusicXmlMusxMapping& context)
     }
 }
 
-void createSystemBreaks(const MusicXmlMusxMapping& context)
+// The systems and pages the score lists, by measure index, before they become ScoreData::systems
+// and ScoreData::pages.
+struct SystemAndPageStarts
 {
-    const auto measures = context.document->getOthers()->getArray<others::Measure>(context.forPartId);
-    const auto setSystemBreak = [&](MeasCmper measureId) {
-        const auto it = std::find_if(measures.begin(), measures.end(), [&](const auto& measure) { return measure->getCmper() == measureId; });
-        if (it == measures.end()) {
-            return;
-        }
-        const auto measureIndex = static_cast<mx::api::MeasureIndex>(std::distance(measures.begin(), it));
-        if (measureIndex > 0) {
-            context.musicXmlScore->layout[measureIndex].system.newSystem = mx::api::Bool::yes;
-        }
-    };
+    std::set<mx::api::MeasureIndex> systems;
+    std::set<mx::api::MeasureIndex> lockedSystems; ///< Systems that a Finale system lock keeps on one line.
+    std::map<mx::api::MeasureIndex, std::optional<std::string>> pages; ///< Page starts and their page numbers.
+};
 
+std::optional<mx::api::MeasureIndex> findMeasureIndex(const MusxInstanceList<others::Measure>& measures, MeasCmper measureId)
+{
+    const auto it = std::find_if(measures.begin(), measures.end(), [&](const auto& measure) { return measure->getCmper() == measureId; });
+    if (it == measures.end()) {
+        return std::nullopt;
+    }
+    return static_cast<mx::api::MeasureIndex>(std::distance(measures.begin(), it));
+}
+
+void collectSystemStarts(const MusicXmlMusxMapping& context, const MusxInstanceList<others::Measure>& measures, SystemAndPageStarts& starts)
+{
     // "Begin a New Staff System" is a saved per-measure setting that resolves nothing, so it stays
     // trustworthy even when the part's layout was never calculated.
-    for (const auto& measure : measures) {
-        if (measure->beginNewSystem) {
-            setSystemBreak(measure->getCmper());
+    for (size_t index = 0; index < measures.size(); ++index) {
+        if (measures[index]->beginNewSystem) {
+            starts.systems.insert(static_cast<mx::api::MeasureIndex>(index));
         }
     }
 
@@ -203,30 +213,21 @@ void createSystemBreaks(const MusicXmlMusxMapping& context)
     for (const auto& lock : locks) {
         // Both boundaries are needed when neighboring systems are unlocked.
         // MusicXML breaks are measure-scoped, so a Finale lock ending at a split measure cannot be preserved exactly.
-        setSystemBreak(lock->getCmper());
-        setSystemBreak(lock->endMeas);
+        if (const auto index = findMeasureIndex(measures, lock->getCmper())) {
+            starts.systems.insert(*index);
+            starts.lockedSystems.insert(*index);
+        }
+        if (const auto index = findMeasureIndex(measures, lock->endMeas)) {
+            starts.systems.insert(*index);
+        }
     }
 }
 
-void createPageBreaks(const MusicXmlMusxMapping& context)
+void collectPageStarts(const MusicXmlMusxMapping& context, const MusxInstanceList<others::Measure>& measures, SystemAndPageStarts& starts)
 {
-    const auto measures = context.document->getOthers()->getArray<others::Measure>(context.forPartId);
-    // insert rather than operator[]: GCC 15 at -O3 reports a false-positive maybe-uninitialized error
-    // for the page number's std::string on the node operator[] discards when the key already exists.
-    const auto layoutAt = [&](size_t index) -> mx::api::LayoutData& {
-        return context.musicXmlScore->layout.insert({static_cast<mx::api::MeasureIndex>(index), mx::api::LayoutData{}}).first->second;
-    };
-    const auto setPageBreak = [&](size_t index) {
-        auto& layout = layoutAt(index);
-        layout.page.newPage = mx::api::Bool::yes;
-        // A page break inherently starts a system, so avoid a redundant new-system attribute when
-        // both authored flags or a system lock target the same measure.
-        layout.system.newSystem = mx::api::Bool::unspecified;
-    };
-
     for (size_t index = 1; index < measures.size(); ++index) {
         if (measures[index]->pageBreak) {
-            setPageBreak(index);
+            starts.pages.try_emplace(static_cast<mx::api::MeasureIndex>(index));
         }
     }
 
@@ -239,16 +240,42 @@ void createPageBreaks(const MusicXmlMusxMapping& context)
         if (page->isBlank() || !page->firstMeasureId) {
             continue;
         }
-        const auto it =
-            std::find_if(measures.begin(), measures.end(), [&](const auto& measure) { return measure->getCmper() == *page->firstMeasureId; });
-        if (it == measures.end()) {
-            continue;
+        if (const auto index = findMeasureIndex(measures, *page->firstMeasureId)) {
+            starts.pages[*index] = std::to_string(page->getCmper());
         }
-        const auto index = static_cast<size_t>(std::distance(measures.begin(), it));
-        if (index > 0) {
-            setPageBreak(index);
-        }
-        layoutAt(index).page.pageNumber = std::to_string(page->getCmper());
+    }
+}
+
+void createSystemsAndPages(const MusicXmlMusxMapping& context)
+{
+    const auto measures = context.document->getOthers()->getArray<others::Measure>(context.forPartId);
+    SystemAndPageStarts starts;
+    collectSystemStarts(context, measures, starts);
+    collectPageStarts(context, measures, starts);
+    if (starts.systems.empty() && starts.pages.empty()) {
+        return;
+    }
+
+    // A page begins a line of music, so each page is also listed as a system. The first system is
+    // listed too, so that each entry's index is its line's position in the score and a locked first
+    // system has an entry to keep together.
+    for (const auto& [index, pageNumber] : starts.pages) {
+        starts.systems.insert(index);
+    }
+    starts.systems.insert(0);
+
+    auto& score = *context.musicXmlScore;
+    for (const auto index : starts.systems) {
+        mx::api::SystemData system;
+        system.firstMeasureIndex = index;
+        system.keepTogether = starts.lockedSystems.contains(index);
+        score.systems.emplace_back(std::move(system));
+    }
+    for (const auto& [index, pageNumber] : starts.pages) {
+        mx::api::PageData page;
+        page.firstMeasureIndex = index;
+        page.pageNumber = pageNumber;
+        score.pages.emplace_back(std::move(page));
     }
 }
 
@@ -269,8 +296,7 @@ void createDefaults(const MusicXmlMusxMapping& context)
 
     createPageLayoutData(context, *pagePrefs, combinedSystemScaling);
     createSystemLayoutData(context, *pagePrefs);
-    createSystemBreaks(context);
-    createPageBreaks(context);
+    createSystemsAndPages(context);
     createAppearance(context);
     createFontData(context);
 }
