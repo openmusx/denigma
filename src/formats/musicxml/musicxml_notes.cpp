@@ -577,7 +577,7 @@ void applyLyrics(MusicXmlMusxMapping& context, mx::api::NoteData& note, const En
     }
 }
 
-std::vector<mx::api::Beam> createBeamData(const MusicXmlMusxMapping& context, const EntryInfoPtr& entryInfo)
+std::vector<mx::api::BeamData> createBeamData(const MusicXmlMusxMapping& context, const EntryInfoPtr& entryInfo)
 {
     const auto isTremolo = [&entryInfo]() {
         const auto tupletIndices = entryInfo.findTupletInfo();
@@ -610,7 +610,7 @@ std::vector<mx::api::Beam> createBeamData(const MusicXmlMusxMapping& context, co
     const unsigned lowestBeamStub = lowestBeamStart && lowestBeamEnd ? (std::max)(lowestBeamStart, lowestBeamEnd) : 0;
     const bool stubIsLeft = lowestBeamStub && entryInfo.calcBeamStubIsLeft();
 
-    auto beams = std::vector<mx::api::Beam>{};
+    auto beams = std::vector<mx::api::BeamData>{};
     beams.reserve(numBeams);
     for (unsigned beamNumber = 1; beamNumber <= numBeams; ++beamNumber) {
         if (lowestBeamStub && beamNumber >= lowestBeamStub) {

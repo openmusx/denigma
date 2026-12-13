@@ -428,11 +428,11 @@ A staff style can change a staff's full or abbreviated name, or whether its name
 
 The new sound comes from musxdom's instrument for the part instead, since that is what the part was made from. musxdom already decides whether the staves of a multistaff instrument agree about a change and reports the ones that do not, so Denigma neither repeats nor second-guesses that check, and writes one `<instrument-change>` per change on the part's first staff. That instrument is the score's, so in a linked-part document the sound follows the score's staff styles while names and transpositions follow the part's.
 
-### An accidental in a part name is an accidental-text run
+### An accidental in a part or group name is an accidental-text run
 
-`<part-name>` and `<part-abbreviation>` are plain text, so a name such as "Clarinet in B♭" keeps its accidental there as a Unicode character. Wherever a name has an accidental, Denigma also writes `<part-name-display>` and `<part-abbreviation-display>` as `<display-text>` and `<accidental-text>` runs, as Finale's own export does, so a reader can draw the accidental in a music font. This applies both at the start of a part and at mid-part name changes. Changes of name are still detected by comparing the Unicode text.
+`<part-name>` and `<part-abbreviation>` are plain text, so a name such as "Clarinet in B♭" keeps its accidental there as a Unicode character. Wherever a name has an accidental, Denigma also writes `<part-name-display>` and `<part-abbreviation-display>` as `<display-text>` and `<accidental-text>` runs, as Finale's own export does, so a reader can draw the accidental in a music font. This applies both at the start of a part and at mid-part name changes. Changes of name are still detected by comparing the Unicode text. A part group's `<group-name-display>` and `<group-abbreviation-display>` are written the same way.
 
-At the start of a part, a name that is hidden gets no display, accidental or not. The display would be shown or hidden by its own `print-object`, which cannot be written there (see [mx-api-gaps.md](mx-api-gaps.md)), and a display without it reads as visible. Finale's export likewise writes no display for a hidden name.
+At the start of a part, a hidden name gets the same display a shown one would, with `print-object="no"`, because a reader shows or hides the display independently of `<part-name>`. Finale's export writes no display for a hidden name, which loses its line breaks and accidental runs for a reader that later shows it.
 
 ### An instrument is named after its playback route
 
