@@ -411,7 +411,7 @@ std::vector<ComparableInstrumentChange> collectInstrumentChanges(const mx::api::
 /// Renders a name display as text, spelling each accidental-text run as mx::api::toPlainText does, such as "b" for a flat.
 std::string nameDisplayText(const mx::api::NameDisplayData& display)
 {
-    return mx::api::toPlainText(display.text, display.continuations);
+    return display.plainText();
 }
 
 std::vector<std::pair<size_t, std::string>> collectPartNameDisplays(const mx::api::PartData& part)
@@ -674,12 +674,18 @@ static void expectMultimeasureRestsMatchFinale(
         for (size_t measureIndex = 0; measureIndex < expectedMeasures.size(); ++measureIndex) {
             SCOPED_TRACE("measure " + std::to_string(measureIndex + 1));
             if (measureIndex == singleMeasureRestFromExpressionIndex) {
-                EXPECT_EQ(actualMeasures[measureIndex].multiMeasureRest, 1);
-                EXPECT_EQ(actualMeasures[measureIndex].multiMeasureRestUseSymbols, mx::api::Bool::yes);
+                ASSERT_TRUE(actualMeasures[measureIndex].multiMeasureRest);
+                EXPECT_EQ(actualMeasures[measureIndex].multiMeasureRest->measures, 1);
+                EXPECT_EQ(actualMeasures[measureIndex].multiMeasureRest->useSymbols, mx::api::Bool::yes);
                 continue;
             }
-            EXPECT_EQ(actualMeasures[measureIndex].multiMeasureRest, expectedMeasures[measureIndex].multiMeasureRest);
-            EXPECT_EQ(actualMeasures[measureIndex].multiMeasureRestUseSymbols, expectedMeasures[measureIndex].multiMeasureRestUseSymbols);
+            const auto& actualRest = actualMeasures[measureIndex].multiMeasureRest;
+            const auto& expectedRest = expectedMeasures[measureIndex].multiMeasureRest;
+            ASSERT_EQ(actualRest.has_value(), expectedRest.has_value());
+            if (expectedRest) {
+                EXPECT_EQ(actualRest->measures, expectedRest->measures);
+                EXPECT_EQ(actualRest->useSymbols, expectedRest->useSymbols);
+            }
         }
     }
 }
@@ -1546,11 +1552,11 @@ TEST(MusicXmlParts, InstrumentChangesMatchFinale)
     // The flat is an accidental-text run between two display-text runs, as Finale writes it.
     const auto& clarinetAbbreviation = actualPart.measures.at(3).partAbbreviationDisplay;
     ASSERT_TRUE(clarinetAbbreviation);
-    EXPECT_EQ(clarinetAbbreviation->text, "B");
-    EXPECT_EQ(clarinetAbbreviation->continuations, (std::vector<mx::api::NameDisplaySegment>{
-                                                       mx::api::NameDisplaySegment(mx::api::Accidental::flat),
-                                                       mx::api::NameDisplaySegment(std::string(" Cl.")),
-                                                   }));
+    EXPECT_EQ(clarinetAbbreviation->segments, (std::vector<mx::api::NameDisplaySegment>{
+                                                  mx::api::NameDisplaySegment("B"),
+                                                  mx::api::NameDisplaySegment(mx::api::Accidental::flat),
+                                                  mx::api::NameDisplaySegment(" Cl."),
+                                              }));
     ASSERT_TRUE(actualPart.measures.at(6).partAbbreviationDisplay);
     EXPECT_EQ(nameDisplayText(*actualPart.measures.at(6).partAbbreviationDisplay), "E. Hn.");
 }
@@ -1566,14 +1572,17 @@ TEST(MusicXmlParts, AccidentalsInPartNamesAreAccidentalTextRuns)
     ASSERT_EQ(actualScore->parts.size(), expectedScore->parts.size());
 
     // Finale writes a display only where a shown name has an accidental or a line break, and Denigma's displays match its runs.
+    // Finale writes none for a hidden name, where Denigma writes a hidden display.
     for (size_t partIndex = 0; partIndex < actualScore->parts.size(); ++partIndex) {
         const auto& actual = actualScore->parts[partIndex];
         const auto& expected = expectedScore->parts[partIndex];
         SCOPED_TRACE(actual.name);
-        EXPECT_EQ(actual.displayName, expected.displayName);
-        EXPECT_EQ(actual.displayNameContinuations, expected.displayNameContinuations);
-        EXPECT_EQ(actual.displayAbbreviation, expected.displayAbbreviation);
-        EXPECT_EQ(actual.displayAbbreviationContinuations, expected.displayAbbreviationContinuations);
+        if (actual.namePrintObject != mx::api::Bool::no) {
+            EXPECT_EQ(actual.displayName, expected.displayName);
+        }
+        if (actual.abbreviationPrintObject != mx::api::Bool::no) {
+            EXPECT_EQ(actual.displayAbbreviation, expected.displayAbbreviation);
+        }
     }
 
     const auto findPart = [&](const std::string& name) -> const mx::api::PartData* {
@@ -1583,16 +1592,52 @@ TEST(MusicXmlParts, AccidentalsInPartNamesAreAccidentalTextRuns)
     // The part name itself is plain text and keeps the Unicode flat.
     const auto* clarinet = findPart("Clarinet in E\u266D");
     ASSERT_TRUE(clarinet);
-    EXPECT_EQ(clarinet->displayName, "Clarinet in E");
-    EXPECT_EQ(clarinet->displayNameContinuations, (std::vector<mx::api::NameDisplaySegment>{mx::api::NameDisplaySegment(mx::api::Accidental::flat)}));
-    EXPECT_EQ(clarinet->displayAbbreviationText(), "Cl. (Eb)");
+    ASSERT_TRUE(clarinet->displayName);
+    EXPECT_EQ(clarinet->displayName->segments, (std::vector<mx::api::NameDisplaySegment>{
+                                                   mx::api::NameDisplaySegment("Clarinet in E"),
+                                                   mx::api::NameDisplaySegment(mx::api::Accidental::flat),
+                                               }));
+    EXPECT_EQ(clarinet->displayName->printObject, mx::api::Bool::unspecified);
+    ASSERT_TRUE(clarinet->displayAbbreviation);
+    EXPECT_EQ(clarinet->displayAbbreviation->plainText(), "Cl. (Eb)");
 
-    // A hidden name gets no display.
+    // A hidden name keeps its accidental runs in a display that is hidden too.
     const auto* hiddenClarinet = findPart("Clarinet in B\u266D 1");
     ASSERT_TRUE(hiddenClarinet);
     EXPECT_EQ(hiddenClarinet->namePrintObject, mx::api::Bool::no);
-    EXPECT_TRUE(hiddenClarinet->displayName.empty());
-    EXPECT_TRUE(hiddenClarinet->displayNameContinuations.empty());
+    ASSERT_TRUE(hiddenClarinet->displayName);
+    EXPECT_EQ(hiddenClarinet->displayName->segments, (std::vector<mx::api::NameDisplaySegment>{
+                                                         mx::api::NameDisplaySegment("Clarinet in B"),
+                                                         mx::api::NameDisplaySegment(mx::api::Accidental::flat),
+                                                         mx::api::NameDisplaySegment(" 1"),
+                                                     }));
+    EXPECT_EQ(hiddenClarinet->displayName->printObject, mx::api::Bool::no);
+    ASSERT_TRUE(hiddenClarinet->displayAbbreviation);
+    EXPECT_EQ(hiddenClarinet->displayAbbreviation->printObject, mx::api::Bool::no);
+}
+
+TEST(MusicXmlParts, AccidentalsInPartGroupNamesAreAccidentalTextRuns)
+{
+    setupTestDataPaths();
+
+    const auto actualScore = loadScoreData(exportMusicXmlFixture("large_orchestra.musx"));
+    ASSERT_TRUE(actualScore);
+
+    const auto group = std::find_if(actualScore->partGroups.begin(), actualScore->partGroups.end(),
+        [](const mx::api::PartGroupData& item) { return item.name == "Clarinets in B♭"; });
+    ASSERT_NE(group, actualScore->partGroups.end());
+    EXPECT_EQ(group->abbreviation, "Cl. (B♭)");
+    ASSERT_TRUE(group->displayName);
+    EXPECT_EQ(group->displayName->segments, (std::vector<mx::api::NameDisplaySegment>{
+                                                mx::api::NameDisplaySegment("Clarinets in B"),
+                                                mx::api::NameDisplaySegment(mx::api::Accidental::flat),
+                                            }));
+    ASSERT_TRUE(group->displayAbbreviation);
+    EXPECT_EQ(group->displayAbbreviation->segments, (std::vector<mx::api::NameDisplaySegment>{
+                                                        mx::api::NameDisplaySegment("Cl. (B"),
+                                                        mx::api::NameDisplaySegment(mx::api::Accidental::flat),
+                                                        mx::api::NameDisplaySegment(")"),
+                                                    }));
 }
 
 TEST(MusicXmlParts, ConcertPitchInstrumentChangesMatchFinale)
@@ -1704,8 +1749,8 @@ TEST(MusicXmlParts, NameVisibilityChangeRestatesBothNames)
         ASSERT_TRUE(measure.partAbbreviationDisplay);
         EXPECT_EQ(nameDisplayText(*measure.partNameDisplay), fullName);
         EXPECT_EQ(nameDisplayText(*measure.partAbbreviationDisplay), abbreviatedName);
-        EXPECT_EQ(measure.partNameDisplay->printData.printObject, printObject);
-        EXPECT_EQ(measure.partAbbreviationDisplay->printData.printObject, printObject);
+        EXPECT_EQ(measure.partNameDisplay->printObject, printObject);
+        EXPECT_EQ(measure.partAbbreviationDisplay->printObject, printObject);
     };
     expectDisplays(1, "Flute", "Fl.", mx::api::Bool::no);
     expectDisplays(2, "Flute", "Fl.", mx::api::Bool::unspecified);

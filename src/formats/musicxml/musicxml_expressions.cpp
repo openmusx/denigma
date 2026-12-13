@@ -383,16 +383,17 @@ bool measureHoldsOnlyFullMeasureRests(const mx::api::MeasureData& measure)
 bool applyMultimeasureRestNumber(mx::api::MeasureData& measure, const classify::ExpressionClassification& classification)
 {
     const int number = classification.multimeasureRestNumber().number;
-    if (measure.multiMeasureRest > 0) {
+    if (measure.multiMeasureRest) {
         // The <multiple-rest> element already renders this number. A number that disagrees with it
         // is not describing this rest, so let it through as text.
-        return number == measure.multiMeasureRest;
+        return number == measure.multiMeasureRest->measures;
     }
     // A number over an otherwise empty measure stands in for a one-bar multimeasure rest. Symbol
     // style keeps the measure's whole rest instead of turning it into an H-bar.
     if (number == 1 && measureHoldsOnlyFullMeasureRests(measure)) {
-        measure.multiMeasureRest = 1;
-        measure.multiMeasureRestUseSymbols = mx::api::Bool::yes;
+        auto& rest = measure.multiMeasureRest.emplace();
+        rest.measures = 1;
+        rest.useSymbols = mx::api::Bool::yes;
         return true;
     }
     return false;

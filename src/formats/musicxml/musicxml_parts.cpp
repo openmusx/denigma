@@ -46,52 +46,60 @@ namespace detail {
 
 namespace {
 
-/// @brief Reads an instrument name as Unicode text and as MusicXML display pieces.
+/// @brief Reads an instrument name as Unicode text and as MusicXML display segments.
 ///
-/// Each accidental insert becomes an accidental piece, and the text around it becomes text pieces. Both results
+/// Each accidental insert becomes an accidental segment, and the text around it becomes text segments. Both results
 /// are trimmed of the ASCII whitespace that surrounds the whole name.
-/// @return The name with Unicode accidentals, and its display pieces.
-std::pair<std::string, MusicXmlNameDisplay> parsePartNameDisplay(const EnigmaParsingContext& nameContext)
+/// @return The name with Unicode accidentals, and its display segments.
+std::pair<std::string, mx::api::NameDisplayData> parsePartNameDisplay(const EnigmaParsingContext& nameContext)
 {
     if (!nameContext) {
         return {};
     }
     std::string text;
-    MusicXmlNameDisplay display;
+    mx::api::NameDisplayData display;
+    auto& segments = display.segments;
     EnigmaString::EnigmaParsingOptions options(EnigmaString::AccidentalStyle::Unicode);
     options.stripUnknownTags = true;
     const EnigmaString::TextChunkWithInsertCallback onText = [&](const std::string& chunk, const EnigmaStyles&, const EnigmaTextInsert* insert) {
         text += chunk;
         if (insert) {
             if (const auto accidental = EnigmaString::commandIsAccidentalType(insert->command)) {
-                display.continuations.emplace_back(enumConvert<mx::api::Accidental>(*accidental));
+                segments.emplace_back(enumConvert<mx::api::Accidental>(*accidental));
                 return true;
             }
         }
-        if (display.continuations.empty()) {
-            display.text += chunk;
-        } else if (display.continuations.back().isText()) {
-            display.continuations.back() = mx::api::NameDisplaySegment(display.continuations.back().text() + chunk);
+        if (!segments.empty() && segments.back().isText()) {
+            segments.back() = mx::api::NameDisplaySegment(segments.back().text() + chunk);
         } else {
-            display.continuations.emplace_back(chunk);
+            segments.emplace_back(chunk);
         }
         return true;
     };
     nameContext.parseEnigmaText(onText, EnigmaString::defaultInsertsCallback, options);
 
     // Only the whole name's ends are trimmed, so a space beside an accidental is kept.
-    display.text = utils::trimAsciiStart(display.text);
-    if (display.continuations.empty()) {
-        display.text = utils::trimAsciiEnd(display.text);
-    } else if (display.continuations.back().isText()) {
-        const auto lastText = utils::trimAsciiEnd(display.continuations.back().text());
-        if (lastText.empty()) {
-            display.continuations.pop_back();
+    if (!segments.empty() && segments.front().isText()) {
+        if (auto first = utils::trimAsciiStart(segments.front().text()); first.empty()) {
+            segments.erase(segments.begin());
         } else {
-            display.continuations.back() = mx::api::NameDisplaySegment(lastText);
+            segments.front() = mx::api::NameDisplaySegment(std::move(first));
+        }
+    }
+    if (!segments.empty() && segments.back().isText()) {
+        if (auto last = utils::trimAsciiEnd(segments.back().text()); last.empty()) {
+            segments.pop_back();
+        } else {
+            segments.back() = mx::api::NameDisplaySegment(std::move(last));
         }
     }
     return {utils::trimAscii(text), std::move(display)};
+}
+
+/// Whether a name display has an accidental-text segment.
+bool partNameDisplayHasAccidental(const mx::api::NameDisplayData& display)
+{
+    return std::any_of(display.segments.begin(), display.segments.end(), [](const auto& segment) { return segment.isAccidental(); });
 }
 
 void mapPartToInstrumentStaves(MusicXmlMusxMapping& context, const std::string& id, const InstrumentInfo& instInfo)
@@ -126,15 +134,15 @@ void populatePartMetadata(
         part.instrumentData.name = staff->instUuid;
     }
     const auto names = musicXmlPartNames(context, staff);
-    // A name display is shown or hidden by its own print-object, which mx::api cannot write on a score part (see
-    // mx-api-gaps.md), so a hidden name has no display.
+    // A display is written only where it differs from the plain name: a line break or an accidental. A hidden name's
+    // display carries its own print-object, because a reader shows or hides the display independently of the name.
     if (!names.fullName.empty()) {
         part.name = utils::trimNewLineFromString(names.fullName);
         if (!names.isVisible) {
             part.namePrintObject = mx::api::Bool::no;
-        } else if (part.name != names.fullName || !names.fullNameDisplay.continuations.empty()) {
-            part.displayName = names.fullNameDisplay.text;
-            part.displayNameContinuations = names.fullNameDisplay.continuations;
+        }
+        if (part.name != names.fullName || partNameDisplayHasAccidental(names.fullNameDisplay)) {
+            part.displayName = names.fullNameDisplay;
         }
     }
 
@@ -142,9 +150,9 @@ void populatePartMetadata(
         part.abbreviation = utils::trimNewLineFromString(names.abbreviatedName);
         if (!names.isVisible) {
             part.abbreviationPrintObject = mx::api::Bool::no;
-        } else if (part.abbreviation != names.abbreviatedName || !names.abbreviatedNameDisplay.continuations.empty()) {
-            part.displayAbbreviation = names.abbreviatedNameDisplay.text;
-            part.displayAbbreviationContinuations = names.abbreviatedNameDisplay.continuations;
+        }
+        if (part.abbreviation != names.abbreviatedName || partNameDisplayHasAccidental(names.abbreviatedNameDisplay)) {
+            part.displayAbbreviation = names.abbreviatedNameDisplay;
         }
     }
 
@@ -210,16 +218,16 @@ void populateGroupNames(mx::api::PartGroupData& groupData, const MusxInstance<de
         return;
     }
 
-    const auto fullName = utils::trimAscii(staffGroup->getFullInstrumentName(EnigmaString::AccidentalStyle::Unicode));
+    auto [fullName, fullNameDisplay] = parsePartNameDisplay(staffGroup->getFullInstrumentNameCtx());
     if (!fullName.empty()) {
         groupData.name = utils::trimNewLineFromString(fullName);
-        groupData.displayName = fullName;
+        groupData.displayName = std::move(fullNameDisplay);
     }
 
-    const auto abbreviatedName = utils::trimAscii(staffGroup->getAbbreviatedInstrumentName(EnigmaString::AccidentalStyle::Unicode));
+    auto [abbreviatedName, abbreviatedNameDisplay] = parsePartNameDisplay(staffGroup->getAbbreviatedInstrumentNameCtx());
     if (!abbreviatedName.empty()) {
         groupData.abbreviation = utils::trimNewLineFromString(abbreviatedName);
-        groupData.displayAbbreviation = abbreviatedName;
+        groupData.displayAbbreviation = std::move(abbreviatedNameDisplay);
     }
 }
 
@@ -288,10 +296,15 @@ MusicXmlPartNames musicXmlPartNames(const MusicXmlMusxMapping& context, const Mu
 {
     auto [fullName, fullNameDisplay] = parsePartNameDisplay(staff->getFullInstrumentNameCtx(staff->getRequestedPartId()));
     auto [abbreviatedName, abbreviatedNameDisplay] = parsePartNameDisplay(staff->getAbbreviatedInstrumentNameCtx(staff->getRequestedPartId()));
+    const bool isVisible = staff->showNamesForPart(context.finaleOptions.forPartId);
+    if (!isVisible) {
+        fullNameDisplay.printObject = mx::api::Bool::no;
+        abbreviatedNameDisplay.printObject = mx::api::Bool::no;
+    }
     return MusicXmlPartNames{
         std::move(fullName),
         std::move(abbreviatedName),
-        staff->showNamesForPart(context.finaleOptions.forPartId),
+        isVisible,
         std::move(fullNameDisplay),
         std::move(abbreviatedNameDisplay),
     };

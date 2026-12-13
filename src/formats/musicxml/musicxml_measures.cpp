@@ -750,19 +750,10 @@ void assignNameChange(
     const MusicXmlMusxMapping& context, mx::api::MeasureData& measure, const classify::StaffStateChange& change, MusicXmlPartNames& prevNames)
 {
     const auto names = musicXmlPartNames(context, change.staff);
-    const auto nameDisplay = [&](const MusicXmlNameDisplay& display) {
-        mx::api::NameDisplayData result;
-        result.text = display.text;
-        result.continuations = display.continuations;
-        if (!names.isVisible) {
-            result.printData.printObject = mx::api::Bool::no;
-        }
-        return result;
-    };
     // The two are written together, so a reader never pairs a new name with a stale abbreviation.
     if (names != prevNames) {
-        measure.partNameDisplay = nameDisplay(names.fullNameDisplay);
-        measure.partAbbreviationDisplay = nameDisplay(names.abbreviatedNameDisplay);
+        measure.partNameDisplay = names.fullNameDisplay;
+        measure.partAbbreviationDisplay = names.abbreviatedNameDisplay;
     }
     prevNames = names;
 }
@@ -1153,9 +1144,10 @@ void createMeasuresForPart(MusicXmlMusxMapping& context, mx::api::PartData& part
         measure.id = mx::api::Id{core::calcPartMeasureId(part.uniqueId, musxMeasure->getCmper())};
         if (const auto multimeasureRest = context.document->getOthers()->get<others::MultimeasureRest>(context.forPartId, musxMeasure->getCmper())) {
             if (const int measureCount = multimeasureRest->calcNumberOfMeasures(); measureCount > 0) {
-                measure.multiMeasureRest = measureCount;
+                auto& rest = measure.multiMeasureRest.emplace();
+                rest.measures = measureCount;
                 if (multimeasureRest->calcUsesSymbols()) {
-                    measure.multiMeasureRestUseSymbols = mx::api::Bool::yes;
+                    rest.useSymbols = mx::api::Bool::yes;
                 }
             }
         }

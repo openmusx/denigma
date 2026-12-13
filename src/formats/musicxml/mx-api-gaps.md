@@ -76,9 +76,9 @@ Needed API shape: an optional notehead-text field on `NoteData` holding a sequen
 
 ### Multimeasure-rest attributes
 
-`mx::api::MeasureData` supports the multimeasure-rest span and the `multiple-rest` `use-symbols` attribute. Denigma exports matching part-scoped `others::MultimeasureRest` records, including Finale's effective choice between rest symbols and a multimeasure-rest shape.
+`mx::api::MultiMeasureRestData` supports the multimeasure-rest span and the `multiple-rest` `use-symbols` attribute. Denigma exports matching part-scoped `others::MultimeasureRest` records, including Finale's effective choice between rest symbols and a multimeasure-rest shape.
 
-`mx::api` also exposes the enclosing `measure-style` `number` (staff) attribute as `multiMeasureRestStaffIndex`, and the rest's font and color. Denigma sets none of them: a Finale multimeasure rest covers every staff of the part, and Finale's own export writes no font or color for it. Finale/MUSX additionally records symbol spacing, a custom multimeasure-rest shape and dimensions, and number visibility and placement. Those layout details have no direct MusicXML equivalent.
+It also exposes the enclosing `measure-style` `number` (staff) attribute as `staffIndex`, and the rest's font and color. Denigma sets none of them: a Finale multimeasure rest covers every staff of the part, and Finale's own export writes no font or color for it. Finale/MUSX additionally records symbol spacing, a custom multimeasure-rest shape and dimensions, and number visibility and placement. Those layout details have no direct MusicXML equivalent.
 
 ### Alternate notation: measure repeats and slash notation
 
@@ -88,7 +88,7 @@ MusicXML has direct measure-style vocabulary for the principal display modes: `<
 
 MX's generated core layer models all three elements, but `mx::api` has no public data model for `measure-repeat`, `beat-repeat`, or `slash`, and its reader and writer do not handle them. Denigma consequently exports the underlying entries as ordinary notation and loses the alternate display mode.
 
-Needed API shape: a staff-scoped, positionable measure-style collection on `MeasureData`. It should model start/stop state; measure-repeat pattern length and optional slash count; slash or beat-repeat `useStems`, `useDots`, display beat, and excluded voices; and the optional MusicXML staff number. This should supersede the scalar multimeasure-rest field with a common measure-style data object, or coexist with it while sharing the same writer path.
+Needed API shape: a staff-scoped, positionable measure-style collection on `MeasureData`. It should model start/stop state; measure-repeat pattern length and optional slash count; slash or beat-repeat `useStems`, `useDots`, display beat, and excluded voices; and the optional MusicXML staff number. This should supersede `MultiMeasureRestData` with a common measure-style data object, or coexist with it while sharing the same writer path.
 
 Full Finale fidelity is not possible through measure style alone. `altLayer` has no general equivalent for measure repeats, while slash/beat-repeat can only exclude other MusicXML voices. `Blank` and `BlankWithRests`, and Finale's independent hide-articulation, lyrics, expressions, and smart-shape settings, require selective `print-object="no"` handling in addition to any measure style. The alternate-notation slash and number fonts, glyph-position options, and two-bar-repeat number offset are likewise Finale-specific layout data with no direct standard MusicXML mapping.
 
@@ -100,18 +100,6 @@ MusicXML lets a `<sound>` carry a `<midi-instrument id="...">` that changes the 
 
 Needed API shape: an optional `midi-instrument` member on `SoundData`, keyed to one of the part's instruments by its `uniqueId`, with the same fields as `MidiData`.
 
-### Visibility of a part's starting name display
-
-A `<part-name-display>` or `<part-abbreviation-display>` is shown or hidden by its own `print-object` attribute, independently of `<part-name>`. `mx::api::NameDisplayData`, used mid-part, writes `printData.printObject` there, but `PartData::displayNamePrintData` and `displayAbbreviationPrintData` leave it out, so a score part's display always reads as visible. Denigma therefore writes no display for a part whose names start hidden, as Finale's own export does, and such a part loses the line breaks and accidental runs of its names.
-
-Needed API shape: write `printObject` from `displayNamePrintData` and `displayAbbreviationPrintData` on the score part's display elements.
-
-### Accidentals in part-group names
-
-`mx::api::PartGroupData` holds its display name and abbreviation as single strings, without the display-text and accidental-text runs that `PartData` and `NameDisplayData` now carry. A group name with an accidental, such as "Clarinets in B♭", is therefore written with the accidental as a Unicode character within one `<display-text>`.
-
-Needed API shape: display-text and accidental-text runs on `PartGroupData`'s group-name and group-abbreviation displays, as `PartData` has.
-
 ### Nested sound children
 
 MusicXML `<sound>` can include nested child elements such as `<instrument-change>`, `<midi-instrument>`, `<midi-device>`, `<play>`, `<swing>`, and `<offset>`.
@@ -119,18 +107,6 @@ MusicXML `<sound>` can include nested child elements such as `<instrument-change
 `mx::api::SoundData` models common scalar attributes, `<swing>`, and `<instrument-change>`, but not the other nested child elements.
 
 Needed API shape: optional support for nested sound children that matter for Denigma's playback export, especially if Finale data requires instrument-specific playback changes.
-
-## Part Groups and Display
-
-### Part-group display positioning
-
-MusicXML name-display elements can carry formatting and position data, including placement controls that matter when multiple brackets or braces overlap.
-
-`mx::api::PartGroupData` stores group names, abbreviations, bracket type, group barline, and number, and the position and color of the group symbol (`bracketPositionData`, `bracketColor`), but no position or print data for the group name and abbreviation displays.
-
-Denigma will probably not try to export part-name or part-group positioning overrides, or will export very few of them. This is therefore a low-priority gap for Denigma, but it remains a possible API limitation for applications that need exact layout round-tripping.
-
-Needed API shape: position/print data for group-name-display and group-abbreviation-display.
 
 ## Barlines and Endings
 
@@ -179,6 +155,14 @@ Finale technique text such as `pizz.`, `arco`, and `mute` carries playback meani
 Denigma keeps technique text as a words direction. Only the playback-style `arco`/`pizzicato` values are copied into `DirectionData::soundData.pizzicato`; the rest remain textual until `mx::api` grows richer playback or direction-technical modeling.
 
 Needed API shape: direction-level playback or technical modeling for the remaining technique vocabulary, so a recognized technique can carry its playback effect alongside its words.
+
+### Directions attached to grace notes
+
+A grace note takes no time, so a grace group and its main note share one write position. MusicXML attaches a direction to "the first note element that follows it in score order that is not in a different voice", so only the direction's place among those notes says which one it belongs to. Finale attaches an expression to a grace note through `MeasureExprAssign::graceNoteIndex`, and a smart shape can start or end on a grace entry.
+
+`mx::api::DirectionData` places a direction only by `tickTimePosition` and `voice`. The writer puts a direction before the first note at its tick, so a direction on a main note that follows grace notes is written before the grace notes and reads as attached to the first of them. A direction at the end of a measure that ends with grace notes is likewise written before those grace notes instead of after them. In `grace_indices.musx`, four dynamics on three grace notes and their main note are all written before the first grace note. Finale's own export, `grace_indices-ref.musicxml`, writes all four before the main note and separates them only by `default-x`, so it attaches them all to the main note.
+
+Needed API shape: a member on `DirectionData` that says which note at its tick, in its voice, the direction belongs to, written as the direction's place in that voice's stream and read back from it.
 
 ## Harmony and Fretboards
 
