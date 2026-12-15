@@ -43,9 +43,9 @@ void processSmartShapes(const MnxMusxMappingPtr& context, const MusxInstance<oth
 void createOttavas(const MnxMusxMappingPtr& context, const MusxInstance<others::Measure>& musxMeasure, mnxdom::part::Measure& mnxMeasure,
     std::optional<int> mnxStaffNumber);
 
-// called separately from the event loop: exports the slurs starting at the event and defers gaps for the
+// called once the entry's event exists: exports the slurs starting at the entry and defers gaps for the
 // other entry-attached shapes starting there
-void processEntrySmartShapes(const MnxMusxMappingPtr& context, mnxdom::sequence::Event& mnxEvent, const EntryInfoPtr& musxEntryInfo);
+void processEntrySmartShapes(const MnxMusxMappingPtr& context, const EntryInfoPtr& musxEntryInfo);
 
 // records the deferred entry-attached gaps; must run after every part has been exported
 void finalizeSmartShapeGaps(const MnxMusxMappingPtr& context);

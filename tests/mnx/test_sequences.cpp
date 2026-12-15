@@ -347,6 +347,39 @@ TEST(MnxSequences, EmptyMeasureRestOmitsStaffOnSingleStaffPart)
     }
 }
 
+TEST(MnxSequences, BeatAttachedSlurBetweenEventsIsExported)
+{
+    const auto mnx = exportMnxFixture("slurs_beatattached.musx");
+
+    // Each slur in the document, keyed by the id of the event that hosts it.
+    std::map<std::string, nlohmann::json> slursByEvent;
+    const std::function<void(const nlohmann::json&)> walk = [&](const nlohmann::json& node) {
+        if (node.is_object()) {
+            if (node.contains("slurs")) {
+                slursByEvent.emplace(node.value("id", ""), node["slurs"]);
+            }
+            for (const auto& [key, value] : node.items()) {
+                walk(value);
+            }
+        } else if (node.is_array()) {
+            for (const auto& value : node) {
+                walk(value);
+            }
+        }
+    };
+    walk(mnx["parts"]);
+
+    // Part 2, measure 2 has a beat-attached slur whose endpoints coincide with two visible notes.
+    // The fixture's other beat-attached slurs float or start on hidden entries and are gaps.
+    ASSERT_EQ(slursByEvent.size(), 1u) << mnx["parts"].dump(4);
+    const auto& [hostId, slurs] = *slursByEvent.begin();
+    EXPECT_EQ(hostId, "ev18");
+    ASSERT_EQ(slurs.size(), 1u) << slurs.dump(4);
+    EXPECT_EQ(slurs[0]["target"], "ev20");
+    EXPECT_EQ(slurs[0]["side"], "down");
+    EXPECT_EQ(slurs[0]["lineType"], "solid");
+}
+
 TEST(MnxSequences, DirectionHintsFollowLayerStemSettings)
 {
     const auto mnx = exportMnxFixture("voices.musx");

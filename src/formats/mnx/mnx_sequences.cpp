@@ -609,7 +609,7 @@ static std::optional<mnxdom::sequence::Event> createEvent(const MnxMusxMappingPt
     }
     createLyrics(context, mnxEvent, musxEntryInfo);
     processArticulations(context, mnxEvent, musxEntryInfo);
-    processEntrySmartShapes(context, mnxEvent, musxEntryInfo);
+    processEntrySmartShapes(context, musxEntryInfo);
     return mnxEvent;
 }
 
@@ -885,11 +885,25 @@ void finalizeEntryTargets(const MnxMusxMappingPtr& context)
 
     // Removing a slur shifts the later slurs of the same event, so each event's slurs are removed from the back.
     std::map<mnxdom::json_pointer, std::vector<size_t>> danglingSlurs;
+    size_t unexportedTargetSlurs = 0;
     for (auto& deferred : context->deferredSlurTargets) {
-        if (isExported(deferred.target.targetEntry)) {
-            continue;
-        }
         mnxdom::sequence::Slur slur(context->mnxDocument->documentData(), deferred.target.pointer);
+        if (isExported(deferred.target.targetEntry)) {
+            // An MNX slur's target must be in the slur's own part, but a Finale slur can run between
+            // staves that export to different parts.
+            const mnxdom::sequence::Event endEvent(
+                context->mnxDocument->documentData(), context->entryTargetByNumber.at(deferred.target.targetEntry).pointer);
+            const auto slurPart = slur.getEnclosingElement<mnxdom::Part>();
+            const auto endPart = endEvent.getEnclosingElement<mnxdom::Part>();
+            if (slurPart && endPart && slurPart->pointer() == endPart->pointer()) {
+                continue;
+            }
+            context->logMessage(LogMsg() << "Omitting slur smart shape " << deferred.shape->getCmper()
+                                         << " because it ends in a different MNX part from the one it starts in.",
+                MessageSeverity::Info);
+        } else {
+            unexportedTargetSlurs++;
+        }
         danglingSlurs[deferred.target.pointer.parent_pointer()].push_back(slur.calcArrayIndex());
         // Reported like any other slur MNX cannot carry; finalizeSmartShapeGaps anchors its end.
         if (gapCollectorFor(context) && !deferred.shape->hidden) {
@@ -901,22 +915,20 @@ void finalizeEntryTargets(const MnxMusxMappingPtr& context)
         }
     }
     context->deferredSlurTargets.clear();
-    size_t removedSlurs = 0;
     for (auto& [slursPointer, indices] : danglingSlurs) {
         mnxdom::Array<mnxdom::sequence::Slur> slurs(context->mnxDocument->documentData(), slursPointer);
         std::sort(indices.begin(), indices.end(), std::greater<size_t>());
         for (const size_t index : indices) {
             slurs.erase(index);
-            removedSlurs++;
         }
         if (slurs.size() == 0) {
             slurs.parent<mnxdom::sequence::Event>().clear_slurs();
         }
     }
 
-    if (releasedTies > 0 || removedSlurs > 0) {
+    if (releasedTies > 0 || unexportedTargetSlurs > 0) {
         context->logMessage(
-            LogMsg() << "Released " << releasedTies << " ties and removed " << removedSlurs << " slurs whose target entry was not exported.",
+            LogMsg() << "Released " << releasedTies << " ties and removed " << unexportedTargetSlurs << " slurs whose target entry was not exported.",
             MessageSeverity::Verbose);
     }
 }
