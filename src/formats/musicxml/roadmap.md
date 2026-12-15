@@ -147,9 +147,6 @@ name a Denigma defect rather than expected normalization, and so deserve promoti
 is not yet known; each needs checking against the fixture corpus. And data mx drops may belong in
 a typed gap collection, as MNX has, rather than in the log at all.
 
-`mxResultMessage` also reports only the XML path of a failure, although `ApiError::location` now
-carries part, measure, staff, voice, and tick as well.
-
 ## Available MX APIs awaiting source mappings
 
 The mx update at `e866c709` exposes these additional capabilities. Adopt them when Finale source semantics can be mapped reliably:

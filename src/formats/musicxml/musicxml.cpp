@@ -34,6 +34,7 @@
 
 #include "mx/api/Diagnostics.h"
 #include "mx/api/MusicXml.h"
+#include "mx/api/Result.h"
 #include "mx/api/ScoreData.h"
 
 using namespace musx::dom;
@@ -45,14 +46,7 @@ namespace detail {
 
 std::string mxResultMessage(std::string_view operation, const mx::api::ApiError& error)
 {
-    std::string result = "mx " + std::string(operation) + " failed with result code " + std::to_string(static_cast<int>(error.code));
-    if (!error.message.empty()) {
-        result += ": " + error.message;
-    }
-    if (!error.location.xmlPath.empty()) {
-        result += " at " + error.location.xmlPath;
-    }
-    return result;
+    return "MusicXML " + std::string(operation) + " failed: " + mx::api::formatError(error);
 }
 
 void createTiming(const MusicXmlMusxMapping& context, MusicXmlTimingPlan& timing)

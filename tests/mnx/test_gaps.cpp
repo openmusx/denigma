@@ -440,12 +440,14 @@ TEST(MnxGapReport, MusxToMnxJsonReportsGlissandoToRestOnItsNote)
     EXPECT_EQ(gaps[1]["smartShape"]["shapeType"], "tab-slide");
 }
 
-TEST(MnxGapReport, MusxToMnxJsonReportsBeatAttachedSlursButNotEntryAttachedOnes)
+TEST(MnxGapReport, MusxToMnxJsonReportsSlursThatDoNotRunBetweenTwoEvents)
 {
     setupTestDataPaths();
 
+    // One beat-attached slur in the fixture runs between two exported events and is exported; the rest
+    // have a floating endpoint or start on a hidden entry.
     const auto beatAttached = smartShapeGaps(collectMnxGapReport("slurs_beatattached.musx"));
-    ASSERT_EQ(beatAttached.size(), 14);
+    ASSERT_EQ(beatAttached.size(), 13);
     EXPECT_EQ(beatAttached[0]["anchor"], "P1.m1");
     EXPECT_EQ(beatAttached[0]["position"]["numerator"], 1);
     EXPECT_EQ(beatAttached[0]["position"]["denominator"], 1);

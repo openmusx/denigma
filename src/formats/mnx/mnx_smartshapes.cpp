@@ -49,6 +49,38 @@ void appendHairpin(const MnxMusxMappingPtr&, mnxdom::part::Measure& mnxMeasure, 
         mnxDynamic, mnxStaffNumber, shape->calcVerticalPlacementForBeatAttached(), std::nullopt, MnxStaffPolicy::OmitFirstUnlessVoiced);
 }
 
+/// @brief Exports a slur between the events its endpoints coincide with. Returns false, exporting nothing, when the
+/// slur is hidden, when an endpoint coincides with no exported event, or when both coincide with the same one,
+/// because MNX slurs run between two events and have no visibility. The end entry's export, and the part it lands
+/// in, are known only once every part has been exported, so finalizeEntryTargets removes the slur and reports it as
+/// a gap if that entry is not exported or is in another part.
+bool appendSmartShapeSlur(const MnxMusxMappingPtr& context, const MusxInstance<others::SmartShape>& shape,
+    const classify::SmartShapeClassification& classification, const classify::smartshape::Slur& slur)
+{
+    if (shape->hidden || !slur.startEntry || !slur.endEntry) {
+        return false;
+    }
+    const auto startEntryNumber = slur.startEntry->getEntry()->getEntryNumber();
+    const auto endEntryNumber = slur.endEntry->getEntry()->getEntryNumber();
+    if (startEntryNumber == endEntryNumber) {
+        return false;
+    }
+    // An entry is registered when its event is created, which precedes processing of the shapes
+    // that start at it or in its measure.
+    const auto target = context->entryTargetByNumber.find(startEntryNumber);
+    if (target == context->entryTargetByNumber.end() || target->second.kind != EntryTargetKind::Event) {
+        return false;
+    }
+    mnxdom::sequence::Event mnxEvent(context->mnxDocument->documentData(), target->second.pointer);
+    auto mnxSlur = mnxEvent.ensure_slurs().append(core::calcEventId(slur.endEntry));
+    context->deferredSlurTargets.push_back({{mnxSlur.pointer(), endEntryNumber}, shape, classification});
+    mnxSlur.set_lineType(shape->calcIsDashed() ? mnxdom::LineType::Dashed : mnxdom::LineType::Solid);
+    if (slur.contour != CurveContourDirection::Unspecified) {
+        mnxSlur.set_or_clear_side(slur.contour == CurveContourDirection::Up ? mnxdom::SlurTieSide::Up : mnxdom::SlurTieSide::Down);
+    }
+    return true;
+}
+
 /// @brief A hidden shape draws nothing, so losing it loses nothing.
 bool isReportable(const MusxInstance<others::SmartShape>& shape)
 {
@@ -116,13 +148,18 @@ void processSmartShapes(const MnxMusxMappingPtr& context, const MusxInstance<oth
                         appendArpeggioCandidate(context, mnxMeasure, value.candidate);
                     } else if constexpr (std::is_same_v<Value, denigma::classify::smartshape::Ottava>
                                          || std::is_same_v<Value, denigma::classify::PseudoTie>
-                                         || std::is_same_v<Value, denigma::classify::smartshape::ArpeggiatedTie>
-                                         || std::is_same_v<Value, denigma::classify::smartshape::Suppress>) {
-                        // Processed by the dedicated ottava, note-level tie, or lyric paths. A visual proxy of a
+                                         || std::is_same_v<Value, denigma::classify::smartshape::ArpeggiatedTie>) {
+                        // Processed by the dedicated ottava or note-level tie paths. A visual proxy of a
                         // hidden ottava is represented by the ottava its carrier exports.
+                    } else if constexpr (std::is_same_v<Value, denigma::classify::smartshape::Suppress>) {
+                        // Skipped: no export, gap, or log. The classifier suppresses a shape that belongs to
+                        // another feature, such as a lyric hyphen, or that lies in a layer the part excludes.
+                    } else if constexpr (std::is_same_v<Value, denigma::classify::smartshape::Slur>) {
+                        if (!appendSmartShapeSlur(context, shape, classification, value)) {
+                            addMeasureShapeGap(context, mnxMeasure, mnxStaffNumber, shape, classification);
+                        }
                     } else {
-                        // Until MNX has an object for this shape, its export is a gap. A beat-attached slur is
-                        // one of them: the slur path hosts only entry-attached slurs.
+                        // Until MNX has an object for this shape, its export is a gap.
                         addMeasureShapeGap(context, mnxMeasure, mnxStaffNumber, shape, classification);
                     }
                 },
@@ -131,22 +168,13 @@ void processSmartShapes(const MnxMusxMappingPtr& context, const MusxInstance<oth
     }
 }
 
-void processEntrySmartShapes(const MnxMusxMappingPtr& context, mnxdom::sequence::Event& mnxEvent, const EntryInfoPtr& musxEntryInfo)
+void processEntrySmartShapes(const MnxMusxMappingPtr& context, const EntryInfoPtr& musxEntryInfo)
 {
     const auto musxEntry = musxEntryInfo->getEntry();
     const auto currentEntryNumber = musxEntry->getEntryNumber();
     if (!musxEntry->smartShapeDetail) {
         return;
     }
-    // The end entry may not be exported (a cue layer, for instance), which is known only once every
-    // entry has been; finalizeEntryTargets then removes the slur and reports it as a gap.
-    auto createOneSlur = [&](const MusxInstance<others::SmartShape>& shape, const classify::SmartShapeClassification& classification,
-                             const EntryInfoPtr& targetEntry) -> mnxdom::sequence::Slur {
-        auto mnxSlurs = mnxEvent.ensure_slurs();
-        auto mnxSlur = mnxSlurs.append(core::calcEventId(targetEntry));
-        context->deferredSlurTargets.push_back({{mnxSlur.pointer(), targetEntry->getEntry()->getEntryNumber()}, shape, classification});
-        return mnxSlur;
-    };
     // A shape that MNX does not export is reported from its start entry, anchored to the note it
     // starts from when it names one and to the event otherwise; its end is resolved in finalizeSmartShapeGaps.
     auto deferGap = [&](const MusxInstance<others::SmartShape>& shape, const classify::SmartShapeClassification& classification) {
@@ -164,30 +192,31 @@ void processEntrySmartShapes(const MnxMusxMappingPtr& context, mnxdom::sequence:
             continue;
         }
         if (shape->startTermSeg->endPoint->entryNumber != currentEntryNumber) {
-            // The end entry carries an assignment too; the shape belongs to its start.
+            // Finale assigns an entry-attached shape to both its start entry and its end entry, so
+            // this entry's assignments include shapes that end here. Each shape is processed once,
+            // from its start entry, so skip those.
             continue;
         }
         const auto classification = denigma::classify::classifySmartShape(shape);
-        if (classification.as<denigma::classify::PseudoTie>() || classification.as<denigma::classify::smartshape::ArpeggiatedTie>()
-            || classification.as<denigma::classify::smartshape::Suppress>()) {
-            // Handled by the note-level tie or lyric paths.
-            continue;
-        }
-        const auto* slur = classification.as<denigma::classify::smartshape::Slur>();
-        if (!slur) {
-            deferGap(shape, classification);
-            continue;
-        }
-        if (!slur->startEntry || !slur->endEntry || slur->endEntry->getEntry()->getEntryNumber() == currentEntryNumber) {
-            // MNX slurs run between two events, so a slur with a floating or coinciding endpoint is a gap.
-            deferGap(shape, classification);
-            continue;
-        }
-        auto mnxSlur = createOneSlur(shape, classification, slur->endEntry);
-        mnxSlur.set_lineType(shape->calcIsDashed() ? mnxdom::LineType::Dashed : mnxdom::LineType::Solid);
-        if (slur->contour != CurveContourDirection::Unspecified) {
-            mnxSlur.set_or_clear_side(slur->contour == CurveContourDirection::Up ? mnxdom::SlurTieSide::Up : mnxdom::SlurTieSide::Down);
-        }
+        std::visit(
+            [&](const auto& value) {
+                using Value = std::decay_t<decltype(value)>;
+                if constexpr (std::is_same_v<Value, denigma::classify::PseudoTie>
+                              || std::is_same_v<Value, denigma::classify::smartshape::ArpeggiatedTie>) {
+                    // Processed by the note-level tie path.
+                } else if constexpr (std::is_same_v<Value, denigma::classify::smartshape::Suppress>) {
+                    // Skipped: no export, gap, or log. The classifier suppresses a shape that belongs to
+                    // another feature, such as a lyric hyphen, or that lies in a layer the part excludes.
+                } else if constexpr (std::is_same_v<Value, denigma::classify::smartshape::Slur>) {
+                    if (!appendSmartShapeSlur(context, shape, classification, value)) {
+                        deferGap(shape, classification);
+                    }
+                } else {
+                    // Until MNX has an object for this shape, its export is a gap.
+                    deferGap(shape, classification);
+                }
+            },
+            classification.value);
     }
 }
 

@@ -92,11 +92,11 @@ A jump's type comes from what Finale plays (`classifyJump`'s playback side). Its
 
 ## Smart shapes
 
-### A smart shape MNX cannot carry is a gap from its emission site, and a beat-attached slur is one of them
+### A smart shape MNX cannot carry is a gap from its emission site
 
 MNX has slurs, ties, ottavas, dynamic wedges, arpeggios and non-arpeggio brackets and nothing else that spans. Every other smart shape (a custom or built-in line, a glissando or tab slide, a trill or vibrato line, a keyboard pedal line, a bend, an entry-attached trill) is recorded as a gap by the function that would emit it: `processSmartShapes` for beat-attached shapes and `processEntrySmartShapes` for entry-attached ones, following the exporter's existing split of the two assignment lists. The gap report's design decisions say how the two are anchored.
 
-A beat-attached slur is a gap as well. The MNX slur path hosts the entry-attached slurs Finale normally creates, whose endpoints name their events; a beat-attached slur names positions, and hosting it would mean choosing the events those positions coincide with. That is roadmap work, and until it is done the slur is reported rather than dropped, as is an entry-attached slur whose other end coincides with no event.
+A slur is exported only between two events. A beat-attached slur names positions rather than entries, so it is hosted on the events its endpoints coincide with, within `calcAssociatedEntry`'s quarter-beat tolerance, as the classifier resolves them for every exporter. This matches the MusicXML exporter, which attaches both kinds of slur to the same entries. The two differ where an endpoint coincides with no entry: MusicXML hangs that endpoint on a hidden anchor rest, but MNX has no such anchor. A slur whose endpoint coincides with no exported event, or whose ends coincide with the same one, is therefore reported rather than dropped, whether it is beat-attached or entry-attached. So is a slur that ends in a different MNX part from the one it starts in, such as a slur between two instruments' staves, because an MNX slur's target is an event in its own part; it is also logged at Info, because the output is usable but lacks a slur the score draws. A hidden slur is neither exported nor reported, as for any hidden shape: MNX slurs have no visibility, and Finale draws nothing for it.
 
 ### An articulation MNX has no marking for is a complete gap on its event
 
