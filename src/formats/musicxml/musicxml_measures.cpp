@@ -648,7 +648,7 @@ void assignClefs(MusicXmlMusxMapping& context, mx::api::StaffData& staff, StaffC
 
     std::map<Fraction, std::array<std::optional<others::Staff::ClefChange>, 2>> changes;
     for (const bool written : {false, true}) {
-        measureStartStaff->iterateClefChangesAtMeasure(musxMeasure->getCmper(), written, [&](const others::Staff::ClefChange& change) {
+        measureStartStaff->iterateClefsAtMeasure(musxMeasure->getCmper(), written, [&](const others::Staff::ClefChange& change) {
             changes[change.position][written ? 1 : 0] = change;
             return true;
         });

@@ -1107,7 +1107,7 @@ TEST(MnxGapReport, SpanningEnclosuresAreCompleteGaps)
 namespace {
 
 /// @brief Converts a fixture to MNX with a gap collector after @p edit changes its EnigmaXML.
-MnxWithGaps convertEditedMusxWithGaps(const std::string& fileName, const std::function<void(std::string&)>& edit, bool splitInstruments = false)
+MnxWithGaps convertEditedMusxWithGaps(const std::string& fileName, const std::function<void(std::string&)>& edit)
 {
     std::filesystem::path musxPath;
     copyInputToOutput(fileName, musxPath);
@@ -1125,7 +1125,6 @@ MnxWithGaps convertEditedMusxWithGaps(const std::string& fileName, const std::fu
     denigma::formats::mnx::Options options;
     options.common.sourceName = fileName;
     options.common.validate = false;
-    options.splitInstruments = splitInstruments;
     denigma::classify::GapCollector collector;
     options.common.gapCollector = &collector;
     converter->convert(std::as_bytes(std::span<const char>(xml.data(), xml.size())), output, denigma::ConversionRequest{&options});
@@ -1313,10 +1312,10 @@ TEST(MnxGapReport, StaffLineSettingsAreGapsWhereTheyChange)
     EXPECT_EQ(omittedByMeasure["P1.m12"].size(), 2u);
 }
 
-TEST(MnxGapReport, SplitInstrumentStaffSettingsAreReportedOnce)
+TEST(MnxGapReport, InstrumentChangeStaffSettingsAreReportedOnce)
 {
     setupTestDataPaths();
-    // Staff 1 changes instruments, so splitting writes it into several parts. Its hidden lines belong to the staff, not
+    // Staff 1 changes instruments, so it is written into several parts. Its hidden lines belong to the staff, not
     // to any one of those parts, so they are one gap. Tablature gaps take the same path in the same walk.
     const auto hideLines = [](std::string& xml) {
         const std::string staffNeedle = "<staffSpec cmper=\"1\">";
@@ -1324,7 +1323,7 @@ TEST(MnxGapReport, SplitInstrumentStaffSettingsAreReportedOnce)
         ASSERT_NE(staffPos, std::string::npos);
         xml.insert(staffPos + staffNeedle.size(), "<hideStaffLines/>");
     };
-    const auto [mnx, report] = convertEditedMusxWithGaps("instchange.musx", hideLines, /*splitInstruments*/ true);
+    const auto [mnx, report] = convertEditedMusxWithGaps("instchange.musx", hideLines);
     ASSERT_GT(mnx["parts"].size(), 1u);
     const auto gaps = staffStateGaps(report);
     ASSERT_EQ(gaps.size(), 1u);

@@ -365,14 +365,36 @@ TEST(MnxLayouts, StaffStyleLabelsKeepUnicodeAccidentals)
     openJson(inputPath.parent_path() / "instchange.mnx", mnx);
     ASSERT_TRUE(mnx["layouts"].is_array());
 
-    // The clarinet's abbreviated name comes from an instrument-change staff style.
+    // The clarinet's abbreviated name comes from an instrument-change staff style. The clarinet is a part of its own, and
+    // the system that starts on it shows its abbreviated name by reference.
+    std::optional<std::string> clarinetPart;
+    for (const auto& part : mnx["parts"]) {
+        if (part.value("shortName", std::string{}) == "B♭ Cl.") {
+            clarinetPart = part["id"];
+        }
+    }
+    ASSERT_TRUE(clarinetPart.has_value()) << mnx["parts"].dump(4);
     bool foundClarinetLabel = false;
     for (const auto& layout : mnx["layouts"]) {
         for (const auto& content : layout["content"]) {
-            foundClarinetLabel = foundClarinetLabel || content.value("label", std::string{}) == "B♭ Cl.";
+            const bool drawsClarinet = content["sources"].size() == 1 && content["sources"][0]["part"] == *clarinetPart;
+            foundClarinetLabel = foundClarinetLabel || (drawsClarinet && content.value("labelRef", nlohmann::json{}).value("ref", "") == "shortName");
         }
     }
     EXPECT_TRUE(foundClarinetLabel);
+
+    // The scroll view has no systems to change sources in, so its staff draws from every instrument's part, and its
+    // name is the first instrument's.
+    for (const auto& layout : mnx["layouts"]) {
+        if (layout["id"] == "S0-ScrVw") {
+            const auto& staff = layout["content"][0];
+            ASSERT_EQ(staff["sources"].size(), mnx["parts"].size()) << staff.dump(4);
+            for (size_t index = 0; index < mnx["parts"].size(); ++index) {
+                EXPECT_EQ(staff["sources"][index]["part"], mnx["parts"][index]["id"]);
+            }
+            EXPECT_EQ(staff["labelRef"]["target"], mnx["parts"][0]["id"]) << staff.dump(4);
+        }
+    }
 }
 
 TEST(MnxLayouts, DistinguishesSquareBracketsBracesAndOrdinaryBrackets)

@@ -243,7 +243,7 @@
       }
     },
     {
-      "anchor": "P6.m3",
+      "anchor": "P7.m3",
       "extent": "partial",
       "type": "tablature",
       "tablature": {
@@ -274,7 +274,7 @@
       }
     },
     {
-      "anchor": "P6.m3",
+      "anchor": "P7.m3",
       "extent": "complete",
       "type": "staff-state",
       "staffState": {
@@ -282,7 +282,7 @@
       }
     },
     {
-      "anchor": "P6.m3",
+      "anchor": "P7.m3",
       "extent": "complete",
       "type": "clef",
       "clef": {

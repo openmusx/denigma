@@ -70,7 +70,6 @@ formats::mnx::Options makeMnxOptions(const DenigmaContext& denigmaContext)
     options.cueLayer = denigmaContext.cueLayer;
     options.schema = denigmaContext.mnxSchema;
     options.includeTempoTool = denigmaContext.includeTempoTool;
-    options.splitInstruments = denigmaContext.mnxSplitInstruments;
     return options;
 }
 

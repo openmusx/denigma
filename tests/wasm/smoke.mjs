@@ -66,11 +66,11 @@ function withSelection(indices, callback) {
 }
 
 function convert(dataPointer, size, namePointer, format, options = {}) {
-  const { includeTempo = 0, allFonts = 0, finaleRestPosition = 0, splitInstruments = 0, cueLayer = 0, pitchDisplayMode = 0, selection = [],
+  const { includeTempo = 0, allFonts = 0, finaleRestPosition = 0, cueLayer = 0, pitchDisplayMode = 0, selection = [],
     writeGapReport = 1, validate = 1, dropUnknownArticulations = 0, resources = 0 } = options;
   return withSelection(selection, (selectionPointer, selectionCount) => {
     const args = [dataPointer, size, namePointer, format, includeTempo, allFonts, finaleRestPosition,
-      splitInstruments, MNX_INDENT_SPACES, cueLayer, pitchDisplayMode, selectionCount ? selectionPointer : 0, selectionCount, writeGapReport, validate,
+      MNX_INDENT_SPACES, cueLayer, pitchDisplayMode, selectionCount ? selectionPointer : 0, selectionCount, writeGapReport, validate,
       dropUnknownArticulations];
     return resources ? Module._denigma_convert_with_resources(...args, resources) : Module._denigma_convert(...args);
   });

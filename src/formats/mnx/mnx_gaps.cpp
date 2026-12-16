@@ -46,14 +46,14 @@ classify::GapAnchor measureAnchor(const std::string& measureId, std::optional<in
 std::optional<classify::GapAnchor> partMeasureAnchor(
     const MnxMusxMappingPtr& context, StaffCmper staff, MeasCmper measure, std::optional<Fraction> position)
 {
-    const auto partIt = context->inst2Part.find(staff);
-    if (partIt == context->inst2Part.end()) {
+    const auto partId = context->partForStaffAt(staff, measure);
+    if (!partId) {
         return std::nullopt;
     }
-    const auto& staves = context->part2Inst.at(partIt->second);
+    const auto& staves = context->part2Inst.at(*partId);
     const auto staffIt = std::find(staves.begin(), staves.end(), staff);
     const auto staffNumber = (staves.size() > 1 && staffIt != staves.end()) ? std::optional<int>(int(staffIt - staves.begin()) + 1) : std::nullopt;
-    return classify::GapAnchor{core::calcPartMeasureId(partIt->second, measure), staffNumber, position};
+    return classify::GapAnchor{core::calcPartMeasureId(*partId, measure), staffNumber, position};
 }
 
 bool isGapOwnerOfStaff(const MnxMusxMappingPtr& context, StaffCmper staff, const std::string& partId)

@@ -89,11 +89,7 @@ static std::optional<NoteInfoPtr> findArepggioBoundaryNote(const EntryInfoPtr& e
 
 static std::optional<std::string> findMnxPartForNote(const MnxMusxMappingPtr& context, const NoteInfoPtr& note)
 {
-    const auto it = context->inst2Part.find(note.calcStaff());
-    if (it == context->inst2Part.end()) {
-        return std::nullopt;
-    }
-    return it->second;
+    return context->partForStaffAt(note.calcStaff(), note.getEntryInfo().getMeasure());
 }
 
 static bool noteIsInCurrentPart(const MnxMusxMappingPtr& context, const NoteInfoPtr& note)

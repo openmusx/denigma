@@ -34,6 +34,7 @@
 #include "core/musx_reader.h"
 #include "denigma/classify/staff_states.h"
 #include "denigma/formats/mnx.h"
+#include "formats/enigmaxml/enigmaxml.h"
 #include "formats/mnx/mnx.h"
 #include "mnxdom.h"
 #include "test_utils.h"
@@ -107,16 +108,15 @@ void checkMeasure1MidMeasureClefs(const mnx::Part& part)
     EXPECT_FALSE(staff2Clef.position().has_value());
 }
 
-void checkMeas1MidMeasureClefExport(bool splitInstruments)
+} // namespace
+
+TEST(MnxParts, Measure1MidMeasureClefs)
 {
     setupTestDataPaths();
     std::filesystem::path inputPath;
     copyInputToOutput("meas1_midmeasureclef.musx", inputPath);
 
     ArgList args = {DENIGMA_NAME, "export", pathString(inputPath), "--mnx"};
-    if (splitInstruments) {
-        args.add("--split-instruments");
-    }
     checkStderr({"Processing", pathString(inputPath.filename()), "!validation error"},
         [&]() { EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0) << "export to mnx: " << pathString(inputPath); });
 
@@ -127,16 +127,29 @@ void checkMeas1MidMeasureClefExport(bool splitInstruments)
 
     nlohmann::json mnx;
     openJson(inputPath.parent_path() / "meas1_midmeasureclef.mnx", mnx);
-    if (splitInstruments) {
-        EXPECT_FALSE(mnx.contains("scores")) << mnx.dump(4);
-        EXPECT_FALSE(mnx.contains("layouts")) << mnx.dump(4);
-    } else {
-        EXPECT_TRUE(mnx.contains("scores")) << mnx.dump(4);
-        EXPECT_TRUE(mnx.contains("layouts")) << mnx.dump(4);
-    }
-}
+    EXPECT_TRUE(mnx.contains("scores")) << mnx.dump(4);
+    EXPECT_TRUE(mnx.contains("layouts")) << mnx.dump(4);
 
-} // namespace
+    // The piano changes instrument at measure 5 and back at measure 9, each inside a system, so each system changes both
+    // staves' part there.
+    std::map<std::string, nlohmann::json> staffChangesByLayout;
+    for (const auto& page : mnx["scores"][0]["pages"]) {
+        for (const auto& system : page["systems"]) {
+            if (system.contains("staffChanges")) {
+                staffChangesByLayout[system["layout"].get<std::string>()] = system["staffChanges"];
+            }
+        }
+    }
+    ASSERT_EQ(staffChangesByLayout.size(), 2u) << mnx["scores"][0].dump(4);
+    EXPECT_EQ(staffChangesByLayout["S0-Sys2"], nlohmann::json::parse(R"([
+        {"sources": [{"part": "P2", "staff": 1}], "staff": "S0-Sys2.s1", "start": {"measure": "m5", "position": {"fraction": [0, 1]}}},
+        {"sources": [{"part": "P2", "staff": 2}], "staff": "S0-Sys2.s2", "start": {"measure": "m5", "position": {"fraction": [0, 1]}}}
+    ])"));
+    EXPECT_EQ(staffChangesByLayout["S0-Sys3"], nlohmann::json::parse(R"([
+        {"sources": [{"part": "P1", "staff": 1}], "staff": "S0-Sys3.s1", "start": {"measure": "m9", "position": {"fraction": [0, 1]}}},
+        {"sources": [{"part": "P1", "staff": 2}], "staff": "S0-Sys3.s2", "start": {"measure": "m9", "position": {"fraction": [0, 1]}}}
+    ])"));
+}
 
 TEST(MnxParts, MultiInstrumentTest)
 {
@@ -226,16 +239,6 @@ TEST(MnxParts, ForcedClefRestatesPrevailingClef)
         EXPECT_EQ(clef.clef().octave(), mnx::OttavaAmountOrZero::NoTransposition);
         EXPECT_FALSE(clef.position().has_value());
     }
-}
-
-TEST(MnxParts, Measure1MidMeasureClefs)
-{
-    checkMeas1MidMeasureClefExport(false);
-}
-
-TEST(MnxParts, Measure1MidMeasureClefsSplitInstruments)
-{
-    checkMeas1MidMeasureClefExport(true);
 }
 
 TEST(MnxParts, PartiallyHiddenCue)
@@ -666,7 +669,8 @@ TEST(MnxParts, PercussionClef)
 
     nlohmann::json mnx;
     openJson(inputPath.parent_path() / "drumset.mnx", mnx);
-    ASSERT_EQ(mnx["parts"].size(), 1u);
+    // The staff changes from drum set to violin in measure 2, so the drum set is the first of two parts.
+    ASSERT_EQ(mnx["parts"].size(), 2u);
     const auto& part = mnx["parts"][0];
     EXPECT_FALSE(part.contains("smuflFont")) << "a music font belongs at the global level, not on a part";
 
@@ -734,8 +738,13 @@ TEST(MnxParts, TablatureStringsAndFrets)
     EXPECT_EQ(dulcimerNotes[1]["tab"], nlohmann::json({{"fret", 4}, {"string", 1}}));
     EXPECT_EQ(dulcimerNotes[2]["tab"], nlohmann::json({{"fret", 7}, {"string", 1}}));
 
-    // A staff style that turns a staff into tablature starts a string config where it begins.
-    const auto& styled = parts[5]["measures"];
+    // A staff style that turns a staff into tablature changes it to the guitar's part, which starts a string config where
+    // the style begins. The part of the instrument the staff plays before it has none.
+    ASSERT_GE(parts.size(), 7u);
+    for (const auto& measure : parts[5]["measures"]) {
+        EXPECT_FALSE(measure.contains("stringConfigs")) << measure.dump(4);
+    }
+    const auto& styled = parts[6]["measures"];
     EXPECT_FALSE(styled[0].contains("stringConfigs"));
     ASSERT_TRUE(styled[2].contains("stringConfigs"));
     EXPECT_EQ(stringNames(styled[2]), (std::vector<std::string>{"E04", "B03", "G03", "D03", "A02", "E02"}));
@@ -835,4 +844,60 @@ TEST(MnxParts, StaffConfigsFollowStaffStyles)
         {"config":{"lines":5},"position":{"fraction":[3,4]}}
     ])"))
         << measure2.dump(4);
+}
+
+// techniques.musx changes staff 1 from violin to viola at the start of measure 4. Moved to the third beat, the change
+// still starts at the beginning of measure 4: the viola's part has all of it, and the system's staff changes part there.
+TEST(MnxParts, MidMeasureInstrumentChangeStartsAtTheBarline)
+{
+    setupTestDataPaths();
+    std::filesystem::path musxPath;
+    copyInputToOutput("techniques.musx", musxPath);
+    denigma::DenigmaContext denigmaContext(DENIGMA_NAME);
+    denigmaContext.inputFilePath = musxPath;
+    const auto inputData = denigma::formats::enigmaxml::detail::extractMusxInputData(musxPath, denigmaContext);
+    std::string xml(inputData.primaryBuffer.begin(), inputData.primaryBuffer.end());
+    const auto assignPos = xml.find("<staffStyleAssign cmper=\"1\" inci=\"0\">");
+    ASSERT_NE(assignPos, std::string::npos);
+    const std::string startNeedle = "<startMeas>4</startMeas>";
+    const auto startPos = xml.find(startNeedle, assignPos);
+    ASSERT_NE(startPos, std::string::npos);
+    xml.insert(startPos + startNeedle.size(), "<startEdu>2048</startEdu>");
+
+    denigma::ConverterRegistry registry;
+    denigma::formats::mnx::registerConverters(registry);
+    const auto* converter = registry.find(denigma::FormatId::EnigmaXml, denigma::FormatId::MnxJson);
+    ASSERT_NE(converter, nullptr);
+    std::ostringstream output;
+    denigma::formats::mnx::Options options;
+    options.common.sourceName = "techniques.musx";
+    converter->convert(std::as_bytes(std::span<const char>(xml.data(), xml.size())), output, denigma::ConversionRequest{&options});
+    const auto mnx = nlohmann::json::parse(output.str());
+
+    ASSERT_GE(mnx["parts"].size(), 2u);
+    EXPECT_EQ(mnx["parts"][0]["name"], "Violin");
+    EXPECT_EQ(mnx["parts"][1]["name"], "Viola");
+    EXPECT_TRUE(mnx["parts"][0]["measures"][3].value("sequences", nlohmann::json::array()).empty()) << mnx["parts"][0]["measures"][3].dump(4);
+    const auto& viola = mnx["parts"][1]["measures"][3]["sequences"];
+    ASSERT_EQ(viola.size(), 1u) << viola.dump(4);
+    const auto& violaContent = viola[0]["content"];
+    ASSERT_EQ(violaContent.size(), 3u) << violaContent.dump(4);
+    EXPECT_EQ(violaContent[0]["id"], "ev157");
+    EXPECT_EQ(violaContent[1]["id"], "ev158");
+    EXPECT_EQ(violaContent[2]["id"], "ev159");
+
+    // The score's second system starts at measure 4, so it draws from the viola's part from its start.
+    const nlohmann::json* layoutStaff = nullptr;
+    std::function<void(const nlohmann::json&)> findStaff = [&](const nlohmann::json& node) {
+        if (node.is_object() && node.value("type", "") == "staff" && node.value("id", "") == "S0-Sys2.s1") {
+            layoutStaff = &node;
+        } else if (node.is_object() || node.is_array()) {
+            for (const auto& child : node) {
+                findStaff(child);
+            }
+        }
+    };
+    findStaff(mnx["layouts"]);
+    ASSERT_NE(layoutStaff, nullptr) << mnx["layouts"].dump(4);
+    EXPECT_EQ((*layoutStaff)["sources"][0]["part"], "P2") << layoutStaff->dump(4);
 }

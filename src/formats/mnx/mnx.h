@@ -93,8 +93,12 @@ struct MnxMusxMapping
     MusxInstanceList<others::PartDefinition> musxParts;
 
     std::unordered_map<std::string, std::vector<StaffCmper>> part2Inst;
+    /// @brief The first MNX part each Finale staff draws from. A staff whose instrument changes belongs to one part per
+    /// instrument; see #staffPartTimeline for the part in effect at a given point.
     std::unordered_map<StaffCmper, std::string> inst2Part;
-    std::unordered_map<std::string, std::string> part2SplitInstrumentUuid;
+    /// @brief The MNX part each Finale staff draws from, keyed by the measure where each takes effect. Only measures
+    /// where the part changes are kept, so the first key is always measure 1.
+    std::unordered_map<StaffCmper, std::map<MeasCmper, std::string>> staffPartTimeline;
     std::unordered_set<std::string> lyricLineIds;
 
     // musx mappings
@@ -145,7 +149,8 @@ struct MnxMusxMapping
 
     std::vector<DeferredSlurTarget> deferredSlurTargets;
 
-    std::optional<std::string> currSplitInstrumentUuid;
+    /// @brief The id of the MNX part being exported.
+    std::string currPartId;
     std::vector<StaffCmper> currPartStaves;
     /// @brief The current part's tablature staves whose strings its string configs describe. Notes on
     /// other staves are exported without a string or fret.
@@ -205,9 +210,16 @@ struct MnxMusxMapping
 
     std::optional<int> mnxPartStaffFromStaff(StaffCmper staff) const;
 
+    /// @brief The MNX part @p staff draws from in @p measure.
+    std::optional<std::string> partForStaffAt(StaffCmper staff, MeasCmper measure) const;
+    /// @brief Every MNX part @p staff draws from, in the order each first takes effect.
+    std::vector<std::string> partsForStaff(StaffCmper staff) const;
+    /// @brief Whether the part being exported is the one @p staff draws from in @p measure.
+    bool isCurrentPartAt(StaffCmper staff, MeasCmper measure) const { return partForStaffAt(staff, measure) == currPartId; }
+
     void clearCounts()
     {
-        currSplitInstrumentUuid.reset();
+        currPartId.clear();
         currPartStaves.clear();
         currStringConfigStaves.clear();
         beamedEntries.clear();
@@ -274,6 +286,10 @@ inline std::string calcPercussionSoundId(const classify::percussion::SoundIdenti
 }
 
 void createLayouts(const MnxMusxMappingPtr& context);
+/// @brief Writes the staff changes of @p mnxSystem: one wherever a staff of @p system starts drawing from another
+/// instrument's part after the system starts.
+void createSystemStaffChanges(const MnxMusxMappingPtr& context, mnxdom::score::System& mnxSystem,
+    const MusxInstance<others::PartDefinition>& linkedPart, const MusxInstance<others::StaffSystem>& system);
 void createGlobal(const MnxMusxMappingPtr& context);
 void createParts(const MnxMusxMappingPtr& context);
 void createSequences(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxMeasure, std::optional<int> mnxStaffNumber,

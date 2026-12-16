@@ -78,6 +78,41 @@ The source parser can split or erase insert provenance. A source chunk ordinal j
 
 A measure-attached text block is the same kind of thing to a reader as a general staff expression: text at a place on a staff. It is therefore a positioned-text object in the part measure, with type `general`, the staff number in a multistaff part, and the metric position when Finale gives one. Its placement is `above` when the frame sits above the staff's top line, `below` when it sits below the bottom line, and otherwise left to the reader, the same test the MusicXML exporter applies. A position past the end of the measure is written as Finale stores it; Finale's own MusicXML export places such text the same distance past the barline. Hidden (screen-only) text is omitted. Everything positioned text cannot carry is a partial gap on the object; see the gap report's design decisions.
 
+## Parts
+
+### Each instrument a Finale staff plays is a part
+
+MNX gives a part one instrument, so a Finale instrument whose staves change instruments (with an instrument-change
+staff style) is written as one part for each instrument it plays, numbered in the order the instruments first appear.
+Each part has content only where its staves play its instrument. An instrument that returns later goes back to the
+part it already has.
+
+An instrument change starts at the beginning of its measure, even when Finale has it inside the measure, and the part
+of the instrument in effect at the end of the measure has all of it. Finale's own tools place a change at a barline, so
+a change inside a measure is rare, and starting it at the barline keeps every measure, tuplet and beam whole in one
+part. The music before such a change is then in the new instrument's part, so the change is logged at Info level.
+
+Whatever Finale states on a staff (a clef, a staff config, a string config, a measure repeat) goes only to the part
+whose instrument the staff plays where it is stated. A part's other measures say nothing, because a setting written
+there would be the other instrument's, and MNX cannot cancel some of them, such as a string config.
+
+The one exception is the clef at the start of measure 1. MNX requires every staff to start with a clef and has no
+default for it, so every part starts with the staff's clef at measure 1, including a part whose instrument the staff
+plays only later. A clef that comes with an instrument change is then written where the new instrument starts, which
+is where Finale draws it, and a scroll-view staff that draws from several parts shows the same clef from each at
+measure 1. Settings that have a default, such as a staff config's five lines, need no such statement.
+
+### A layout staff follows the instrument with staff changes
+
+A system's layout staff draws from the part in effect where the system starts, and takes its name from that part. A
+change of instrument within the system is a staff change on the score's system, which replaces the staff's source
+from the measure of the change until the next change in the system, or to the end of the system. A change back to the
+instrument the system starts with is a staff change too.
+
+The scroll-view layout has no systems, so it has no staff changes. Its staff draws from every part its Finale staff
+plays, which shows whichever instrument is in effect, since only that part has content there. Its name refers to the
+first instrument's part.
+
 ## Scores and pages
 
 ### Every score and page carries a provenance id
@@ -183,6 +218,13 @@ A Finale brass articulation (scoop, plop, falloff, doit) belongs to the entry, b
 ### A clef Finale does not draw is a hidden clef
 
 A clef with `ShowClefMode::Never`, or with `WhenNeeded` on a staff that hides clefs, is exported with `hide`, matching the MusicXML exporter's `print-object`. A blank clef is hidden as well. On a percussion staff it becomes a percussion clef. On any other staff it keeps its letter clef when Finale's clef definition reads as one, and otherwise becomes a treble clef, which is what Finale's own blank clefs are. A clef with no MNX sign, such as a tablature clef or one with more than three octaves of transposition, is not written, nor is a clef that is not recognized; when Finale draws it, it is a gap where it stands.
+
+### A clef is the one Finale draws at written pitch
+
+MNX gives a staff one clef at a point, with no way to choose a different clef for concert-pitch or transposed display.
+Every clef is therefore the clef Finale draws at written pitch: where a staff's transposition sets its own clef, that
+clef, and otherwise the staff's clef. Whether the file was saved showing concert pitch does not change it. If MNX gains
+a way to vary a clef with the display, by concert pitch or transposition or otherwise, this needs revisiting.
 
 ## Staff configs
 
