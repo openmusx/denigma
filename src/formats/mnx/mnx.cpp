@@ -21,9 +21,11 @@
  */
 #include "input/input.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <ostream>
 #include <unordered_map>
 
@@ -155,6 +157,33 @@ std::optional<int> MnxMusxMapping::mnxPartStaffFromStaff(StaffCmper staff) const
     return static_cast<int>(std::distance(currPartStaves.begin(), it) + 1);
 }
 
+std::optional<std::string> MnxMusxMapping::partForStaffAt(StaffCmper staff, MeasCmper measure) const
+{
+    const auto it = staffPartTimeline.find(staff);
+    if (it == staffPartTimeline.end()) {
+        return std::nullopt;
+    }
+    const auto next = it->second.upper_bound(measure);
+    if (next == it->second.begin()) {
+        return std::nullopt;
+    }
+    return std::prev(next)->second;
+}
+
+std::vector<std::string> MnxMusxMapping::partsForStaff(StaffCmper staff) const
+{
+    std::vector<std::string> result;
+    if (const auto it = staffPartTimeline.find(staff); it != staffPartTimeline.end()) {
+        for (const auto& [measure, partId] : it->second) {
+            static_cast<void>(measure);
+            if (std::find(result.begin(), result.end(), partId) == result.end()) {
+                result.push_back(partId);
+            }
+        }
+    }
+    return result;
+}
+
 std::string mnxPartDisplayName(const MnxMusxMappingPtr&, const mnxdom::Part& part)
 {
     const std::string partId = part.id_or(std::to_string(part.calcArrayIndex()));
@@ -252,6 +281,7 @@ static void createScores(const MnxMusxMappingPtr& context)
                     }
                     auto mnxSystem = mnxSystems.append(core::calcGlobalMeasureId(system->startMeas));
                     mnxSystem.set_layout(calcSystemLayoutId(linkedPart, sysId));
+                    createSystemStaffChanges(context, mnxSystem, linkedPart, system);
                 }
             }
         }
@@ -284,11 +314,8 @@ static std::unique_ptr<mnxdom::Document> createMnxDocument(const CommandInputDat
     finalizeArpeggios(context);
     finalizeJumpTies(context);
     finalizeSmartShapeGaps(context);
-    // Split-instrument parts need time-varying layout sources; skip scores/layouts until MNX has a stable model for that.
-    if (!denigmaContext.mnxSplitInstruments) {
-        createLayouts(context); // must come after createParts
-        createScores(context); // must come after createLayouts
-    }
+    createLayouts(context); // must come after createParts
+    createScores(context); // must come after createLayouts
     if (context->discardedCueFrames > 0) {
         denigmaContext.logMessage(
             LogMsg() << "discarded " << context->discardedCueFrames << " cue frames because MNX does not currently support cues.",

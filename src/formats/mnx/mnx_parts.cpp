@@ -254,49 +254,24 @@ static void createClefs(const MnxMusxMappingPtr& context, const mnxdom::Part& mn
             LogMsg() << mnxPartDisplayName(context, mnxPart) << " has no staff information for staff " << staffCmper, MessageSeverity::Warning);
         return;
     }
-    staff->iterateClefChangesAtMeasure(musxMeasure->getCmper(),
+    bool foundClef = false;
+    staff->iterateClefsAtMeasure(musxMeasure->getCmper(),
         /*forWrittenPitch*/ true, [&](const others::Staff::ClefChange& clefChange) {
+            foundClef = true;
             addClef(clefChange);
             return true;
         });
-}
-
-static std::optional<std::pair<MusicPoint, InstrumentInfo::InstrumentChange>> findChangeForIdentity(
-    const InstrumentInfo& instInfo, const InstrumentInfo::InstrumentIdentity& identity)
-{
-    for (const auto& [point, change] : instInfo.getChanges()) {
-        if (change.identity == identity) {
-            return std::make_pair(point, change);
-        }
-    }
-    return std::nullopt;
-}
-
-static bool createFirstClefForInactiveInstrument(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxMeasure,
-    std::optional<int> mnxStaffNumber, const MusxInstance<others::Measure>& musxMeasure, StaffCmper staffCmper,
-    std::optional<ClefIndex>& prevClefIndex)
-{
-    if (context->currSplitInstrumentUuid) {
-        const auto& instInfo = context->document->getInstrumentForStaff(staffCmper);
-        const auto identity = instInfo.getInstrumentIdentityAt(MusicPoint(musxMeasure->getCmper(), musx::util::Fraction{}));
-        if (identity.instUuid != context->currSplitInstrumentUuid.value()) {
-            if (musxMeasure->getCmper() == 1) {
-                const auto splitIdentity = InstrumentInfo::InstrumentIdentity{context->currSplitInstrumentUuid.value()};
-                if (const auto splitChange = findChangeForIdentity(instInfo, splitIdentity)) {
-                    const auto& splitPoint = splitChange->first;
-                    const auto musxStaff = others::StaffComposite::createCurrent(musxMeasure->getDocument(), musxMeasure->getRequestedPartId(),
-                        staffCmper, splitPoint.measureId, splitPoint.position.calcEduDuration());
-                    if (!musxStaff) {
-                        return true;
-                    }
-                    prevClefIndex = createClef(context, mnxMeasure, mnxStaffNumber, musxStaff->calcClefIndex(/*forWrittenPitch*/ true),
-                        musxMeasure->getCmper(), 0, musxStaff, musxStaff->hideClefs);
-                }
+    // A measure with no frame on the staff has no clef to iterate. Where the staff starts drawing from this part again
+    // there, after another instrument's part, the part's prevailing clef can differ from the staff's, so the clef in
+    // effect is written unless it is already the part's prevailing clef.
+    if (!foundClef && musxMeasure->getCmper() > 1 && !context->isCurrentPartAt(staffCmper, musxMeasure->getCmper() - 1)) {
+        const auto clefIndex = staff->calcClefIndex(/*forWrittenPitch*/ true);
+        if (clefIndex != prevClefIndex) {
+            if (auto newClefIndex = createClef(context, mnxMeasure, mnxStaffNumber, clefIndex, musxMeasure->getCmper(), 0, staff, staff->hideClefs)) {
+                prevClefIndex = newClefIndex;
             }
-            return true;
         }
     }
-    return false;
 }
 
 /// @brief Number of measures repeated by the alternate notation on a staff, or 0 for no repeat.
@@ -317,6 +292,10 @@ static int calcPartRepeatSpan(const MnxMusxMappingPtr& context, mnxdom::Part& pa
 {
     std::optional<int> partSpan;
     for (const StaffCmper staffCmper : context->currPartStaves) {
+        // A measure repeat goes only to the part whose instrument the staff plays there.
+        if (!context->isCurrentPartAt(staffCmper, musxMeasure->getCmper())) {
+            return 0;
+        }
         const auto musxStaff =
             others::StaffComposite::createCurrent(context->document, musxMeasure->getRequestedPartId(), staffCmper, musxMeasure->getCmper(), 0);
         const int staffSpan = musxStaff ? calcRepeatSpan(musxStaff->altNotation) : 0;
@@ -495,13 +474,17 @@ static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnx
             if (tuning.empty()) {
                 return;
             }
-            hasTablature = true;
             if (auto* gaps = staffGaps) {
                 const auto position = change.point.position ? std::optional<Fraction>(change.point.position) : std::nullopt;
                 if (auto anchor = partMeasureAnchor(context, staffCmper, change.point.measureId, position)) {
                     gaps->add(std::move(*anchor), *tablature, classify::GapExtent::Partial);
                 }
             }
+            // A string config, which nothing can cancel, goes only to the part whose instrument the staff plays there.
+            if (!context->isCurrentPartAt(staffCmper, change.point.measureId)) {
+                return;
+            }
+            hasTablature = true;
             if (!tuningStaff) {
                 tuningStaff = staffCmper;
             }
@@ -527,7 +510,8 @@ static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnx
         };
 
         classify::iterateStaffStateChanges(context->document, SCORE_PARTID, staffCmper, baseline, [&](const classify::StaffStateChange& change) {
-            if (change.current.numberOfLines != change.previous.numberOfLines) {
+            // A staff config goes only to the part whose instrument the staff plays there.
+            if (change.current.numberOfLines != change.previous.numberOfLines && context->isCurrentPartAt(staffCmper, change.point.measureId)) {
                 writeStaffConfig(change);
             }
             if (change.current.tablature != change.previous.tablature) {
@@ -566,11 +550,7 @@ static void createMeasures(const MnxMusxMappingPtr& context, mnxdom::Part& part)
 {
     auto& musxDocument = context->document;
     context->clearCounts();
-    if (const auto partId = part.id()) {
-        if (const auto splitIt = context->part2SplitInstrumentUuid.find(partId.value()); splitIt != context->part2SplitInstrumentUuid.end()) {
-            context->currSplitInstrumentUuid = splitIt->second;
-        }
-    }
+    context->currPartId = part.id_or("");
 
     // Retrieve the linked parts in order.
     auto musxMeasures = musxDocument->getOthers()->getArray<others::Measure>(SCORE_PARTID);
@@ -600,13 +580,15 @@ static void createMeasures(const MnxMusxMappingPtr& context, mnxdom::Part& part)
         for (size_t x = 0; x < context->currPartStaves.size(); x++) {
             const StaffCmper staffCmper = context->currPartStaves[x];
             std::optional<int> staffNumber = (context->currPartStaves.size() > 1) ? std::optional<int>(int(x) + 1) : std::nullopt;
-            if (createFirstClefForInactiveInstrument(context, mnxMeasure, staffNumber, musxMeasure, staffCmper, prevClefs[x])) {
-                continue;
-            }
-            if (!context->currSplitInstrumentUuid && musxMeasure->getCmper() == 1) {
+            // Every part starts with the staff's clef, including a part whose instrument the staff plays only later.
+            if (musxMeasure->getCmper() == 1) {
                 const auto musxStaff = others::StaffComposite::createCurrent(musxDocument, musxMeasure->getRequestedPartId(), staffCmper, 1, 0);
                 prevClefs[x] = createClef(context, mnxMeasure, staffNumber, musxStaff->calcClefIndex(/*forWrittenPitch*/ true),
                     musxMeasure->getCmper(), 0, musxStaff, musxStaff->hideClefs);
+            }
+            // A measure in which the staff draws from another instrument's part has nothing for this part.
+            if (!context->isCurrentPartAt(staffCmper, musxMeasure->getCmper())) {
+                continue;
             }
             context->setCurrentMeasureStaff(musxMeasure, staffCmper);
             processChords(context, mnxMeasure, staffNumber, musxMeasure, staffCmper);
@@ -623,18 +605,6 @@ static void createMeasures(const MnxMusxMappingPtr& context, mnxdom::Part& part)
     }
     createMeasureRepeats(context, part, mnxMeasures, musxMeasures);
     context->clearCounts();
-}
-
-static void logNonBarlineInstrumentChanges(const MnxMusxMappingPtr& context, const InstrumentInfo& instInfo, StaffCmper topStaffId)
-{
-    for (const auto& [point, change] : instInfo.getChanges()) {
-        static_cast<void>(change);
-        if (point.position != musx::util::Fraction{}) {
-            context->logMessage(LogMsg() << "Instrument change for staff " << topStaffId << " occurs inside measure " << point.measureId << " at edu "
-                                         << point.position.calcEduDuration() << ". Split-instruments export routes by measure start.",
-                MessageSeverity::Warning);
-        }
-    }
 }
 
 static void mapPartToInstrumentStaves(const MnxMusxMappingPtr& context, const std::string& id, const InstrumentInfo& instInfo)
@@ -699,29 +669,53 @@ void createParts(const MnxMusxMappingPtr& context)
         }
         const auto& [topStaffId, instInfo] = *instIt;
 
-        std::vector<InstrumentInfo::InstrumentIdentity> identities;
-        if (context->denigmaContext->mnxSplitInstruments) {
-            logNonBarlineInstrumentChanges(context, instInfo, topStaffId);
-            identities = instInfo.getInstrumentIdentities();
-        }
-        if (identities.empty()) {
-            identities.push_back(instInfo.getInstrumentIdentityAt(MusicPoint{}));
+        // An instrument change inside a measure starts at the beginning of the measure. Of several changes in one
+        // measure, the instrument in effect at the end of the measure plays all of it.
+        const auto changes = instInfo.getChanges();
+        std::map<MeasCmper, const InstrumentInfo::InstrumentChange*> changeByMeasure;
+        for (const auto& [point, change] : changes) {
+            if (point.position != musx::util::Fraction{}) {
+                context->logMessage(LogMsg() << "Instrument change for staff " << topStaffId << " at edu " << point.position.calcEduDuration()
+                                             << " of measure " << point.measureId << " starts at the beginning of the measure.",
+                    MessageSeverity::Info);
+            }
+            changeByMeasure.insert_or_assign(std::max(point.measureId, MeasCmper(1)), &change);
         }
 
-        for (const auto& identity : identities) {
-            auto partStaff = staff;
-            if (context->denigmaContext->mnxSplitInstruments) {
-                if (const auto splitChange = findChangeForIdentity(instInfo, identity)) {
-                    partStaff = splitChange->second.topStaffComposite;
-                }
+        // One MNX part for each instrument the staves play, numbered in the order the instruments first appear.
+        std::vector<std::pair<std::string, MusxInstance<others::StaffComposite>>> instrumentParts;
+        std::unordered_map<std::string, std::string> partByInstUuid;
+        std::map<MeasCmper, std::string> timeline;
+        for (const auto& [measure, change] : changeByMeasure) {
+            auto [partIt, inserted] = partByInstUuid.emplace(change->identity.instUuid, std::string());
+            if (inserted) {
+                partIt->second = "P" + std::to_string(++partNumber);
+                // The scroll-view staff describes the instrument the staves start with.
+                instrumentParts.emplace_back(partIt->second, timeline.empty() ? staff : change->topStaffComposite);
             }
-            std::string id = "P" + std::to_string(++partNumber);
-            auto part = parts.append();
-            if (context->denigmaContext->mnxSplitInstruments) {
-                context->part2SplitInstrumentUuid.emplace(id, identity.instUuid);
+            if (timeline.empty()) {
+                timeline.emplace(MeasCmper(1), partIt->second);
+            } else if (timeline.rbegin()->second != partIt->second) {
+                timeline.emplace(measure, partIt->second);
             }
-            populatePartMetadata(context, part, id, instInfo, partStaff);
+        }
+        if (instrumentParts.empty()) {
+            const std::string id = "P" + std::to_string(++partNumber);
+            instrumentParts.emplace_back(id, staff);
+            timeline.emplace(MeasCmper(1), id);
+        }
+        for (const StaffCmper staffId : instInfo.getSequentialStaves()) {
+            context->staffPartTimeline.insert_or_assign(staffId, timeline);
+        }
+
+        // Every part is mapped before any is exported, because a part's content can refer to another instrument's part.
+        for (const auto& [id, partStaff] : instrumentParts) {
+            static_cast<void>(partStaff);
             mapPartToInstrumentStaves(context, id, instInfo);
+        }
+        for (const auto& [id, partStaff] : instrumentParts) {
+            auto part = parts.append();
+            populatePartMetadata(context, part, id, instInfo, partStaff);
             createMeasures(context, part);
         }
     }

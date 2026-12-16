@@ -28,6 +28,8 @@
 #include "mnx.h"
 #include "mnx_gaps.h"
 
+#include "core/element_ids.h"
+
 namespace denigma {
 namespace formats {
 namespace mnx {
@@ -104,7 +106,35 @@ static void addLayoutStaffStateGaps(const MnxMusxMappingPtr& context, classify::
     }
 }
 
+/// @brief Appends a source that draws the notes of @p staffId from @p partId, with the stem direction @p staff forces.
+static void appendStaffSource(mnxdom::Array<mnxdom::layout::StaffSource>&& sources, const MnxMusxMappingPtr& context, const std::string& partId,
+    StaffCmper staffId, const MusxInstance<others::StaffComposite>& staff)
+{
+    auto mnxSource = sources.append(partId);
+    const auto& instInfo = context->document->getInstrumentForStaff(staffId);
+    // As elsewhere in the export, the staff number is written only for a part with several staves.
+    if (instInfo.staves.size() > 1) {
+        if (const auto& staffIt = instInfo.staves.find(staffId); staffIt != instInfo.staves.end()) {
+            mnxSource.set_staff(int(staffIt->second) + 1);
+        }
+    }
+    if (!staff->hideStems) {
+        switch (staff->stemDirection) {
+        default: break;
+        case StemDirection::AlwaysUp: mnxSource.set_stem(mnxdom::StemDirection::Up); break;
+        case StemDirection::AlwaysDown: mnxSource.set_stem(mnxdom::StemDirection::Down); break;
+        }
+    }
+
+    /// @todo Possibly set the source's voice from Finale's voiced-parts settings, if a layout ever needs to draw one voice.
+}
+
 /// @brief Builds one staff of a layout.
+///
+/// A system's staff draws from the part its Finale staff draws from where the system starts; the system's staff changes
+/// carry any change of instrument within it. The scroll view has no systems, so its staff draws from every part the
+/// Finale staff draws from. Each part has content only where the staff plays its instrument, so the staff shows the
+/// instrument in effect.
 /// @param system The Finale system the layout belongs to, or null for the scroll-view layout.
 static void buildMnxStaff(mnxdom::layout::Staff&& mnxStaff, const MnxMusxMappingPtr& context, const MusxInstance<others::Measure>& meas,
     const MusxInstance<others::StaffUsed>& staffSlot, mnxdom::LabelRefType nameRef, const std::string& layoutId,
@@ -117,20 +147,17 @@ static void buildMnxStaff(mnxdom::layout::Staff&& mnxStaff, const MnxMusxMapping
             addLayoutStaffStateGaps(context, *gaps, system, staffSlot->staffId, layoutStaffId);
         }
     }
-    auto it = context->inst2Part.find(staffSlot->staffId);
-    if (it == context->inst2Part.end()) {
+    const auto partId = context->partForStaffAt(staffSlot->staffId, meas->getCmper());
+    ASSERT_IF (!partId) {
         throw std::logic_error("Staff id " + std::to_string(staffSlot->staffId) + " was not assigned to any MNX part.");
     }
     auto staff = others::StaffComposite::createCurrent(context->document, staffSlot->getRequestedPartId(), staffSlot->staffId, meas->getCmper(), 0);
-    if (!staff) {
+    ASSERT_IF (!staff) {
         throw std::logic_error("Staff id " + std::to_string(staffSlot->staffId) + " does not have a Staff instance.");
     }
-    auto mnxSource = mnxStaff.sources().append(it->second);
-    const auto& instInfo = meas->getDocument()->getInstrumentForStaff(staffSlot->staffId);
-    if (instInfo.staves.size() > 0) {
-        if (const auto& staffIt = instInfo.staves.find(staffSlot->staffId); staffIt != instInfo.staves.end()) {
-            mnxSource.set_staff(int(staffIt->second) + 1);
-        }
+    const auto sourceParts = system ? std::vector<std::string>{*partId} : context->partsForStaff(staffSlot->staffId);
+    for (const auto& sourcePart : sourceParts) {
+        appendStaffSource(mnxStaff.sources(), context, sourcePart, staffSlot->staffId, staff);
     }
     if (staff->showNamesForPart(meas->getRequestedPartId())) {
         constexpr auto accidentalStyle = EnigmaString::AccidentalStyle::Unicode;
@@ -138,23 +165,11 @@ static void buildMnxStaff(mnxdom::layout::Staff&& mnxStaff, const MnxMusxMapping
             // A staff in a multi-staff instrument has its own name; the part's name belongs to the instrument's group.
             setLayoutName(mnxStaff, nameRef, std::nullopt, false, staff->getFullName(accidentalStyle), staff->getAbbreviatedName(accidentalStyle));
         } else {
-            setLayoutName(mnxStaff, nameRef, findMnxPart(context, it->second), false, staff->getFullInstrumentName(accidentalStyle),
+            // With more than one source, the name says which source's part it is.
+            setLayoutName(mnxStaff, nameRef, findMnxPart(context, *partId), sourceParts.size() > 1, staff->getFullInstrumentName(accidentalStyle),
                 staff->getAbbreviatedInstrumentName(accidentalStyle));
         }
     }
-    if (!staff->hideStems) {
-        switch (staff->stemDirection) {
-        default: break;
-        case StemDirection::AlwaysUp: mnxSource.set_stem(mnxdom::StemDirection::Up); break;
-        case StemDirection::AlwaysDown: mnxSource.set_stem(mnxdom::StemDirection::Down); break;
-        }
-    }
-
-    /** @todo (not sure if this will ever be done: will source from voiced parts settings if so)
-    if (staffSlot->hasVoiceNumber()) {
-        mnxSource.set_voice(staffSlot->getVoiceName());
-    }
-    */
 }
 
 static bool hasInstrumentStaffGroupMapping(const MnxMusxMappingPtr& context, const details::StaffGroupInfo& groupInfo)
@@ -205,8 +220,8 @@ static void buildOrderedContent(mnxdom::layout::LayoutContent&& content, const M
                 std::optional<mnxdom::Part> part;
                 if (hasInstrumentStaffGroupMapping(context, group)) {
                     const StaffCmper staffId = group.systemStaves[group.startSlot.value()]->staffId;
-                    if (const auto partIt = context->inst2Part.find(staffId); partIt != context->inst2Part.end()) {
-                        part = findMnxPart(context, partIt->second);
+                    if (const auto partId = context->partForStaffAt(staffId, forMeas->getCmper())) {
+                        part = findMnxPart(context, *partId);
                     }
                 }
                 setLayoutName(mnxGroup, nameRef, part, true, group.group->getFullInstrumentName(EnigmaString::AccidentalStyle::Unicode),
@@ -280,6 +295,34 @@ static void createLayout(const MnxMusxMappingPtr& context, const MusxInstance<ot
     const auto nameRef =
         !system ? mnxdom::LabelRefType::Auto : (meas->calcShouldShowFullNames() ? mnxdom::LabelRefType::Name : mnxdom::LabelRefType::ShortName);
     buildOrderedContent(layout.content(), context, groups, systemStaves, meas, nameRef, layoutId, system);
+}
+
+void createSystemStaffChanges(const MnxMusxMappingPtr& context, mnxdom::score::System& mnxSystem,
+    const MusxInstance<others::PartDefinition>& linkedPart, const MusxInstance<others::StaffSystem>& system)
+{
+    const auto layoutId = calcSystemLayoutId(linkedPart, system->getCmper());
+    for (const auto& staffSlot : context->document->getOthers()->getArray<others::StaffUsed>(linkedPart->getCmper(), system->getCmper())) {
+        const StaffCmper staffId = staffSlot->staffId;
+        const auto timelineIt = context->staffPartTimeline.find(staffId);
+        if (timelineIt == context->staffPartTimeline.end()) {
+            continue;
+        }
+        const auto& timeline = timelineIt->second;
+        // Each change lasts until the next one in the system, or failing that, to the end of the system.
+        for (auto it = timeline.upper_bound(system->startMeas); it != timeline.end() && it->first < system->endMeas; ++it) {
+            const auto& [measure, partId] = *it;
+            auto staff = others::StaffComposite::createCurrent(context->document, linkedPart->getCmper(), staffId, measure, 0);
+            if (!staff) {
+                continue;
+            }
+            auto staffChange = mnxSystem.ensure_staffChanges().append(calcLayoutStaffId(layoutId, staffId),
+                mnxdom::MeasureRhythmicPosition::make(core::calcGlobalMeasureId(measure), mnxFractionFromEdu(0)));
+            appendStaffSource(staffChange.sources(), context, partId, staffId, staff);
+            if (const auto next = std::next(it); next != timeline.end() && next->first < system->endMeas) {
+                staffChange.ensure_end(core::calcGlobalMeasureId(next->first), mnxFractionFromEdu(0));
+            }
+        }
+    }
 }
 
 void createLayouts(const MnxMusxMappingPtr& context)

@@ -47,8 +47,6 @@ struct Options final : public IOptions
     std::optional<std::string> schema;
     /// Include Finale Tempo Tool changes.
     bool includeTempoTool{false};
-    /// Split Finale instruments into separate MNX parts.
-    bool splitInstruments{false};
 };
 
 /// @class EnigmaXmlToMnxJsonConverter

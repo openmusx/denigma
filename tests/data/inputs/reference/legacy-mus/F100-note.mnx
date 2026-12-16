@@ -24,8 +24,7 @@
                     "id": "S0-ScrVw.s1",
                     "sources": [
                         {
-                            "part": "P1",
-                            "staff": 1
+                            "part": "P1"
                         }
                     ],
                     "type": "staff"

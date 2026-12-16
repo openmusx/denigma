@@ -45,15 +45,15 @@ classify::GapCollector* gapCollectorFor(const MnxMusxMappingPtr& context);
 classify::GapAnchor measureAnchor(const std::string& measureId, std::optional<int> mnxStaffNumber, Edu eduPosition);
 
 /// @brief An anchor for a place on a Finale staff, in target ids: the part measure, the staff number when
-/// the part has several staves, and the position when one is given.
+/// the part has several staves, and the position when one is given. The part is the one the staff draws from in that measure.
 /// @return std::nullopt when the staff belongs to no exported instrument.
 std::optional<classify::GapAnchor> partMeasureAnchor(
     const MnxMusxMappingPtr& context, StaffCmper staff, MeasCmper measure, std::optional<Fraction> position);
 
-/// @brief Whether @p partId is the part #partMeasureAnchor names for @p staff.
+/// @brief Whether @p partId is the first part @p staff draws from.
 ///
-/// A staff of a split instrument belongs to every part split from it, so a walk of each part's staves meets it once per
-/// part. A gap about the staff itself is recorded only by the walk of this part, so that it is reported once.
+/// A staff whose instrument changes belongs to the part of each instrument, so a walk of each part's staves meets it once
+/// per part. A gap about the staff itself is recorded only by the walk of this part, so that it is reported once.
 bool isGapOwnerOfStaff(const MnxMusxMappingPtr& context, StaffCmper staff, const std::string& partId);
 
 /// @brief A #partMeasureAnchor for a point in a staff's own time, with the position converted to the measure's time

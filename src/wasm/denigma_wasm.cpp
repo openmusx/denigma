@@ -344,8 +344,7 @@ void convertMusicXml(OnlineResult& result, std::span<const std::byte> bytes, con
 }
 
 void convertMnx(OnlineResult& result, std::span<const std::byte> bytes, const char* sourceName, InputFormat inputFormat, bool includeTempo,
-    bool splitInstruments, int indentSpaces, int cueLayer, bool writeGapReport, bool validate, bool dropUnknownArticulations,
-    const WasmMusResources* resources)
+    int indentSpaces, int cueLayer, bool writeGapReport, bool validate, bool dropUnknownArticulations, const WasmMusResources* resources)
 {
     denigma::ConversionResult conversionResult;
     auto context = makeConversionContext(result, sourceName, inputFormat, conversionResult, validate);
@@ -357,7 +356,6 @@ void convertMnx(OnlineResult& result, std::span<const std::byte> bytes, const ch
     }
     context.includeTempoTool = includeTempo;
     context.dropUnknownArticulations = dropUnknownArticulations;
-    context.mnxSplitInstruments = splitInstruments;
     context.indentSpaces = indentSpaces < 0 ? std::nullopt : std::optional<int>(indentSpaces);
     if (cueLayer > 0) {
         context.cueLayer = cueLayer;
@@ -438,9 +436,8 @@ OnlineResult* denigma_inspect_with_resources(const std::uint8_t* data, std::size
 }
 
 OnlineResult* denigma_convert_with_resources(const std::uint8_t* data, std::size_t size, const char* sourceName, int format, int includeTempo,
-    int allFontsAvailable, int useFinaleRestPosition, int splitInstruments, int indentSpaces, int cueLayer, int pitchDisplayMode,
-    const int* selectedOutputs, std::size_t selectedCount, int writeGapReport, int validate, int dropUnknownArticulations,
-    const WasmMusResources* resources)
+    int allFontsAvailable, int useFinaleRestPosition, int indentSpaces, int cueLayer, int pitchDisplayMode, const int* selectedOutputs,
+    std::size_t selectedCount, int writeGapReport, int validate, int dropUnknownArticulations, const WasmMusResources* resources)
 {
     return makeResult([&](OnlineResult& result) {
         if (pitchDisplayMode < 0 || pitchDisplayMode > 2) {
@@ -457,8 +454,8 @@ OnlineResult* denigma_convert_with_resources(const std::uint8_t* data, std::size
                 pitchDisplayMode, selectedOutputs, selectedCount, validate != 0, dropUnknownArticulations != 0, resources);
             break;
         case 1:
-            convertMnx(result, bytes, sourceName, sourceFormat, includeTempo != 0, splitInstruments != 0, indentSpaces, cueLayer, writeGapReport != 0,
-                validate != 0, dropUnknownArticulations != 0, resources);
+            convertMnx(result, bytes, sourceName, sourceFormat, includeTempo != 0, indentSpaces, cueLayer, writeGapReport != 0, validate != 0,
+                dropUnknownArticulations != 0, resources);
             break;
         case 2: convertEnigmaXml(result, bytes, sourceName, sourceFormat, resources); break;
         default: throw std::invalid_argument("Unknown output format.");
@@ -472,11 +469,11 @@ OnlineResult* denigma_inspect(const std::uint8_t* data, std::size_t size, const 
 }
 
 OnlineResult* denigma_convert(const std::uint8_t* data, std::size_t size, const char* sourceName, int format, int includeTempo, int allFontsAvailable,
-    int useFinaleRestPosition, int splitInstruments, int indentSpaces, int cueLayer, int pitchDisplayMode, const int* selectedOutputs,
-    std::size_t selectedCount, int writeGapReport, int validate, int dropUnknownArticulations)
+    int useFinaleRestPosition, int indentSpaces, int cueLayer, int pitchDisplayMode, const int* selectedOutputs, std::size_t selectedCount,
+    int writeGapReport, int validate, int dropUnknownArticulations)
 {
-    return denigma_convert_with_resources(data, size, sourceName, format, includeTempo, allFontsAvailable, useFinaleRestPosition, splitInstruments,
-        indentSpaces, cueLayer, pitchDisplayMode, selectedOutputs, selectedCount, writeGapReport, validate, dropUnknownArticulations, nullptr);
+    return denigma_convert_with_resources(data, size, sourceName, format, includeTempo, allFontsAvailable, useFinaleRestPosition, indentSpaces,
+        cueLayer, pitchDisplayMode, selectedOutputs, selectedCount, writeGapReport, validate, dropUnknownArticulations, nullptr);
 }
 
 int denigma_recognize_mus(const std::uint8_t* data, std::size_t size)

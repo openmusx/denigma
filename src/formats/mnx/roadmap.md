@@ -39,17 +39,9 @@ Recognized technique text remains general text with a partial expression gap. MN
 
 A text block can be framed by a Shape Designer shape instead of the standard rectangle, and the text-block gaps say only `hasCustomShape`. The report already embeds Shape Designer arrowheads as SVG in a report-level table keyed by a reference (see the gap report's design decisions), and a frame shape could go in the same kind of table, with the frame naming its key. Two questions come first. Whether Finale scales the shape to the frame or draws it at its own size has to be established from fixtures before any geometry is reported. And the arrowhead table's unit, staff spaces, suits measure text but not page text, which lives in page space; whichever unit is used, the entry states it with `unit` and `origin`, as arrowheads do.
 
-## Staff changes within a system
-
-MNX schema 63 adds `system.staffChanges`, which replaces the sources of one layout staff from a start position, and
-optionally until an end position, within the system. The exporter writes none, so every system shows the sources of
-its layout throughout.
-
 ## Tablature clefs
 
 MNX has no clef sign for tablature, so a Finale tablature clef is not written: it is reported as a `clef` gap, and a
-tablature staff starts with no clef. `mnxdom`'s semantic validation requires a clef at the start of every staff, so an
-exported tablature staff fails it with "Missing clef at the beginning of staff". When MNX gains a tablature clef, or
-another way to say that a staff is drawn as tablature, write it where Finale draws its tablature clef, and drop the
-`clef` gap for it. Until then, `mnxdom` could exempt a part with string configs from the check, as it already exempts
-kit parts.
+tablature staff starts with no clef. `mnxdom`'s semantic validation allows that only for a part that starts with a
+string config, as a stopgap until MNX has a tablature clef. When MNX gains a tablature clef, or another way to say that
+a staff is drawn as tablature, write it where Finale draws its tablature clef, and drop the `clef` gap for it.

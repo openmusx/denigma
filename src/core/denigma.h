@@ -309,7 +309,6 @@ public:
     std::optional<std::filesystem::path> mnxSchemaPath;
     std::optional<std::string> mnxSchema;
     bool includeTempoTool{};
-    bool mnxSplitInstruments{};
     bool writeGapReport{};
 
     // Specific options for `export --svg` command
