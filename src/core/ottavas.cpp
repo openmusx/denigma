@@ -88,13 +88,13 @@ OttavaNoteCoverage calcOttavaNoteCoverage(const musx::dom::DocumentPtr& document
                 return true;
             }
             if (!cuePlan.isCueLayer(entryInfo.getLayerIndex())) {
-                result.hasRegularNotes = true;
+                (entryInfo->getEntry()->isHidden ? result.hasHiddenRegularNotes : result.hasVisibleRegularNotes) = true;
             } else if (musx::util::Cue::calcIsVisibleInRequestedContext(entryInfo)) {
                 result.hasVisibleCueNotes = true;
             } else {
                 result.hasHiddenCueNotes = true;
             }
-            return !(result.hasRegularNotes && result.hasVisibleCueNotes && result.hasHiddenCueNotes);
+            return !(result.hasVisibleRegularNotes && result.hasHiddenRegularNotes && result.hasVisibleCueNotes && result.hasHiddenCueNotes);
         });
         if (isComplete) {
             break;

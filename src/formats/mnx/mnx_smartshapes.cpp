@@ -104,12 +104,16 @@ void addMeasureShapeGap(const MnxMusxMappingPtr& context, mnxdom::part::Measure&
     classify::GapAnchor start{mnxMeasure.id_or(""), mnxStaffNumber, shape->startTermSeg->endPoint->calcGlobalPosition()};
     gapCollector->add(std::move(start), classify::SmartShapeGap{classification, endPointAnchor(context, shape->endTermSeg->endPoint)});
 }
-// MNX drops every cue note, so an ottava over cue notes alone has nothing left to displace. Requiring a cue keeps an
-// ottava over no notes at all, such as one over rests inside a longer passage.
-bool calcIsOverOnlyDroppedCues(const MnxMusxMappingPtr& context, const MusxInstance<others::SmartShape>& shape, Cmper partId, StaffCmper staffId)
+// A hidden ottava is written only for the notes it displaces, so it is omitted when it covers no notes MNX writes. MNX
+// drops every cue note and writes a hidden note as a space. A hidden ottava whose visible custom line stands in for it
+// is written like a visible one.
+bool calcIsHiddenOverNothingExported(const MnxMusxMappingPtr& context, const MusxInstance<others::SmartShape>& shape,
+    const classify::smartshape::Ottava& ottava, Cmper partId, StaffCmper staffId)
 {
-    const auto coverage = calcOttavaNoteCoverage(context->document, partId, shape, staffId, context->denigmaContext->cueLayer);
-    return !coverage.hasRegularNotes && (coverage.hasVisibleCueNotes || coverage.hasHiddenCueNotes);
+    if (!shape->hidden || ottava.hasVisualProxy) {
+        return false;
+    }
+    return !calcOttavaNoteCoverage(context->document, partId, shape, staffId, context->denigmaContext->cueLayer).hasVisibleRegularNotes;
 }
 
 } // namespace
@@ -268,9 +272,9 @@ void createOttavas(const MnxMusxMappingPtr& context, const MusxInstance<others::
                 if (it != context->current.ottavasApplicableInMeasure.end()) {
                     // The recorded measure: it is the one whose assignment names the shape.
                     if (!asgn->centerShapeNum && shape->startTermSeg->endPoint->measId == musxMeasure->getCmper()
-                        && !calcIsOverOnlyDroppedCues(context, shape, musxMeasure->getRequestedPartId(), staffCmper)) {
-                        // Semantic carriers are emitted even when hidden: a hidden built-in
-                        // ottava carries the octave displacement for its visual proxy.
+                        && !calcIsHiddenOverNothingExported(
+                            context, shape, it->second.classification, musxMeasure->getRequestedPartId(), staffCmper)) {
+                        // A hidden ottava that covers exported notes is written, because it displaces them.
                         auto mnxOttava = mnxMeasure.ensure_ottavas().append(static_cast<mnxdom::OttavaAmount>(it->second.classification.octaveShift),
                             mnxFractionFromSmartShapeEndPoint(shape->startTermSeg->endPoint),
                             mnxdom::MeasureRhythmicPosition::make(core::calcGlobalMeasureId(shape->endTermSeg->endPoint->calcMeasure()),

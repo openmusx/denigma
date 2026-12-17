@@ -94,9 +94,9 @@ Denigma's encoding has a cost. An eighth whose duration is not half a quarter us
 
 Within one file, either encoding works only if everything in a measure uses the same time. Whichever time the notes are counted in, a clef or other change placed in the other time lands between the wrong notes.
 
-### An ottava over nothing but hidden cue notes is not written
+### A hidden ottava is written only when it covers notes the export writes
 
-A cue note that does not show in the score or part being exported is left out of it, so an ottava whose notes are all such cues has nothing left to displace and would draw an empty line. It is omitted, whether or not it is hidden; a hidden ottava often exists only to show a cue in another octave. An ottava that also covers regular notes or cue notes that show is written as usual, and so is one over no notes at all. MusicXML cannot hide an `<octave-shift>`, so leaving the ottava out is the only way to keep it from drawing.
+MusicXML cannot hide an `<octave-shift>`, so a hidden ottava is drawn. It is written anyway when it covers notes this export writes, because it displaces their pitch: a hidden ottava commonly carries the octave shift for a stand-in drawn some other way, such as a text expression. A hidden ottava that covers no such notes has nothing to displace and is omitted. That includes one over rests only, and one over cue notes that do not show in the score or part being exported, which are left out of it; a hidden ottava often exists only to show a cue in another octave. Hidden notes and cue notes that show are written, so an ottava over them is kept. A visible ottava is always written, whatever it covers, and so is a hidden one whose visible custom line stands in for it.
 
 ### An octave shift wider than MusicXML's widest ottava loses its line, not its pitch
 

@@ -475,11 +475,14 @@ void appendOttava(MusicXmlMusxMapping& context, mx::api::StaffData& staff, Staff
     if (startPoint->staffId != staffId) {
         return;
     }
-    // Cue notes that do not show in this score or part are not written, so an ottava over them alone has nothing to displace.
-    // Requiring a hidden cue keeps an ottava over no notes at all, such as one over rests inside a longer passage.
-    const auto coverage = calcOttavaNoteCoverage(context.document, context.forPartId, shape, staffId, context.denigmaContext->cueLayer);
-    if (!coverage.hasRegularNotes && !coverage.hasVisibleCueNotes && coverage.hasHiddenCueNotes) {
-        return;
+    // A hidden ottava is written only for the notes it displaces, so it is omitted when it covers no notes this export
+    // writes. Hidden notes are written, but cue notes that do not show in this score or part are not. A hidden ottava
+    // whose visible custom line stands in for it is written like a visible one.
+    if (shape->hidden && !ottava.hasVisualProxy) {
+        const auto coverage = calcOttavaNoteCoverage(context.document, context.forPartId, shape, staffId, context.denigmaContext->cueLayer);
+        if (!coverage.hasVisibleRegularNotes && !coverage.hasHiddenRegularNotes && !coverage.hasVisibleCueNotes) {
+            return;
+        }
     }
     const auto ottavaType = ottavaTypeFromOctaveShift(ottava.octaveShift);
     if (!ottavaType) {

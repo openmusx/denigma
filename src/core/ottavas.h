@@ -52,9 +52,10 @@ OttavaShapeMap collectOttavasForMeasureStaff(const musx::dom::DocumentPtr& docum
 /// @brief The kinds of notes an ottava applies to on one staff.
 struct OttavaNoteCoverage
 {
-    bool hasRegularNotes{};    ///< Notes that are not cue material.
-    bool hasVisibleCueNotes{}; ///< Cue notes that show in the score or linked part being read.
-    bool hasHiddenCueNotes{};  ///< Cue notes that do not show in the score or linked part being read.
+    bool hasVisibleRegularNotes{}; ///< Notes that are not cue material and are not hidden.
+    bool hasHiddenRegularNotes{};  ///< Notes that are not cue material and are hidden.
+    bool hasVisibleCueNotes{};     ///< Cue notes that show in the score or linked part being read.
+    bool hasHiddenCueNotes{};      ///< Cue notes that do not show in the score or linked part being read.
 };
 
 /// @brief Classifies the notes that @p shape applies to on @p staffId in linked part @p partId. Cue material is as
