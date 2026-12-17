@@ -267,6 +267,12 @@ static void createScores(const MnxMusxMappingPtr& context)
         // createLayouts already reported this part and omitted its per-system layouts.
         auto pages = linkedPart->isLayoutCalculated() ? context->document->getOthers()->getArray<others::Page>(linkedPart->getCmper())
                                                       : MusxInstanceList<others::Page>(context->document, linkedPart->getCmper());
+        std::optional<SystemCmper> lastSystemId;
+        for (size_t x = pages.size(); x > 0 && !lastSystemId; x--) {
+            if (!pages[x - 1]->isBlank()) {
+                lastSystemId = pages[x - 1]->lastSystemId;
+            }
+        }
         for (size_t x = 0; x < pages.size(); x++) {
             auto mnxPage = mnxScore.ensure_pages().append();
             auto page = pages[x];
@@ -281,7 +287,7 @@ static void createScores(const MnxMusxMappingPtr& context)
                     }
                     auto mnxSystem = mnxSystems.append(core::calcGlobalMeasureId(system->startMeas));
                     mnxSystem.set_layout(calcSystemLayoutId(linkedPart, sysId));
-                    createSystemStaffChanges(context, mnxSystem, linkedPart, system);
+                    createSystemStaffChanges(context, mnxSystem, linkedPart, system, calcMnxSystemEndMeas(context, system, sysId == lastSystemId));
                 }
             }
         }
