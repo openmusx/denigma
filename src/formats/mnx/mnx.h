@@ -250,6 +250,14 @@ inline std::string calcSystemLayoutId(const MusxInstance<others::PartDefinition>
     return "S" + std::to_string(partId) + "-Sys" + std::to_string(systemId);
 }
 
+/// @brief Returns the measure before which the MNX system made from @p system ends. An MNX system lasts until the next one
+/// starts, so the last system of a score runs to the end of the piece, even past the measures Finale's system covers.
+/// Must be called after #createGlobal.
+inline MeasCmper calcMnxSystemEndMeas(const MnxMusxMappingPtr& context, const MusxInstance<others::StaffSystem>& system, bool isLastSystem)
+{
+    return isLastSystem ? MeasCmper(context->mnxDocument->global().measures().size() + 1) : system->endMeas;
+}
+
 /// @brief Computes the id of a layout's staff, from the layout's id and the staff it draws, as `<layout>.s<staff>`.
 inline std::string calcLayoutStaffId(const std::string& layoutId, StaffCmper staffId)
 {
@@ -287,9 +295,9 @@ inline std::string calcPercussionSoundId(const classify::percussion::SoundIdenti
 
 void createLayouts(const MnxMusxMappingPtr& context);
 /// @brief Writes the staff changes of @p mnxSystem: one wherever a staff of @p system starts drawing from another
-/// instrument's part after the system starts.
+/// instrument's part after the system starts and before @p endMeas.
 void createSystemStaffChanges(const MnxMusxMappingPtr& context, mnxdom::score::System& mnxSystem,
-    const MusxInstance<others::PartDefinition>& linkedPart, const MusxInstance<others::StaffSystem>& system);
+    const MusxInstance<others::PartDefinition>& linkedPart, const MusxInstance<others::StaffSystem>& system, MeasCmper endMeas);
 void createGlobal(const MnxMusxMappingPtr& context);
 void createParts(const MnxMusxMappingPtr& context);
 void createSequences(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxMeasure, std::optional<int> mnxStaffNumber,

@@ -167,9 +167,28 @@ NoteheadClassification classifyGlyphName(std::string glyphName)
         {"noteheadSlashedDoubleWhole2", {Shape::BackSlashed, Fill::Unfilled}},
     };
 
-    const std::string_view glyph = glyphName;
+    // A glyph that draws a notehead in parentheses is that notehead, parenthesized. A double sharp in parentheses,
+    // drawn as a notehead, is an x notehead in parentheses.
+    static const std::unordered_map<std::string_view, std::string_view> parenthesizedTable = {
+        {"noteheadBlackParens", "noteheadBlack"},
+        {"noteheadHalfParens", "noteheadHalf"},
+        {"noteheadWholeParens", "noteheadWhole"},
+        {"noteheadDoubleWholeParens", "noteheadDoubleWhole"},
+        {"accidentalDoubleSharpParens", "noteheadXBlack"},
+        {"accidentalDoubleSharpParenthesesSmall", "noteheadXBlack"},
+    };
+
+    std::string_view glyph = glyphName;
+    bool parenthesized = false;
+    if (const auto it = parenthesizedTable.find(glyph); it != parenthesizedTable.end()) {
+        glyph = it->second;
+        glyphName = std::string(glyph);
+        parenthesized = true;
+    }
     if (const auto it = glyphTable.find(glyph); it != glyphTable.end()) {
-        return makeNotehead(it->second.shape, it->second.fill, std::move(glyphName), it->second.glyphPreferred);
+        auto result = makeNotehead(it->second.shape, it->second.fill, std::move(glyphName), it->second.glyphPreferred);
+        result.parenthesized = parenthesized;
+        return result;
     }
     // Any glyph Finale draws as a notehead is one, whether or not SMuFL files it among its noteheads:
     // shape-note and note-name glyphs are named otherwise, and a user may choose any glyph at all.
@@ -242,7 +261,7 @@ bool NoteheadClassification::calcOverridesDefault(musx::dom::NoteType noteType) 
 
 bool NoteheadClassification::calcDiffersFromFamily(notehead::Shape family, musx::dom::NoteType noteType) const noexcept
 {
-    return shape != family || calcFillOverridesDefault(noteType);
+    return shape != family || calcFillOverridesDefault(noteType) || parenthesized;
 }
 
 PercussionNoteheadClassification classifyPercussionNotehead(const musx::dom::MusxInstance<musx::dom::others::PercussionNoteInfo>& percussionNote)

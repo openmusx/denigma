@@ -681,6 +681,18 @@ TEST(MnxParts, PercussionClef)
     EXPECT_EQ(clef["staffPosition"], 0);
     EXPECT_EQ(clef.value("glyph", ""), "unpitchedPercussionClef1");
     EXPECT_FALSE(clef.contains("hide"));
+
+    // Finale's Part 1 has one system, covering measure 1 only. The MNX system runs to the end of the piece, so it
+    // carries the change to the violin in measure 2.
+    ASSERT_EQ(mnx["scores"].size(), 2u);
+    const auto& partScore = mnx["scores"][1];
+    ASSERT_EQ(partScore["pages"].size(), 1u);
+    const auto& systems = partScore["pages"][0]["systems"];
+    ASSERT_EQ(systems.size(), 1u) << partScore.dump(4);
+    EXPECT_EQ(systems[0]["staffChanges"], nlohmann::json::parse(R"([
+        {"staff": "S1-Sys1.s1", "start": {"measure": "m2", "position": {"fraction": [0, 1]}}, "sources": [{"part": "P2"}]}
+    ])"))
+        << systems[0].dump(4);
 }
 
 TEST(MnxParts, TablatureStringsAndFrets)

@@ -89,8 +89,8 @@ void processKitComponentNotehead(mnxdom::part::KitComponent& kitComponent, const
     }
 }
 
-void processNotehead(const MnxMusxMappingPtr& context, mnxdom::sequence::NoteBase& mnxNote, std::string_view noteId, const NoteInfoPtr& musxNote,
-    const MnxNotehead& inherited)
+classify::NoteheadClassification processNotehead(const MnxMusxMappingPtr& context, mnxdom::sequence::NoteBase& mnxNote, std::string_view noteId,
+    const NoteInfoPtr& musxNote, const MnxNotehead& inherited)
 {
     using Source = NoteInfoPtr::NoteheadInfo::Source;
     const auto noteType = std::get<0>(musxNote.getEntryInfo()->getEntry()->calcDurationInfo());
@@ -101,22 +101,23 @@ void processNotehead(const MnxMusxMappingPtr& context, mnxdom::sequence::NoteBas
     if (!classification) {
         if (classification.noteheadInfo.source == Source::NoteAlteration) {
             if (auto* const gapCollector = context->denigmaContext->gapCollector) {
-                gapCollector->add({std::string(noteId), std::nullopt, std::nullopt}, std::move(classification));
+                gapCollector->add({std::string(noteId), std::nullopt, std::nullopt}, classification);
             }
         }
-        return;
+        return classification;
     }
     const auto notehead = calcNoteNotehead(classification, noteType);
     // A Finale notehead override is the author's choice for this note, so it is written even where it
     // matches what the note would inherit. Otherwise the note writes a notehead only where MNX would
     // draw something different without one.
     if (classification.noteheadInfo.source != Source::NoteAlteration && notehead == inherited) {
-        return;
+        return classification;
     }
     auto mnxNotehead = mnxNote.ensure_notehead(notehead.shape);
     if (notehead.glyph) {
         mnxNotehead.set_glyph(*notehead.glyph);
     }
+    return classification;
 }
 
 } // namespace detail

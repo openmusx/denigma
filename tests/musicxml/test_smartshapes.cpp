@@ -1147,3 +1147,54 @@ TEST(MusicXmlSmartShapes, SingleNoteGlissandoWritesStartBeforeStop)
     }
     EXPECT_EQ(notesChecked, 2u) << "expected one glissando and one slide, each on a single note";
 }
+
+TEST(MusicXmlSmartShapes, HiddenOttavaOverNoWrittenNotesIsDropped)
+{
+    setupTestDataPaths();
+    // Staff 2 of measure 2 holds only cue notes, which the score hides and the export therefore leaves out; staff 1
+    // has notes of its own. Give each a hidden ottava over the whole measure, and staff 2 a visible one as well.
+    // Measure 1 of staff 1 gets hidden notes under a hidden ottava; MusicXML writes those notes, so it is kept.
+    const auto inputPath = getInputPath() / "multimeas_cue.musx";
+    denigma::DenigmaContext context(DENIGMA_NAME);
+    context.inputFilePath = inputPath;
+    auto inputData = denigma::formats::enigmaxml::detail::extractMusxInputData(inputPath, context);
+    std::string xml(inputData.primaryBuffer.begin(), inputData.primaryBuffer.end());
+    const std::string measure = "<measSpec cmper=\"2\">";
+    const auto measurePos = xml.find(measure);
+    ASSERT_NE(measurePos, std::string::npos);
+    xml.insert(measurePos + measure.size(), "<hasSmartShape/>");
+    const auto othersEnd = xml.find("</others>");
+    ASSERT_NE(othersEnd, std::string::npos);
+    std::string shapes;
+    for (const int staff : {1, 2}) {
+        const auto id = std::to_string(staff);
+        shapes += "<smartShape cmper=\"" + id + "\"><shapeType>octaveUp</shapeType><startTermSeg><endPt><inst>" + id
+                  + "</inst><meas>2</meas></endPt></startTermSeg><endTermSeg><endPt><inst>" + id
+                  + "</inst><meas>2</meas><edu>4096</edu></endPt></endTermSeg><hidden/></smartShape>";
+        shapes += "<smartShapeMeasMark cmper=\"2\" inci=\"" + std::to_string(staff - 1) + "\"><shapeNum>" + id + "</shapeNum></smartShapeMeasMark>";
+    }
+    // A visible ottava over the same cues on staff 2.
+    shapes += "<smartShape cmper=\"3\"><shapeType>octaveUp</shapeType><startTermSeg><endPt><inst>2</inst><meas>2</meas></endPt></startTermSeg>"
+              "<endTermSeg><endPt><inst>2</inst><meas>2</meas><edu>4096</edu></endPt></endTermSeg></smartShape>"
+              "<smartShapeMeasMark cmper=\"2\" inci=\"2\"><shapeNum>3</shapeNum></smartShapeMeasMark>";
+    xml.insert(othersEnd, shapes);
+    // Hide staff 1's notes in measure 1 and give them a hidden ottava.
+    const std::string measure1 = "<measSpec cmper=\"1\">";
+    xml.insert(xml.find(measure1) + measure1.size(), "<hasSmartShape/>");
+    xml.insert(xml.find("</others>"),
+        "<smartShape cmper=\"4\"><shapeType>octaveUp</shapeType><startTermSeg><endPt><inst>1</inst><meas>1</meas></endPt></startTermSeg>"
+        "<endTermSeg><endPt><inst>1</inst><meas>1</meas><edu>4096</edu></endPt></endTermSeg><hidden/></smartShape>"
+        "<smartShapeMeasMark cmper=\"1\" inci=\"0\"><shapeNum>4</shapeNum></smartShapeMeasMark>");
+    for (const int entry : {13, 14, 15}) {
+        const auto entryPos = xml.find("<entry entnum=\"" + std::to_string(entry) + "\"");
+        ASSERT_NE(entryPos, std::string::npos);
+        xml.insert(xml.find("<isNote/>", entryPos), "<ignore/>");
+    }
+    inputData.primaryBuffer.assign(xml.begin(), xml.end());
+
+    const auto score = denigma::formats::musicxml::detail::createMusicXmlDocument(inputData, context);
+    ASSERT_EQ(score.parts.size(), 2u);
+    EXPECT_EQ(countOttavaStarts(score.parts[0].measures.at(1).staves.at(0)), 1u);
+    EXPECT_EQ(countOttavaStarts(score.parts[1].measures.at(1).staves.at(0)), 1u) << "only the visible ottava over the cues";
+    EXPECT_EQ(countOttavaStarts(score.parts[0].measures.at(0).staves.at(0)), 1u) << "MusicXML writes hidden notes";
+}

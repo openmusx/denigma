@@ -383,7 +383,9 @@ static void createNote(const MnxMusxMappingPtr& context, mnxdom::sequence::Event
     }
     const auto noteId = core::calcNoteId(musxNote);
     context->mnxDocument->assignId(mnxNote, noteId);
-    processNotehead(context, mnxNote, noteId, musxNote, inheritedNotehead);
+    if (processNotehead(context, mnxNote, noteId, musxNote, inheritedNotehead).parenthesized) {
+        mnxNote.ensure_markings().ensure_enclosure(mnxdom::BracketEnclosureSymbol::Parentheses);
+    }
     if (musxNote->crossStaff && !mnxEvent.staff()) { // createEvent already handled cross-staffing if the entire entry is crossed
         StaffCmper noteStaff = musxNote.calcStaff();
         if (const auto& mnxNoteStaff = context->mnxPartStaffFromStaff(noteStaff)) {

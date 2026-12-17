@@ -94,6 +94,10 @@ Denigma's encoding has a cost. An eighth whose duration is not half a quarter us
 
 Within one file, either encoding works only if everything in a measure uses the same time. Whichever time the notes are counted in, a clef or other change placed in the other time lands between the wrong notes.
 
+### A hidden ottava is written only when it covers notes the export writes
+
+MusicXML cannot hide an `<octave-shift>`, so a hidden ottava is drawn. It is written anyway when it covers notes this export writes, because it displaces their pitch: a hidden ottava commonly carries the octave shift for a stand-in drawn some other way, such as a text expression. A hidden ottava that covers no such notes has nothing to displace and is omitted. That includes one over rests only, and one over cue notes that do not show in the score or part being exported, which are left out of it; a hidden ottava often exists only to show a cue in another octave. Hidden notes and cue notes that show are written, so an ottava over them is kept. A visible ottava is always written, whatever it covers, and so is a hidden one whose visible custom line stands in for it.
+
 ### An octave shift wider than MusicXML's widest ottava loses its line, not its pitch
 
 MusicXML's `<octave-shift>` names one of six lines, 8va through 22mb, so the widest displacement it can draw is three octaves. Finale imposes no such limit, since a custom line's transposition is an arbitrary interval. A carrier ottava displacing more than three octaves is therefore written as no direction at all, with a warning, while the notes under it keep the full displacement in their sounding pitch.
@@ -380,6 +384,10 @@ Finale cannot enclose a note or rest in parentheses or brackets, so an author dr
 Writing the delimiters as `<other-articulation>` fallback marks would keep the glyphs, but importers would stack them above or below the note without knowing they enclose it, and positioning them beside the notehead would mean computing layout.
 
 An enclosure around several entries is drawn with an opening delimiter on the first entry and a closing one on the last, which the classifier reports as the two ends of a `classify::articulation::SpanningEnclosure`. Each end is a `<level type="start">` or `<level type="stop">` on its entry's first note, with `parentheses` or `bracket`, the form MusicXML gives editorial marks that cover a run of symbols. The exporter does not pair the ends; a reader does. A note already carrying a level keeps it, and the end is not written, since a note has one level.
+
+### A notehead glyph drawn in parentheses becomes notehead parentheses
+
+Some glyphs draw a notehead and its parentheses together: `noteheadBlackParens` and its half, whole and double whole counterparts, and the legacy characters for them. A legacy double sharp in parentheses, used as a notehead, draws an x notehead in parentheses. The classifier reports such a glyph as the notehead inside the parentheses, marked `parenthesized` (`classify::NoteheadClassification`), and the note writes that notehead with `parentheses="yes"`. MusicXML 4.1 defines notehead parentheses to surround the accidental and augmentation dots as well as the notehead (w3c-cg/musicxml#736), while the glyph encloses only the notehead. The note is written with parentheses all the same, as MNX writes its enclosure, so one meaning holds wherever the glyph appears. Because the notehead inside is a regular one, a parenthesized note can be the stopped note of an artificial harmonic. It keeps its parentheses there, which commonly mark the string as open, so a reader can tell such a harmonic from one whose note is stopped.
 
 ### An arpeggio marks every note it rolls through, and stops at the part boundary
 

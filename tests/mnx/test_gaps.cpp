@@ -1330,3 +1330,87 @@ TEST(MnxGapReport, InstrumentChangeStaffSettingsAreReportedOnce)
     EXPECT_EQ(gaps[0]["anchor"], "P1.m1");
     EXPECT_EQ(gaps[0]["staffState"], nlohmann::json({{"hideStaffLines", true}}));
 }
+
+TEST(MnxNoteheads, ParenthesizedNoteheadGlyphEnclosesTheNote)
+{
+    setupTestDataPaths();
+    const auto [mnx, report] = convertEditedMusxWithGaps("beamovers.musx", [](std::string& xml) {
+        // Entry 128 is an eighth note. Give its note an override that draws noteheadBlackParens (U+F5D1).
+        const std::string entry = "<entry entnum=\"128\"";
+        const auto entryPos = xml.find(entry);
+        ASSERT_NE(entryPos, std::string::npos);
+        const auto isNotePos = xml.find("<isNote/>", entryPos);
+        ASSERT_NE(isNotePos, std::string::npos);
+        xml.insert(isNotePos + std::string("<isNote/>").size(), "<noteDetail/>");
+        const auto alterPos = xml.find("<noteAlter ");
+        ASSERT_NE(alterPos, std::string::npos);
+        xml.insert(alterPos, R"(<noteAlter entnum="128" inci="0"><noteID>1</noteID><percent>100</percent><altNhead>62929</altNhead></noteAlter>)");
+    });
+    const nlohmann::json* found = nullptr;
+    const std::function<void(const nlohmann::json&)> findNote = [&](const nlohmann::json& value) {
+        if (value.is_object() && value.value("id", "") == "ev128n1") {
+            found = &value;
+            return;
+        }
+        if (value.is_structured()) {
+            for (const auto& child : value) {
+                findNote(child);
+            }
+        }
+    };
+    findNote(mnx["parts"]);
+    ASSERT_NE(found, nullptr);
+    EXPECT_EQ((*found)["notehead"], nlohmann::json::parse(R"({"shape": "oval"})")) << found->dump(4);
+    EXPECT_EQ((*found)["markings"]["enclosure"], nlohmann::json::parse(R"({"symbol": "parentheses"})")) << found->dump(4);
+    EXPECT_EQ(findGap(report, "ev128n1", "notehead"), nullptr);
+}
+
+TEST(MnxOttavas, HiddenOttavaOverNoWrittenNotesIsDropped)
+{
+    setupTestDataPaths();
+    // Staff 2 of measure 2 holds only cue notes, which MNX discards; staff 1 has notes of its own. Give each a hidden
+    // ottava over the whole measure, and staff 2 a visible one as well. Measure 1 of staff 1 gets hidden notes under a
+    // hidden ottava.
+    const auto [mnx, report] = convertEditedMusxWithGaps("multimeas_cue.musx", [](std::string& xml) {
+        const std::string measure = "<measSpec cmper=\"2\">";
+        const auto measurePos = xml.find(measure);
+        ASSERT_NE(measurePos, std::string::npos);
+        xml.insert(measurePos + measure.size(), "<hasSmartShape/>");
+        const auto othersEnd = xml.find("</others>");
+        ASSERT_NE(othersEnd, std::string::npos);
+        std::string shapes;
+        for (const int staff : {1, 2}) {
+            const auto id = std::to_string(staff);
+            shapes += "<smartShape cmper=\"" + id + "\"><shapeType>octaveUp</shapeType><startTermSeg><endPt><inst>" + id
+                      + "</inst><meas>2</meas></endPt></startTermSeg><endTermSeg><endPt><inst>" + id
+                      + "</inst><meas>2</meas><edu>4096</edu></endPt></endTermSeg><hidden/></smartShape>";
+            shapes +=
+                "<smartShapeMeasMark cmper=\"2\" inci=\"" + std::to_string(staff - 1) + "\"><shapeNum>" + id + "</shapeNum></smartShapeMeasMark>";
+        }
+        // A visible ottava over the same cues on staff 2.
+        shapes += "<smartShape cmper=\"3\"><shapeType>octaveUp</shapeType><startTermSeg><endPt><inst>2</inst><meas>2</meas></endPt></startTermSeg>"
+                  "<endTermSeg><endPt><inst>2</inst><meas>2</meas><edu>4096</edu></endPt></endTermSeg></smartShape>"
+                  "<smartShapeMeasMark cmper=\"2\" inci=\"2\"><shapeNum>3</shapeNum></smartShapeMeasMark>";
+        xml.insert(othersEnd, shapes);
+        // Hide staff 1's notes in measure 1 and give them a hidden ottava.
+        const std::string measure1 = "<measSpec cmper=\"1\">";
+        xml.insert(xml.find(measure1) + measure1.size(), "<hasSmartShape/>");
+        xml.insert(xml.find("</others>"),
+            "<smartShape cmper=\"4\"><shapeType>octaveUp</shapeType><startTermSeg><endPt><inst>1</inst><meas>1</meas></endPt></startTermSeg>"
+            "<endTermSeg><endPt><inst>1</inst><meas>1</meas><edu>4096</edu></endPt></endTermSeg><hidden/></smartShape>"
+            "<smartShapeMeasMark cmper=\"1\" inci=\"0\"><shapeNum>4</shapeNum></smartShapeMeasMark>");
+        for (const int entry : {13, 14, 15}) {
+            const auto entryPos = xml.find("<entry entnum=\"" + std::to_string(entry) + "\"");
+            ASSERT_NE(entryPos, std::string::npos);
+            xml.insert(xml.find("<isNote/>", entryPos), "<ignore/>");
+        }
+    });
+    ASSERT_EQ(mnx["parts"].size(), 2u);
+    const auto& staff1Measure = mnx["parts"][0]["measures"][1];
+    ASSERT_TRUE(staff1Measure.contains("ottavas")) << staff1Measure.dump(4);
+    EXPECT_EQ(staff1Measure["ottavas"].size(), 1u);
+    const auto& staff2Measure = mnx["parts"][1]["measures"][1];
+    ASSERT_TRUE(staff2Measure.contains("ottavas")) << staff2Measure.dump(4);
+    EXPECT_EQ(staff2Measure["ottavas"].size(), 1u) << "only the visible ottava over the cues";
+    EXPECT_FALSE(mnx["parts"][0]["measures"][0].contains("ottavas")) << "MNX writes hidden notes as spaces";
+}

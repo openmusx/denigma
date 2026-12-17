@@ -2,11 +2,6 @@
 
 ## Bracket enclosures
 
-A pair of delimiting articulations is classified as `articulation::BracketEnclosure`. A notehead glyph that draws its
-own parentheses, such as `noteheadBlackParens`, is not an enclosure and must not be classified as one. It is a notehead
-change: it classifies as `notehead::Shape::Other` with its glyph name, so MusicXML writes it as
-`<notehead smufl="…">other</notehead>`, and MNX writes it as a `custom` notehead naming the glyph.
-
 A pair of delimiters enclosing a whole chord is not yet told apart from one enclosing one of its notes. Handle
 positions alone may not settle it, so for now a note entry's enclosure always encloses one note.
 

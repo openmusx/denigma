@@ -19,6 +19,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <unordered_map>
 
 #include "denigma/classify/smartshapes.h"
@@ -46,6 +47,21 @@ bool isOttavaShapeType(musx::dom::others::SmartShape::ShapeType shapeType);
 /// @brief Collects the semantic-carrier ottavas that touch the given measure and staff.
 OttavaShapeMap collectOttavasForMeasureStaff(const musx::dom::DocumentPtr& document, musx::dom::Cmper partId,
     const musx::dom::MusxInstance<musx::dom::others::Measure>& measure, musx::dom::StaffCmper staffId);
+
+/// @struct OttavaNoteCoverage
+/// @brief The kinds of notes an ottava applies to on one staff.
+struct OttavaNoteCoverage
+{
+    bool hasVisibleRegularNotes{}; ///< Notes that are not cue material and are not hidden.
+    bool hasHiddenRegularNotes{};  ///< Notes that are not cue material and are hidden.
+    bool hasVisibleCueNotes{};     ///< Cue notes that show in the score or linked part being read.
+    bool hasHiddenCueNotes{};      ///< Cue notes that do not show in the score or linked part being read.
+};
+
+/// @brief Classifies the notes that @p shape applies to on @p staffId in linked part @p partId. Cue material is as
+/// #createCueStaffMeasurePlan classifies it with @p forcedCueLayer.
+OttavaNoteCoverage calcOttavaNoteCoverage(const musx::dom::DocumentPtr& document, musx::dom::Cmper partId,
+    const musx::dom::MusxInstance<musx::dom::others::SmartShape>& shape, musx::dom::StaffCmper staffId, std::optional<int> forcedCueLayer);
 
 /// @brief Returns the octave displacement (sum of applicable carrier ottavas) for a note.
 int calcOttavaOctaveAdjustment(const OttavaShapeMap& ottavas, const musx::dom::NoteInfoPtr& noteInfo,
