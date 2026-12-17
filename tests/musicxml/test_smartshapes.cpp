@@ -1147,3 +1147,36 @@ TEST(MusicXmlSmartShapes, SingleNoteGlissandoWritesStartBeforeStop)
     }
     EXPECT_EQ(notesChecked, 2u) << "expected one glissando and one slide, each on a single note";
 }
+
+TEST(MusicXmlSmartShapes, OttavaOverOnlyHiddenCuesIsDropped)
+{
+    setupTestDataPaths();
+    // Staff 2 of measure 2 holds only cue notes, which the score hides and the export therefore leaves out; staff 1
+    // has notes of its own. Give each a hidden ottava over the whole measure.
+    const auto inputPath = getInputPath() / "multimeas_cue.musx";
+    denigma::DenigmaContext context(DENIGMA_NAME);
+    context.inputFilePath = inputPath;
+    auto inputData = denigma::formats::enigmaxml::detail::extractMusxInputData(inputPath, context);
+    std::string xml(inputData.primaryBuffer.begin(), inputData.primaryBuffer.end());
+    const std::string measure = "<measSpec cmper=\"2\">";
+    const auto measurePos = xml.find(measure);
+    ASSERT_NE(measurePos, std::string::npos);
+    xml.insert(measurePos + measure.size(), "<hasSmartShape/>");
+    const auto othersEnd = xml.find("</others>");
+    ASSERT_NE(othersEnd, std::string::npos);
+    std::string shapes;
+    for (const int staff : {1, 2}) {
+        const auto id = std::to_string(staff);
+        shapes += "<smartShape cmper=\"" + id + "\"><shapeType>octaveUp</shapeType><startTermSeg><endPt><inst>" + id
+                  + "</inst><meas>2</meas></endPt></startTermSeg><endTermSeg><endPt><inst>" + id
+                  + "</inst><meas>2</meas><edu>4096</edu></endPt></endTermSeg><hidden/></smartShape>";
+        shapes += "<smartShapeMeasMark cmper=\"2\" inci=\"" + std::to_string(staff - 1) + "\"><shapeNum>" + id + "</shapeNum></smartShapeMeasMark>";
+    }
+    xml.insert(othersEnd, shapes);
+    inputData.primaryBuffer.assign(xml.begin(), xml.end());
+
+    const auto score = denigma::formats::musicxml::detail::createMusicXmlDocument(inputData, context);
+    ASSERT_EQ(score.parts.size(), 2u);
+    EXPECT_EQ(countOttavaStarts(score.parts[0].measures.at(1).staves.at(0)), 1u);
+    EXPECT_EQ(countOttavaStarts(score.parts[1].measures.at(1).staves.at(0)), 0u);
+}

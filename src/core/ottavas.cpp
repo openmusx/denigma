@@ -19,6 +19,8 @@
 
 #include "core/ottavas.h"
 
+#include "core/cue_plan.h"
+
 namespace denigma {
 
 bool isOttavaShapeType(musx::dom::others::SmartShape::ShapeType shapeType)
@@ -65,6 +67,38 @@ OttavaShapeMap collectOttavasForMeasureStaff(const musx::dom::DocumentPtr& docum
             continue;
         }
         result.emplace(shape->getCmper(), OttavaInstance{shape, *ottava});
+    }
+    return result;
+}
+
+OttavaNoteCoverage calcOttavaNoteCoverage(const musx::dom::DocumentPtr& document, musx::dom::Cmper partId,
+    const musx::dom::MusxInstance<musx::dom::others::SmartShape>& shape, musx::dom::StaffCmper staffId, std::optional<int> forcedCueLayer)
+{
+    OttavaNoteCoverage result;
+    const auto startMeasure = shape->startTermSeg->endPoint->calcMeasure();
+    const auto endMeasure = shape->endTermSeg->endPoint->calcMeasure();
+    for (auto measure = startMeasure; measure <= endMeasure; ++measure) {
+        const musx::dom::details::GFrameHoldContext staffMeasureContext(document, partId, staffId, measure);
+        if (!staffMeasureContext) {
+            continue;
+        }
+        const auto cuePlan = createCueStaffMeasurePlan(staffMeasureContext, forcedCueLayer);
+        const bool isComplete = !staffMeasureContext.iterateEntries([&](const musx::dom::EntryInfoPtr& entryInfo) {
+            if (!entryInfo->getEntry()->isNote || !shape->calcAppliesTo(entryInfo)) {
+                return true;
+            }
+            if (!cuePlan.isCueLayer(entryInfo.getLayerIndex())) {
+                result.hasRegularNotes = true;
+            } else if (musx::util::Cue::calcIsVisibleInRequestedContext(entryInfo)) {
+                result.hasVisibleCueNotes = true;
+            } else {
+                result.hasHiddenCueNotes = true;
+            }
+            return !(result.hasRegularNotes && result.hasVisibleCueNotes && result.hasHiddenCueNotes);
+        });
+        if (isComplete) {
+            break;
+        }
     }
     return result;
 }

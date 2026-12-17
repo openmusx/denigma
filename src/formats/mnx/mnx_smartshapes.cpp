@@ -104,6 +104,14 @@ void addMeasureShapeGap(const MnxMusxMappingPtr& context, mnxdom::part::Measure&
     classify::GapAnchor start{mnxMeasure.id_or(""), mnxStaffNumber, shape->startTermSeg->endPoint->calcGlobalPosition()};
     gapCollector->add(std::move(start), classify::SmartShapeGap{classification, endPointAnchor(context, shape->endTermSeg->endPoint)});
 }
+// MNX drops every cue note, so an ottava over cue notes alone has nothing left to displace. Requiring a cue keeps an
+// ottava over no notes at all, such as one over rests inside a longer passage.
+bool calcIsOverOnlyDroppedCues(const MnxMusxMappingPtr& context, const MusxInstance<others::SmartShape>& shape, Cmper partId, StaffCmper staffId)
+{
+    const auto coverage = calcOttavaNoteCoverage(context->document, partId, shape, staffId, context->denigmaContext->cueLayer);
+    return !coverage.hasRegularNotes && (coverage.hasVisibleCueNotes || coverage.hasHiddenCueNotes);
+}
+
 } // namespace
 
 void processSmartShapes(const MnxMusxMappingPtr& context, const MusxInstance<others::Measure>& musxMeasure, mnxdom::part::Measure& mnxMeasure,
@@ -259,7 +267,8 @@ void createOttavas(const MnxMusxMappingPtr& context, const MusxInstance<others::
                 const auto it = context->current.ottavasApplicableInMeasure.find(shape->getCmper());
                 if (it != context->current.ottavasApplicableInMeasure.end()) {
                     // The recorded measure: it is the one whose assignment names the shape.
-                    if (!asgn->centerShapeNum && shape->startTermSeg->endPoint->measId == musxMeasure->getCmper()) {
+                    if (!asgn->centerShapeNum && shape->startTermSeg->endPoint->measId == musxMeasure->getCmper()
+                        && !calcIsOverOnlyDroppedCues(context, shape, musxMeasure->getRequestedPartId(), staffCmper)) {
                         // Semantic carriers are emitted even when hidden: a hidden built-in
                         // ottava carries the octave displacement for its visual proxy.
                         auto mnxOttava = mnxMeasure.ensure_ottavas().append(static_cast<mnxdom::OttavaAmount>(it->second.classification.octaveShift),

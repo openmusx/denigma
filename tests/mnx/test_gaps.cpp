@@ -1364,3 +1364,33 @@ TEST(MnxNoteheads, ParenthesizedNoteheadGlyphEnclosesTheNote)
     EXPECT_EQ((*found)["markings"]["enclosure"], nlohmann::json::parse(R"({"symbol": "parentheses"})")) << found->dump(4);
     EXPECT_EQ(findGap(report, "ev128n1", "notehead"), nullptr);
 }
+
+TEST(MnxOttavas, OttavaOverOnlyCuesIsDropped)
+{
+    setupTestDataPaths();
+    // Staff 2 of measure 2 holds only cue notes, which MNX discards; staff 1 has notes of its own. Give each a hidden
+    // ottava over the whole measure.
+    const auto [mnx, report] = convertEditedMusxWithGaps("multimeas_cue.musx", [](std::string& xml) {
+        const std::string measure = "<measSpec cmper=\"2\">";
+        const auto measurePos = xml.find(measure);
+        ASSERT_NE(measurePos, std::string::npos);
+        xml.insert(measurePos + measure.size(), "<hasSmartShape/>");
+        const auto othersEnd = xml.find("</others>");
+        ASSERT_NE(othersEnd, std::string::npos);
+        std::string shapes;
+        for (const int staff : {1, 2}) {
+            const auto id = std::to_string(staff);
+            shapes += "<smartShape cmper=\"" + id + "\"><shapeType>octaveUp</shapeType><startTermSeg><endPt><inst>" + id
+                      + "</inst><meas>2</meas></endPt></startTermSeg><endTermSeg><endPt><inst>" + id
+                      + "</inst><meas>2</meas><edu>4096</edu></endPt></endTermSeg><hidden/></smartShape>";
+            shapes +=
+                "<smartShapeMeasMark cmper=\"2\" inci=\"" + std::to_string(staff - 1) + "\"><shapeNum>" + id + "</shapeNum></smartShapeMeasMark>";
+        }
+        xml.insert(othersEnd, shapes);
+    });
+    ASSERT_EQ(mnx["parts"].size(), 2u);
+    const auto& staff1Measure = mnx["parts"][0]["measures"][1];
+    ASSERT_TRUE(staff1Measure.contains("ottavas")) << staff1Measure.dump(4);
+    EXPECT_EQ(staff1Measure["ottavas"].size(), 1u);
+    EXPECT_FALSE(mnx["parts"][1]["measures"][1].contains("ottavas")) << mnx["parts"][1]["measures"][1].dump(4);
+}
