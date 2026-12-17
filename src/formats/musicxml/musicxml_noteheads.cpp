@@ -125,6 +125,9 @@ void applyNoteheadData(mx::api::NoteData& note, const NoteInfoPtr& noteInfo, con
         if (note.notehead == mx::api::Notehead::other || classification.glyphPreferred) {
             note.noteheadSmufl = classification.glyphName;
         }
+        if (classification.parenthesized) {
+            note.noteheadParentheses = mx::api::Bool::yes;
+        }
     }
 
     applyArtificialHarmonicMark(note, noteInfo, entryNoteheads);

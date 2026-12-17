@@ -86,8 +86,11 @@ struct NoteheadClassification
     notehead::Shape shape{notehead::Shape::Unclassified};
     /// Filled/unfilled state of the glyph. #notehead::Fill::Unspecified when not known or not applicable.
     notehead::Fill fill{notehead::Fill::Unspecified};
-    /// SMuFL glyph name associated with the recognized symbol, when available.
+    /// SMuFL glyph name associated with the recognized symbol, when available. For a #parenthesized notehead, it is the
+    /// glyph of the notehead without its parentheses.
     std::optional<std::string> glyphName;
+    /// True when the glyph draws the notehead in parentheses. #shape, #fill and #glyphName describe the notehead inside them.
+    bool parenthesized{};
     /// True when #glyphName is not the standard glyph of #shape, so that a target which names only the shape
     /// would draw something else. The classifier then prefers that the glyph be named. This is a preference, not a
     /// requirement: a target may still name the glyph for its own reasons, such as a fill that differs from
@@ -107,7 +110,7 @@ struct NoteheadClassification
     bool calcFillOverridesDefault(musx::dom::NoteType noteType) const noexcept;
 
     /// Returns true when this classification is not the notehead a note of @p noteType would draw if it
-    /// used the shape @p family with the fill inferred from its duration.
+    /// used the shape @p family with the fill inferred from its duration and no parentheses.
     bool calcDiffersFromFamily(notehead::Shape family, musx::dom::NoteType noteType) const noexcept;
 };
 

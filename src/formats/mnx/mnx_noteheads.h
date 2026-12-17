@@ -68,8 +68,10 @@ void processKitComponentNotehead(mnxdom::part::KitComponent& kitComponent, const
 /// A notehead is written when the Finale note has its own notehead override, or when the notehead MNX would
 /// write for it differs from @p inherited, the notehead the note draws without one. A Finale notehead override
 /// that cannot be classified is reported as a conversion gap anchored to @p noteId when a gap collector is present.
-void processNotehead(const MnxMusxMappingPtr& context, mnxdom::sequence::NoteBase& mnxNote, std::string_view noteId, const NoteInfoPtr& musxNote,
-    const MnxNotehead& inherited);
+/// @return The classification of the note's notehead. The caller encloses the note when it is parenthesized, because
+/// a note and a kit note keep their markings in different types.
+classify::NoteheadClassification processNotehead(const MnxMusxMappingPtr& context, mnxdom::sequence::NoteBase& mnxNote, std::string_view noteId,
+    const NoteInfoPtr& musxNote, const MnxNotehead& inherited);
 
 } // namespace detail
 } // namespace mnx

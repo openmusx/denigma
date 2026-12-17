@@ -2182,3 +2182,45 @@ TEST(MusicXmlNotes, SpanningEnclosuresBecomeLevelStartAndStop)
         EXPECT_FALSE(notes.at(id).level.has_value()) << id;
     }
 }
+
+TEST(MusicXmlNotes, ParenthesizedNoteheadGlyphWritesNoteheadParentheses)
+{
+    setupTestDataPaths();
+    const auto inputPath = getInputPath() / "beamovers.musx";
+    DenigmaContext denigmaContext(DENIGMA_NAME);
+    denigmaContext.inputFilePath = inputPath;
+    auto inputData = formats::enigmaxml::detail::extractMusxInputData(inputPath, denigmaContext);
+    std::string xml(inputData.primaryBuffer.begin(), inputData.primaryBuffer.end());
+    // Entry 128 is an eighth note. Give its note an override that draws noteheadBlackParens (U+F5D1).
+    const std::string entry = "<entry entnum=\"128\"";
+    const auto entryPos = xml.find(entry);
+    ASSERT_NE(entryPos, std::string::npos);
+    const auto isNotePos = xml.find("<isNote/>", entryPos);
+    ASSERT_NE(isNotePos, std::string::npos);
+    xml.insert(isNotePos + std::string("<isNote/>").size(), "<noteDetail/>");
+    const auto alterPos = xml.find("<noteAlter ");
+    ASSERT_NE(alterPos, std::string::npos);
+    xml.insert(alterPos, R"(<noteAlter entnum="128" inci="0"><noteID>1</noteID><percent>100</percent><altNhead>62929</altNhead></noteAlter>)");
+    inputData.primaryBuffer.assign(xml.begin(), xml.end());
+
+    const auto score = formats::musicxml::detail::createMusicXmlDocument(inputData, denigmaContext);
+    std::optional<mx::api::NoteData> found;
+    for (const auto& part : score.parts) {
+        for (const auto& measure : part.measures) {
+            for (const auto& staff : measure.staves) {
+                for (const auto& [voiceIndex, voice] : staff.voices) {
+                    static_cast<void>(voiceIndex);
+                    for (const auto& note : voice.notes) {
+                        if (note.id && note.id->value() == "ev128n1") {
+                            found = note;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ASSERT_TRUE(found);
+    EXPECT_EQ(found->notehead, mx::api::Notehead::normal);
+    EXPECT_EQ(found->noteheadParentheses, mx::api::Bool::yes);
+    EXPECT_FALSE(found->noteheadSmufl);
+}

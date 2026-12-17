@@ -381,6 +381,10 @@ Writing the delimiters as `<other-articulation>` fallback marks would keep the g
 
 An enclosure around several entries is drawn with an opening delimiter on the first entry and a closing one on the last, which the classifier reports as the two ends of a `classify::articulation::SpanningEnclosure`. Each end is a `<level type="start">` or `<level type="stop">` on its entry's first note, with `parentheses` or `bracket`, the form MusicXML gives editorial marks that cover a run of symbols. The exporter does not pair the ends; a reader does. A note already carrying a level keeps it, and the end is not written, since a note has one level.
 
+### A notehead glyph drawn in parentheses becomes notehead parentheses
+
+Some glyphs draw a notehead and its parentheses together: `noteheadBlackParens` and its half, whole and double whole counterparts, and the legacy characters for them. A legacy double sharp in parentheses, used as a notehead, draws an x notehead in parentheses. The classifier reports such a glyph as the notehead inside the parentheses, marked `parenthesized` (`classify::NoteheadClassification`), and the note writes that notehead with `parentheses="yes"`. MusicXML 4.1 defines notehead parentheses to surround the accidental and augmentation dots as well as the notehead (w3c-cg/musicxml#736), while the glyph encloses only the notehead. The note is written with parentheses all the same, as MNX writes its enclosure, so one meaning holds wherever the glyph appears. Because the notehead inside is a regular one, a parenthesized note can be the stopped note of an artificial harmonic. It keeps its parentheses there, which commonly mark the string as open, so a reader can tell such a harmonic from one whose note is stopped.
+
 ### An arpeggio marks every note it rolls through, and stops at the part boundary
 
 `<arpeggiate>` is a per-note element, not a span: MusicXML draws the roll from the notes that carry

@@ -286,6 +286,46 @@ TEST(NoteheadClassification, ClassifiesLegacyMaestroGlyphs)
     EXPECT_EQ(crossNotehead.fill, notehead::Fill::Filled);
 }
 
+TEST(NoteheadClassification, ClassifiesParenthesizedGlyphsAsTheNoteheadInParentheses)
+{
+    const auto smuflContext = makeFontContext("Finale Maestro");
+    const auto expectParenthesized = [](const NoteheadClassification& classification, notehead::Shape shape, notehead::Fill fill,
+                                         const std::string& glyphName) {
+        EXPECT_TRUE(classification.parenthesized);
+        EXPECT_EQ(classification.shape, shape);
+        EXPECT_EQ(classification.fill, fill);
+        EXPECT_EQ(classification.glyphName, std::optional<std::string>(glyphName));
+        EXPECT_FALSE(classification.glyphPreferred);
+    };
+    expectParenthesized(classifyNoteheadSymbol(smuflContext.fontInfo, 0xF5D1), notehead::Shape::Regular, notehead::Fill::Filled,
+        "noteheadBlack"); // noteheadBlackParens
+    expectParenthesized(classifyNoteheadSymbol(smuflContext.fontInfo, 0xF5D2), notehead::Shape::Regular, notehead::Fill::Unfilled,
+        "noteheadHalf"); // noteheadHalfParens
+    expectParenthesized(classifyNoteheadSymbol(smuflContext.fontInfo, 0xF5D3), notehead::Shape::Regular, notehead::Fill::Unfilled,
+        "noteheadWhole"); // noteheadWholeParens
+    expectParenthesized(classifyNoteheadSymbol(smuflContext.fontInfo, 0xF5D4), notehead::Shape::Regular, notehead::Fill::Unfilled,
+        "noteheadDoubleWhole"); // noteheadDoubleWholeParens
+
+    const auto percussionContext = makeFontContext("Maestro Percussion");
+    expectParenthesized(classifyNoteheadSymbol(percussionContext.fontInfo, 69), notehead::Shape::Regular, notehead::Fill::Unfilled,
+        "noteheadHalf"); // noteheadHalfParens
+    expectParenthesized(classifyNoteheadSymbol(percussionContext.fontInfo, 101), notehead::Shape::Regular, notehead::Fill::Filled,
+        "noteheadBlack"); // noteheadBlackParens
+
+    // A double sharp in parentheses, drawn as a notehead, is an x notehead in parentheses.
+    const auto legacyContext = makeFontContext();
+    expectParenthesized(classifyNoteheadSymbol(legacyContext.fontInfo, 93), notehead::Shape::X, notehead::Fill::Filled,
+        "noteheadXBlack"); // accidentalDoubleSharpParenthesesSmall
+
+    EXPECT_FALSE(classifyNoteheadSymbol(smuflContext.fontInfo, 0xE0A4).parenthesized); // noteheadBlack
+
+    // Parentheses change the notehead even where the notehead inside them is the default.
+    const auto blackParens = classifyNoteheadSymbol(smuflContext.fontInfo, 0xF5D1);
+    EXPECT_TRUE(blackParens.calcOverridesDefault(NoteType::Quarter));
+    EXPECT_TRUE(blackParens.calcDiffersFromFamily(notehead::Shape::Regular, NoteType::Quarter));
+    EXPECT_FALSE(classifyNoteheadSymbol(smuflContext.fontInfo, 0xE0A4).calcOverridesDefault(NoteType::Quarter));
+}
+
 TEST(NoteheadClassification, ClassifiesAsciiXInNonSymbolFontOnly)
 {
     const auto nonSymbolContext = makeFontContext("Times New Roman", /*charsetVal*/ 0);

@@ -1330,3 +1330,37 @@ TEST(MnxGapReport, InstrumentChangeStaffSettingsAreReportedOnce)
     EXPECT_EQ(gaps[0]["anchor"], "P1.m1");
     EXPECT_EQ(gaps[0]["staffState"], nlohmann::json({{"hideStaffLines", true}}));
 }
+
+TEST(MnxNoteheads, ParenthesizedNoteheadGlyphEnclosesTheNote)
+{
+    setupTestDataPaths();
+    const auto [mnx, report] = convertEditedMusxWithGaps("beamovers.musx", [](std::string& xml) {
+        // Entry 128 is an eighth note. Give its note an override that draws noteheadBlackParens (U+F5D1).
+        const std::string entry = "<entry entnum=\"128\"";
+        const auto entryPos = xml.find(entry);
+        ASSERT_NE(entryPos, std::string::npos);
+        const auto isNotePos = xml.find("<isNote/>", entryPos);
+        ASSERT_NE(isNotePos, std::string::npos);
+        xml.insert(isNotePos + std::string("<isNote/>").size(), "<noteDetail/>");
+        const auto alterPos = xml.find("<noteAlter ");
+        ASSERT_NE(alterPos, std::string::npos);
+        xml.insert(alterPos, R"(<noteAlter entnum="128" inci="0"><noteID>1</noteID><percent>100</percent><altNhead>62929</altNhead></noteAlter>)");
+    });
+    const nlohmann::json* found = nullptr;
+    const std::function<void(const nlohmann::json&)> findNote = [&](const nlohmann::json& value) {
+        if (value.is_object() && value.value("id", "") == "ev128n1") {
+            found = &value;
+            return;
+        }
+        if (value.is_structured()) {
+            for (const auto& child : value) {
+                findNote(child);
+            }
+        }
+    };
+    findNote(mnx["parts"]);
+    ASSERT_NE(found, nullptr);
+    EXPECT_EQ((*found)["notehead"], nlohmann::json::parse(R"({"shape": "oval"})")) << found->dump(4);
+    EXPECT_EQ((*found)["markings"]["enclosure"], nlohmann::json::parse(R"({"symbol": "parentheses"})")) << found->dump(4);
+    EXPECT_EQ(findGap(report, "ev128n1", "notehead"), nullptr);
+}
