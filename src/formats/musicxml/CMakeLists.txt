@@ -25,8 +25,9 @@ FetchContent_Declare(
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 
-set(MX_XML_BACKEND pugixml CACHE STRING "" FORCE)
-set(MX_PUGIXML_TARGET pugixml CACHE STRING "" FORCE)
+# mx's own reader and writer stream the XML text. The pugixml backend would hold the whole
+# document in memory as a tree as well, which large scores cannot afford in WebAssembly.
+set(MX_XML_BACKEND text CACHE STRING "" FORCE)
 
 set(MX_API ON CACHE BOOL "Build the mx::api/mx::impl product library" FORCE)
 set(MX_CORE_DEV OFF CACHE BOOL "Build mx core development test targets" FORCE)
@@ -46,6 +47,20 @@ if(TARGET mx_core)
 endif()
 if(TARGET mx)
     set_target_properties(mx PROPERTIES UNITY_BUILD ON)
+endif()
+
+if(EMSCRIPTEN)
+    # mx asks for emulated exceptions, which cannot be linked with the WebAssembly exceptions
+    # the rest of the module is compiled with.
+    foreach(_denigma_mx_product_target IN ITEMS mx_core mx)
+        if(TARGET ${_denigma_mx_product_target})
+            get_target_property(_denigma_mx_options ${_denigma_mx_product_target} COMPILE_OPTIONS)
+            list(REMOVE_ITEM _denigma_mx_options -fexceptions)
+            set_target_properties(${_denigma_mx_product_target} PROPERTIES COMPILE_OPTIONS "${_denigma_mx_options}")
+        endif()
+    endforeach()
+    unset(_denigma_mx_options)
+    unset(_denigma_mx_product_target)
 endif()
 
 if(MSVC)
@@ -113,6 +128,7 @@ target_link_libraries(denigma_musicxml
         denigma_symbol_fonts
         mx
         musx
+        pugixml
 )
 
 target_link_libraries(denigma_musicxml PRIVATE denigma_input)

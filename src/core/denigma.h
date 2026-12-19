@@ -26,6 +26,7 @@
 #include <fstream>
 #include <functional>
 #include <optional>
+#include <set>
 #include <span>
 #include <sstream>
 #include <string>
@@ -273,6 +274,9 @@ public:
     bool showAbout{};
     bool overwriteExisting{};
     bool allPartsAndScore{};
+    /// @brief The outputs a multi-output export is to produce, by their index in the order it would otherwise
+    /// produce them all, or std::nullopt for every one. Only the MusicXML exporter reads it.
+    std::optional<std::set<int>> selectedOutputs;
     bool recursiveSearch{};
     bool noLog{};
     bool verbose{};

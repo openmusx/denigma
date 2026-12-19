@@ -224,6 +224,10 @@ struct MusicXmlMusxMapping
     /// #clearCurrent leaves it alone.
     int fontFretboardChordCount{};
 
+    /// The displayed text of each measure number looked up so far, or std::nullopt for a measure that is not
+    /// numbered. Every MusicXML part repeats the same numbers. Document-scoped, so #clearCurrent leaves it alone.
+    std::unordered_map<musx::dom::MeasCmper, std::optional<std::string>> measureDisplayNumbers;
+
     /// Text chunks exported as symbol-font glyph codes that no Unicode character stands for, by font
     /// name, for the export log. Document-scoped, so #clearCurrent leaves it alone. Mutable because
     /// text is exported through const references to the mapping.
@@ -291,6 +295,18 @@ struct MusicXmlMusxMapping
 
     void logMessage(LogMsg&& msg, MessageSeverity severity = MessageSeverity::Info) const { denigmaContext->logMessage(std::move(msg), severity); }
 };
+
+/// Returns the place among the grace notes of its voice of a direction that belongs to the first note written for
+/// @p entryInfo, which puts the direction just before that note.
+/// @param staff The staff that holds the direction.
+/// @return The position, or std::nullopt when the entry is not a grace note that this export writes on @p staff.
+std::optional<mx::api::GraceNotePosition> musicXmlGraceNotePosition(
+    const MusicXmlMusxMapping& context, const mx::api::StaffData& staff, const musx::dom::EntryInfoPtr& entryInfo);
+
+/// Returns the position that puts a direction at @p tick before any grace notes there.
+/// @param staff The staff that holds the direction.
+/// @return The position, or std::nullopt when the first voice with a note at @p tick has no grace notes there.
+std::optional<mx::api::GraceNotePosition> musicXmlPositionBeforeGraceNotes(const mx::api::StaffData& staff, int tick);
 
 using MusicXmlMusxMappingPtr = std::shared_ptr<MusicXmlMusxMapping>;
 

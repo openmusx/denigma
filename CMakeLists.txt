@@ -45,7 +45,13 @@ if(EMSCRIPTEN)
     # Emscripten disables exceptions unless asked at both compile and link time.
     # The language flags reach every compile and compiler-driver link, including
     # the FetchContent dependencies, which is what makes throwing safe throughout.
-    string(APPEND CMAKE_CXX_FLAGS " -fexceptions")
+    #
+    # These are WebAssembly's own exceptions. The -fexceptions alternative emulates them by
+    # routing every call that might throw through JavaScript, which is far slower. The two
+    # cannot be mixed, so no dependency may add -fexceptions.
+    # C sources take the flag too, because it also selects how longjmp is implemented.
+    string(APPEND CMAKE_C_FLAGS " -fwasm-exceptions")
+    string(APPEND CMAKE_CXX_FLAGS " -fwasm-exceptions")
 endif()
 
 # Prevent in-source builds

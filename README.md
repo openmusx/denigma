@@ -221,6 +221,14 @@ node tests/wasm/smoke.mjs build-wasm/wasm/denigma.js build-wasm/wasm/denigma.was
 
 `denigma_convert` and `denigma_convert_with_resources` take an integer `dropUnknownArticulations` after `validate` (and, in the latter, before the resource handle); nonzero matches the CLI's `--drop-unknown-artics`. The signatures changed, so consumers upgrading the module must update their calls.
 
+The module uses WebAssembly exception handling, so a browser must be at least Chrome 95, Firefox 100, or Safari 15.2.
+
+`tests/wasm/benchmark.mjs` measures the conversion time and WebAssembly memory of one or more builds of the module on scores you supply, which is the way to check the effect of a performance change:
+
+```bash
+node tests/wasm/benchmark.mjs path/to/old-build/wasm,build-wasm/wasm score.musx
+```
+
 Build the `denigma_wasm` target rather than `all`: the module links only the EnigmaXML, MusicXML, and MNX converters, and naming the target keeps the text-measuring converters (SVG and MSS) and their font dependencies out of the build. Under Emscripten the CLI and tests are off by default and `denigma_BUILD_WASM` is on. The module lands in `build-wasm/wasm/` as `denigma.js` and `denigma.wasm`; CI builds and smoke-tests the module on every pull request, uploads the pair as the `denigma-wasm` artifact of every push to `main`, and attaches it to every published release as `denigma.<tag>.wasm.zip` alongside the native binaries.
 
 ## Legacy Finale MUS input

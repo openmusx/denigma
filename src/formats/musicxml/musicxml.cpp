@@ -27,6 +27,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "core/musx_reader.h"
 #include "musicxml.h"
@@ -96,11 +97,11 @@ mx::api::ScoreData createMusicXmlDocumentFromDocument(const musx::dom::DocumentP
     }
 
     context.musicXmlScore->sort();
-    return *context.musicXmlScore;
+    return std::move(*context.musicXmlScore);
 }
 
-void writeMusicXmlToCallback(const DenigmaContext& denigmaContext, const mx::api::ScoreData& score, const std::string& suggestedName,
-    const MultiOutputCallback& outputCallback)
+void writeMusicXmlToCallback(
+    const DenigmaContext& denigmaContext, mx::api::ScoreData score, const std::string& suggestedName, const MultiOutputCallback& outputCallback)
 {
     // Denigma authors the whole ScoreData it hands to mx, so every diagnostic on this path reports
     // something mx changed or left out of what Denigma asked for, never something it read from
@@ -116,18 +117,20 @@ void writeMusicXmlToCallback(const DenigmaContext& denigmaContext, const mx::api
             isIdIntegrity ? MessageSeverity::Warning : MessageSeverity::Verbose);
     });
 
-    auto documentResult = mx::api::fromScore(score, diagnostics);
-    if (!documentResult.ok()) {
-        throw std::runtime_error(mxResultMessage("fromScore", documentResult.error()));
-    }
-
     std::ostringstream output;
-    const auto writeResult = documentResult.value().writeToStream(output, diagnostics);
-    if (!writeResult.ok()) {
-        throw std::runtime_error(mxResultMessage("writeToStream", writeResult.error()));
+    {
+        // The mx document is as large as the score, so it is released before the callback copies the output.
+        auto documentResult = mx::api::fromScore(std::move(score), diagnostics);
+        if (!documentResult.ok()) {
+            throw std::runtime_error(mxResultMessage("fromScore", documentResult.error()));
+        }
+        const auto writeResult = documentResult.value().writeToStream(output, diagnostics);
+        if (!writeResult.ok()) {
+            throw std::runtime_error(mxResultMessage("writeToStream", writeResult.error()));
+        }
     }
 
-    const auto data = output.str();
+    const auto data = output.view();
     outputCallback(suggestedName, std::as_bytes(std::span<const char>(data.data(), data.size())));
 }
 
@@ -145,10 +148,18 @@ void convert(const CommandInputData& inputData, const DenigmaContext& denigmaCon
     MusxLoggerScope musxLogger(makeMusxLogCallback(denigmaContext));
     auto document = denigma::createMusxDocument<MusxReader>(inputData, denigmaContext, musx::dom::PartVoicingPolicy::Apply);
 
+    int outputIndex = 0;
+    const auto exportDocument = [&](const MusxInstance<others::PartDefinition>& part, const std::string& suggestedName) {
+        if (!denigmaContext.selectedOutputs || denigmaContext.selectedOutputs->contains(outputIndex)) {
+            writeMusicXmlToCallback(denigmaContext, createMusicXmlDocumentFromDocument(document, denigmaContext, part, inputData.sourceFormat),
+                suggestedName, outputCallback);
+        }
+        ++outputIndex;
+    };
+
     if (denigmaContext.allPartsAndScore || !denigmaContext.partName.has_value()) {
-        const auto score = createMusicXmlDocumentFromDocument(document, denigmaContext, nullptr, inputData.sourceFormat);
         // The score file takes the document's own name, with no part suffix.
-        writeMusicXmlToCallback(denigmaContext, score, std::string{}, outputCallback);
+        exportDocument(nullptr, std::string{});
     }
     bool foundPart = false;
     if (denigmaContext.allPartsAndScore || denigmaContext.partName.has_value()) {
@@ -156,11 +167,9 @@ void convert(const CommandInputData& inputData, const DenigmaContext& denigmaCon
         for (const auto& part : parts) {
             if (part->getCmper() != SCORE_PARTID) {
                 if (denigmaContext.allPartsAndScore) {
-                    const auto partScore = createMusicXmlDocumentFromDocument(document, denigmaContext, part, inputData.sourceFormat);
-                    writeMusicXmlToCallback(denigmaContext, partScore, calcLinkedPartDisplayName(part), outputCallback);
+                    exportDocument(part, calcLinkedPartDisplayName(part));
                 } else if (denigmaContext.partName->empty() || part->getName().rfind(denigmaContext.partName.value(), 0) == 0) {
-                    const auto partScore = createMusicXmlDocumentFromDocument(document, denigmaContext, part, inputData.sourceFormat);
-                    writeMusicXmlToCallback(denigmaContext, partScore, calcLinkedPartDisplayName(part), outputCallback);
+                    exportDocument(part, calcLinkedPartDisplayName(part));
                     foundPart = true;
                     break;
                 }

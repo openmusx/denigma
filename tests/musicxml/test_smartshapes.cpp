@@ -714,6 +714,49 @@ std::vector<int> noteOctaves(const mx::api::StaffData& staff)
 
 } // namespace
 
+TEST(MusicXmlSmartShapes, OttavaCoversItsOwnGraceNotesAndNotTheNextOnes)
+{
+    setupTestDataPaths();
+    const auto inputPath = getInputPath() / "ottavas_simple.musx";
+    denigma::DenigmaContext context(DENIGMA_NAME);
+    context.inputFilePath = inputPath;
+    auto inputData = denigma::formats::enigmaxml::detail::extractMusxInputData(inputPath, context);
+    std::string xml(inputData.primaryBuffer.begin(), inputData.primaryBuffer.end());
+
+    // Measure 1 holds entries 9 through 12. Entries 9 and 11 become grace notes to the entries after them, and the
+    // measure's ottava ends on entry 10.
+    for (const std::string entry : {"<entry entnum=\"9\" ", "<entry entnum=\"11\" "}) {
+        const auto entryPos = xml.find(entry);
+        ASSERT_NE(entryPos, std::string::npos);
+        const auto flagPos = xml.find("<isValid/>", entryPos);
+        ASSERT_NE(flagPos, std::string::npos);
+        xml.insert(flagPos, "<graceNote/>");
+    }
+    const auto shapePos = xml.find("<smartShape cmper=\"1\">");
+    ASSERT_NE(shapePos, std::string::npos);
+    const std::string endPosition = "<edu>2048</edu>";
+    const auto endPositionPos = xml.find(endPosition, shapePos);
+    ASSERT_NE(endPositionPos, std::string::npos);
+    xml.erase(endPositionPos, endPosition.size());
+    inputData.primaryBuffer.assign(xml.begin(), xml.end());
+
+    std::string written;
+    context.allPartsAndScore = false;
+    denigma::formats::musicxml::detail::convert(inputData, context,
+        [&](std::string_view, std::span<const std::byte> data) { written.assign(reinterpret_cast<const char*>(data.data()), data.size()); });
+    pugi::xml_document document;
+    ASSERT_TRUE(document.load_buffer(written.data(), written.size()));
+    std::vector<std::string> order;
+    for (const auto& node : document.select_node("//measure[1]").node().children()) {
+        if (const auto octaveShift = node.select_node("direction-type/octave-shift")) {
+            order.emplace_back(octaveShift.node().attribute("type").value());
+        } else if (std::string_view(node.name()) == "note") {
+            order.emplace_back(node.child("grace") ? "grace" : "note");
+        }
+    }
+    EXPECT_EQ(order, (std::vector<std::string>{"down", "grace", "note", "stop", "grace", "note"}));
+}
+
 TEST(MusicXmlSmartShapes, SmartShapeLinesOttavaCarriers)
 {
     setupTestDataPaths();

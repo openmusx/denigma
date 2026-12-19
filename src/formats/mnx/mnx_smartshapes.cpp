@@ -135,7 +135,7 @@ void processSmartShapes(const MnxMusxMappingPtr& context, const MusxInstance<oth
                 continue;
             }
             const auto shape = context->document->getOthers()->get<others::SmartShape>(SCORE_PARTID, assign->shapeNum);
-            if (!shape || !shape->calcIsValid()) {
+            if (!shape) {
                 continue;
             }
             if (shape->entryBased) {
@@ -146,6 +146,11 @@ void processSmartShapes(const MnxMusxMappingPtr& context, const MusxInstance<oth
             // assignment names the shape, and Finale keeps the assignment where the endpoint was recorded.
             if (shape->startTermSeg->endPoint->staffId != context->current.staff
                 || shape->startTermSeg->endPoint->measId != musxMeasure->getCmper()) {
+                continue;
+            }
+            // Every staff visits all of its measure's shapes, so this costly check comes after the ones that
+            // dismiss the shapes of other staves.
+            if (!shape->calcIsValid()) {
                 continue;
             }
             const auto classification = denigma::classify::classifySmartShape(shape);
@@ -200,13 +205,16 @@ void processEntrySmartShapes(const MnxMusxMappingPtr& context, const EntryInfoPt
     auto shapeAssigns = musxEntry->getDocument()->getDetails()->getArray<details::SmartShapeEntryAssign>(SCORE_PARTID, musxEntry->getEntryNumber());
     for (const auto& assign : shapeAssigns) {
         const auto shape = musxEntry->getDocument()->getOthers()->get<others::SmartShape>(SCORE_PARTID, assign->shapeNum);
-        if (!shape || !shape->calcIsValid()) {
+        if (!shape) {
             continue;
         }
         if (shape->startTermSeg->endPoint->entryNumber != currentEntryNumber) {
             // Finale assigns an entry-attached shape to both its start entry and its end entry, so
             // this entry's assignments include shapes that end here. Each shape is processed once,
             // from its start entry, so skip those.
+            continue;
+        }
+        if (!shape->calcIsValid()) {
             continue;
         }
         const auto classification = denigma::classify::classifySmartShape(shape);

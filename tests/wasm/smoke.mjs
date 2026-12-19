@@ -255,6 +255,23 @@ withInput(input, 'sample.musx', (dataPointer, namePointer) => {
     assertResult(convert(dataPointer, size, namePointer, FORMAT_MUSICXML, { selection: [0, partIndex] }),
       'MusicXML score and linked part', '<score-partwise', { outputCount: 2, indices: [0, partIndex] });
   }
+  if (parts.length > 1) {
+    // Only the selected documents are built, so the index of each must survive the ones skipped before it.
+    const indices = parts.map((part) => part.outputIndex).sort((a, b) => a - b);
+    const lastIndex = indices.at(-1);
+    const alone = assertResult(convert(dataPointer, size, namePointer, FORMAT_MUSICXML, { selection: [lastIndex] }),
+      'MusicXML last linked part', '<score-partwise', { indices: [lastIndex] });
+    const withScore = convert(dataPointer, size, namePointer, FORMAT_MUSICXML, { selection: [lastIndex, 0] });
+    try {
+      const pointer = Module._denigma_result_output_data(withScore, 1);
+      const last = Module.HEAPU8.slice(pointer, pointer + Module._denigma_result_output_size(withScore, 1));
+      if (Module._denigma_result_output_index(withScore, 1) !== lastIndex || Buffer.compare(Buffer.from(alone), Buffer.from(last)) !== 0) {
+        throw new Error('A linked part differs when the score is selected with it.');
+      }
+    } finally {
+      Module._denigma_result_destroy(withScore);
+    }
+  }
   assertResult(convert(dataPointer, size, namePointer, FORMAT_MNX), 'MNX with verbose logging', '"mnx"', { verbose: true });
   assertValidation(dataPointer, size, namePointer);
   const enigmaXml = assertResult(convert(dataPointer, size, namePointer, FORMAT_ENIGMAXML), 'EnigmaXML', '<finale');

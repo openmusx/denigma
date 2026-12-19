@@ -22,9 +22,12 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "pugixml.hpp"
@@ -33,6 +36,7 @@
 #include "denigma/formats/musicxml.h"
 #include "denigma/io/random_access_reader.h"
 #include "formats/enigmaxml/enigmaxml.h"
+#include "formats/musicxml/musicxml.h"
 #include "musicxml_test.h"
 #include "test_utils.h"
 
@@ -169,6 +173,31 @@ TEST(ConverterApi, MusxToMusicXmlInvokesOutputCallbackForParts)
         foundNamedPart = foundNamedPart || output.suggestedName == "オボえ";
     }
     EXPECT_TRUE(foundNamedPart);
+}
+
+TEST(MusicXmlConvert, SelectedOutputsAreTheOnlyOnesProduced)
+{
+    setupTestDataPaths();
+    const auto inputPath = getInputPath() / "multimeas_cue.musx";
+    const auto convertSelection = [&](const std::optional<std::set<int>>& selection) {
+        denigma::DenigmaContext context(DENIGMA_NAME);
+        context.inputFilePath = inputPath;
+        context.allPartsAndScore = true;
+        context.selectedOutputs = selection;
+        const auto inputData = denigma::formats::enigmaxml::detail::extractMusxInputData(inputPath, context);
+        std::vector<std::pair<std::string, std::string>> outputs;
+        denigma::formats::musicxml::detail::convert(inputData, context, [&](std::string_view name, std::span<const std::byte> data) {
+            outputs.emplace_back(name, std::string(reinterpret_cast<const char*>(data.data()), data.size()));
+        });
+        return outputs;
+    };
+    const auto all = convertSelection(std::nullopt);
+    ASSERT_EQ(all.size(), 3u);
+    using Outputs = std::vector<std::pair<std::string, std::string>>;
+    EXPECT_EQ(convertSelection(std::set{0, 2}), (Outputs{all[0], all[2]}));
+    EXPECT_EQ(convertSelection(std::set{1}), Outputs{all[1]});
+    EXPECT_TRUE(convertSelection(std::set{3}).empty());
+    EXPECT_TRUE(convertSelection(std::set<int>{}).empty());
 }
 
 TEST(ConverterApi, MusxToMusicXmlEmitsCuesOnlyWhereVisible)

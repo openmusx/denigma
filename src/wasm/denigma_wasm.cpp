@@ -224,7 +224,7 @@ void appendOutput(OnlineResult& result, std::string_view name, std::span<const s
     result.outputs.push_back(std::move(output));
 }
 
-void appendOutput(OnlineResult& result, std::string name, const std::string& data)
+void appendOutput(OnlineResult& result, std::string name, std::string_view data)
 {
     OutputFile output;
     output.name = std::move(name);
@@ -329,13 +329,13 @@ void convertMusicXml(OnlineResult& result, std::span<const std::byte> bytes, con
         context.cueLayer = cueLayer;
     }
 
-    const std::set<int> selected(selectedOutputs, selectedOutputs + selectedCount);
-    int outputIndex = 0;
+    // The exporter builds only the selected documents and delivers them in ascending index order, so
+    // the callbacks pair off with the selected indices. No document has a negative index.
+    auto& selected = context.selectedOutputs.emplace(selectedOutputs, selectedOutputs + selectedCount);
+    selected.erase(selected.begin(), selected.lower_bound(0));
+    auto nextSelected = selected.begin();
     const auto outputCallback = [&](std::string_view suggestedName, std::span<const std::byte> data) {
-        if (selected.contains(outputIndex)) {
-            appendOutput(result, suggestedName, data, outputIndex);
-        }
-        ++outputIndex;
+        appendOutput(result, suggestedName, data, *nextSelected++);
     };
     context.musResources = parsedResources(resources);
     const auto& input = cachedInputData(bytes, inputFormat, context, sourceName);
@@ -372,7 +372,7 @@ void convertMnx(OnlineResult& result, std::span<const std::byte> bytes, const ch
         });
     }
     if (!conversionResult.hasError()) {
-        appendOutput(result, {}, output.str());
+        appendOutput(result, {}, output.view());
     }
     finishConversion(result, conversionResult);
 }

@@ -60,6 +60,34 @@ mx::api::NoteData* noteDataAt(MusicXmlMusxMapping& context, const MusicXmlNoteLo
     return &voiceIt->second.notes[location.noteIndex];
 }
 
+std::optional<mx::api::GraceNotePosition> musicXmlGraceNotePosition(
+    const MusicXmlMusxMapping& context, const mx::api::StaffData& staff, const musx::dom::EntryInfoPtr& entryInfo)
+{
+    if (!entryInfo || entryInfo->graceIndex == 0 || !context.currentPart) {
+        return std::nullopt;
+    }
+    const auto locationIt = context.entryNumberToFirstNote.find(entryInfo->getEntry()->getEntryNumber());
+    if (locationIt == context.entryNumberToFirstNote.end()) {
+        return std::nullopt;
+    }
+    const auto& location = locationIt->second;
+    if (&context.currentPart->measures[location.measureIndex].staves[location.staffIndex] != &staff) {
+        return std::nullopt;
+    }
+    return mx::api::GraceNotePosition{location.userVoiceNumber - 1, static_cast<int>(entryInfo->graceIndex) - 1};
+}
+
+std::optional<mx::api::GraceNotePosition> musicXmlPositionBeforeGraceNotes(const mx::api::StaffData& staff, int tick)
+{
+    for (const auto& [voiceKey, voice] : staff.voices) {
+        const auto noteIt = std::ranges::find(voice.notes, tick, &mx::api::NoteData::tickTimePosition);
+        if (noteIt != voice.notes.end()) {
+            return noteIt->isGrace ? std::make_optional(mx::api::GraceNotePosition{voiceKey, 0}) : std::nullopt;
+        }
+    }
+    return std::nullopt;
+}
+
 int MusicXmlTimingPlan::calcNearestMusicXmlDivisions(const musx::util::Fraction& wholeNoteFraction) const
 {
     const auto result = wholeNoteFraction * 4 * divisions;
