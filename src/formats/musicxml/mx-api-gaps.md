@@ -108,6 +108,16 @@ MusicXML `<sound>` can include nested child elements such as `<instrument-change
 
 Needed API shape: optional support for nested sound children that matter for Denigma's playback export, especially if Finale data requires instrument-specific playback changes.
 
+## Notes
+
+### Consecutive grace chords
+
+A run of grace notes can contain one chord directly after another. MusicXML keeps them apart, because the first note of each chord has no `<chord>` element.
+
+`mx::api::NoteData::isChord` says that a note belongs to a chord but not where a chord begins, and every grace note of a run has the same `tickTimePosition`. The writer therefore puts `<chord>` on every note after the first, so consecutive grace chords are written as one chord. `DirectionData::graceNotePosition` counts them as one as well, so a direction on a chord after the first is placed too late in the run.
+
+Needed API shape: a way for `NoteData` to say that a note begins a new chord, honored by the writer, set by the reader, and counted by `graceNotePosition`.
+
 ## Barlines and Endings
 
 ### Repeat-ending appearance and visibility
@@ -155,14 +165,6 @@ Finale technique text such as `pizz.`, `arco`, and `mute` carries playback meani
 Denigma keeps technique text as a words direction. Only the playback-style `arco`/`pizzicato` values are copied into `DirectionData::soundData.pizzicato`; the rest remain textual until `mx::api` grows richer playback or direction-technical modeling.
 
 Needed API shape: direction-level playback or technical modeling for the remaining technique vocabulary, so a recognized technique can carry its playback effect alongside its words.
-
-### Directions attached to grace notes
-
-A grace note takes no time, so a grace group and its main note share one write position. MusicXML attaches a direction to "the first note element that follows it in score order that is not in a different voice", so only the direction's place among those notes says which one it belongs to. Finale attaches an expression to a grace note through `MeasureExprAssign::graceNoteIndex`, and a smart shape can start or end on a grace entry.
-
-`mx::api::DirectionData` places a direction only by `tickTimePosition` and `voice`. The writer puts a direction before the first note at its tick, so a direction on a main note that follows grace notes is written before the grace notes and reads as attached to the first of them. A direction at the end of a measure that ends with grace notes is likewise written before those grace notes instead of after them. In `grace_indices.musx`, four dynamics on three grace notes and their main note are all written before the first grace note. Finale's own export, `grace_indices-ref.musicxml`, writes all four before the main note and separates them only by `default-x`, so it attaches them all to the main note.
-
-Needed API shape: a member on `DirectionData` that says which note at its tick, in its voice, the direction belongs to, written as the direction's place in that voice's stream and read back from it.
 
 ## Harmony and Fretboards
 

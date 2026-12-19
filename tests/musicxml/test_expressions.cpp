@@ -1288,6 +1288,29 @@ TEST(MusicXmlExpressions, TempoToolChanges)
     }
 }
 
+TEST(MusicXmlExpressions, DynamicsStandAtTheirOwnGraceNotes)
+{
+    setupTestDataPaths();
+    const auto outputPath = exportMusicXmlFixture("grace_indices.musx");
+    pugi::xml_document document;
+    ASSERT_TRUE(document.load_file(pathString(outputPath).c_str()));
+    const auto writtenOrder = [&](const char* measureNumber) {
+        std::vector<std::string> result;
+        const auto measure = document.select_node((std::string("//measure[@number='") + measureNumber + "']").c_str()).node();
+        for (const auto& node : measure.children()) {
+            if (const auto dynamic = node.select_node("direction-type/dynamics/*")) {
+                result.emplace_back(dynamic.node().name());
+            } else if (std::string_view(node.name()) == "note") {
+                result.emplace_back(node.child("grace") ? "grace" : "note");
+            }
+        }
+        return result;
+    };
+    EXPECT_EQ(writtenOrder("3"), (std::vector<std::string>{"note", "p", "grace", "f", "grace", "mp", "grace", "ff", "note", "note"}));
+    // Finale places an expression at the end of a measure after the grace notes that end it.
+    EXPECT_EQ(writtenOrder("4"), (std::vector<std::string>{"note", "grace", "grace", "grace", "p"}));
+}
+
 TEST(MusicXmlExpressions, DynamicsKeepTheWordsAroundThem)
 {
     setupTestDataPaths();

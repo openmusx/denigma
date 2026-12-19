@@ -1105,8 +1105,11 @@ void addMeasureNumber(MusicXmlMusxMapping& context, mx::api::MeasureData& measur
         }
         // Absent for a measure excluded from numbering, which is already marked implicit above.
         // An implicit measure prints no number at all, so an override would be dead weight.
-        if (const auto displayNum = musxMeasureNumberRegion->calcDisplayNumberTextFor(measureId);
-            displayNum && measure.implicit != mx::api::Bool::yes) {
+        auto [displayNumIt, isFirstLookup] = context.measureDisplayNumbers.try_emplace(measureId);
+        if (isFirstLookup) {
+            displayNumIt->second = musxMeasureNumberRegion->calcDisplayNumberTextFor(measureId);
+        }
+        if (const auto& displayNum = displayNumIt->second; displayNum && measure.implicit != mx::api::Bool::yes) {
             // MusicXML infers the printed number from the measure's own number, so the override is
             // only needed when Finale's numbering scheme prints something else.
             if (*displayNum != measure.number) {

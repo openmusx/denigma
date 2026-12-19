@@ -567,6 +567,11 @@ void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& meas
         if (classification.type == classify::ExpressionType::Suppress) {
             continue;
         }
+        const auto setGraceNotePosition = [&](mx::api::DirectionData& direction) {
+            if (assignment->graceNoteIndex > 0) {
+                direction.graceNotePosition = musicXmlGraceNotePosition(context, staff, assignment->calcAssociatedEntry());
+            }
+        };
         const auto placement = assignment->calcVerticalPlacement();
         const bool emittedFromTopStaffAssignment = isTopStaffAssignment(assignment);
         const bool isVoiceAttached = assignment->layer > 0 || assignment->voice2;
@@ -598,6 +603,7 @@ void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& meas
             if (!direction || groupedDirectionAction == GroupedDirectionAction::None) {
                 return;
             }
+            setGraceNotePosition(*direction);
             if (groupedDirectionAction == GroupedDirectionAction::ReplacePrior) {
                 direction->systemRelation = mx::api::SystemRelation::alsoTop;
                 staff.directions[groupTracking->directionIndex] = std::move(*direction);
@@ -619,6 +625,7 @@ void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& meas
             }
             bool firstDirectionHandled = false;
             for (auto direction : directions) {
+                setGraceNotePosition(direction);
                 if (groupedDirectionAction == GroupedDirectionAction::ReplacePrior && !firstDirectionHandled) {
                     direction.systemRelation = mx::api::SystemRelation::alsoTop;
                     staff.directions[groupTracking->directionIndex] = std::move(direction);

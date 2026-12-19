@@ -116,15 +116,6 @@ int calcTickAfterEntriesStartingAt(const mx::api::StaffData& staff, int tick)
     return adjustedTick;
 }
 
-int calcOttavaStartTick(const MusicXmlMusxMapping& context, const std::shared_ptr<smartshape::EndPoint>& endpoint)
-{
-    const auto tick = calcEndpointTick(context, endpoint);
-    if (!MUSICXML_OTTAVA_ENDPOINT_ADJUSTMENT.enabled || !MUSICXML_OTTAVA_ENDPOINT_ADJUSTMENT.startBeforeGraceNotes) {
-        return tick;
-    }
-    return tick;
-}
-
 int calcOttavaStopTick(const MusicXmlMusxMapping& context, const std::shared_ptr<smartshape::EndPoint>& endpoint, const mx::api::StaffData& staff)
 {
     const auto tick = calcEndpointTick(context, endpoint);
@@ -132,18 +123,6 @@ int calcOttavaStopTick(const MusicXmlMusxMapping& context, const std::shared_ptr
         return tick;
     }
     return calcTickAfterEntriesStartingAt(staff, tick);
-}
-
-mx::api::DirectionData createSmartShapeDirection(MusicXmlMusxMapping& context, const std::shared_ptr<smartshape::EndPoint>& endpoint,
-    StaffCmper staffId, size_t staffIndex, VerticalPlacement placement, std::optional<int> tickTimePosition = std::nullopt)
-{
-    auto direction = mx::api::DirectionData{};
-    direction.tickTimePosition = tickTimePosition.value_or(calcEndpointTick(context, endpoint));
-    direction.placement = enumConvert<mx::api::Placement>(placement);
-    direction.isStaffValueSpecified = true;
-    (void)staffId;
-    (void)staffIndex;
-    return direction;
 }
 
 struct MusicXmlEndpointStaffLocation
@@ -194,6 +173,23 @@ mx::api::StaffData* staffDataForEndpoint(MusicXmlMusxMapping& context, const std
         return nullptr;
     }
     return &context.currentPart->measures[location->measureIndex].staves[location->staffIndex];
+}
+
+mx::api::DirectionData createSmartShapeDirection(MusicXmlMusxMapping& context, const std::shared_ptr<smartshape::EndPoint>& endpoint,
+    StaffCmper staffId, size_t staffIndex, VerticalPlacement placement, std::optional<int> tickTimePosition = std::nullopt)
+{
+    auto direction = mx::api::DirectionData{};
+    direction.tickTimePosition = tickTimePosition.value_or(calcEndpointTick(context, endpoint));
+    direction.placement = enumConvert<mx::api::Placement>(placement);
+    direction.isStaffValueSpecified = true;
+    if (endpoint->entryNumber && !tickTimePosition) {
+        if (const auto* const staff = staffDataForEndpoint(context, endpoint)) {
+            direction.graceNotePosition = musicXmlGraceNotePosition(context, *staff, endpoint->calcAssociatedEntry());
+        }
+    }
+    (void)staffId;
+    (void)staffIndex;
+    return direction;
 }
 
 // Hosts a floating span endpoint. The MusicXML notations that span two points -- curves, wavy
@@ -496,7 +492,11 @@ void appendOttava(MusicXmlMusxMapping& context, mx::api::StaffData& staff, Staff
     // its direction, which is how its (possibly text-expression) proxy reads.
     const auto placement = shape->hidden ? (ottava.octaveShift > 0 ? VerticalPlacement::Above : VerticalPlacement::Below)
                                          : shape->calcVerticalPlacementForBeatAttached();
-    auto startDirection = createSmartShapeDirection(context, startPoint, staffId, staffIndex, placement, calcOttavaStartTick(context, startPoint));
+    auto startDirection = createSmartShapeDirection(context, startPoint, staffId, staffIndex, placement);
+    if (MUSICXML_OTTAVA_ENDPOINT_ADJUSTMENT.enabled && MUSICXML_OTTAVA_ENDPOINT_ADJUSTMENT.startBeforeGraceNotes
+        && !startDirection.graceNotePosition) {
+        startDirection.graceNotePosition = musicXmlPositionBeforeGraceNotes(staff, startDirection.tickTimePosition);
+    }
     auto ottavaStart = mx::api::OttavaStart{};
     ottavaStart.ottavaType = *ottavaType;
     ottavaStart.writeDefaultSize = true;
@@ -508,6 +508,10 @@ void appendOttava(MusicXmlMusxMapping& context, mx::api::StaffData& staff, Staff
     if (auto* stopStaff = staffDataForEndpoint(context, endPoint)) {
         auto stopDirection =
             createSmartShapeDirection(context, endPoint, staffId, staffIndex, placement, calcOttavaStopTick(context, endPoint, *stopStaff));
+        if (stopDirection.tickTimePosition > calcEndpointTick(context, endPoint)) {
+            // The stop stands where the next entry starts, whose grace notes are not under the ottava.
+            stopDirection.graceNotePosition = musicXmlPositionBeforeGraceNotes(*stopStaff, stopDirection.tickTimePosition);
+        }
         auto ottavaStop = mx::api::OttavaStop{};
         ottavaStop.spannerStop.tickTimePosition = stopDirection.tickTimePosition;
         ottavaStop.spannerStop.number = smartShapeSpannerNumber(shape);

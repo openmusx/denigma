@@ -207,6 +207,7 @@ void processArticulations(MusicXmlMusxMapping& context, mx::api::StaffData& staf
         auto direction = mx::api::DirectionData{};
         direction.tickTimePosition = note.tickTimePosition;
         direction.placement = enumConvert<mx::api::Placement>(placement);
+        direction.graceNotePosition = musicXmlGraceNotePosition(context, staff, entryInfo);
         direction.voice = note.userRequestedVoiceNumber;
         direction.isStaffValueSpecified = isStaffValueSpecified;
         appendComponent(direction);
