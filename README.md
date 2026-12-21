@@ -117,7 +117,7 @@ Serialized reports use these compatibility rules:
 - Consumers should resolve chord positions before changing measure timing.
 - A gap with an `end` spans from its anchor to that end; `end` has the same shape as the anchor fields.
 - `arrowheads`, `fonts`, `fretboards` and `shapes` keys are report-internal references, not MNX object IDs.
-- A staff that changes instruments is written as one MNX part per instrument, and a gap on it is anchored to the part of the instrument in effect where the gap is.
+- A staff that changes instruments is written as one MNX part per instrument, grouped under one MNX performer, and a gap on it is anchored to the part of the instrument in effect where the gap is.
 
 The WebAssembly API opts into collection and exposes serialized report bytes through `denigma_result_gap_report_data` and `denigma_result_gap_report_size`. CLI users can pass `--gap-report` with MNX output to write `<output>.gaps.json` beside the score.
 

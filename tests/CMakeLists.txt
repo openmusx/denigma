@@ -76,6 +76,7 @@ endfunction()
         mnx/test_layouts.cpp
         mnx/test_ottavas.cpp
         mnx/test_parts.cpp
+        mnx/test_performers.cpp
         mnx/test_schema.cpp
         mnx/test_scores.cpp
         mnx/test_sequences.cpp

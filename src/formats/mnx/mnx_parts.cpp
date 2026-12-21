@@ -19,14 +19,18 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <map>
+#include <optional>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 #include "mnx.h"
 #include "mnx_chords.h"
@@ -656,6 +660,133 @@ static void populatePartMetadata(const MnxMusxMappingPtr& context, mnxdom::Part&
     }
 }
 
+/// @brief A span in a performer's part that ends after the part stops being active.
+struct PerformerCrossingSpan
+{
+    std::string_view kind; ///< What the span is, for a log message.
+    MeasCmper startMeas{}; ///< The measure where the span starts.
+    MeasCmper endMeas{}; ///< The last measure the span reaches.
+};
+
+/// @brief Finds the first hairpin, ottava or measure repeat in @p partIds that crosses an instrument change of @p timeline.
+///
+/// MNX allows a performer's part content only where the part is active. Content is written only in the measures where
+/// its part is active, but a span that starts there can end after the next instrument change. A span may end exactly
+/// where the part stops being active. Must be called after #createGlobal, because it reads the global measures.
+/// @param context The mapping, whose MNX document holds the parts.
+/// @param partIds The performer's parts.
+/// @param timeline The part in effect from each measure where the staff's instrument changes.
+/// @return The first crossing span found, or std::nullopt if none crosses.
+static std::optional<PerformerCrossingSpan> findPerformerCrossingSpan(
+    const MnxMusxMappingPtr& context, const std::vector<std::string>& partIds, const std::map<MeasCmper, std::string>& timeline)
+{
+    const auto& entityMap = context->mnxDocument->getEntityMap();
+    const auto endOfPiece = MeasCmper(context->mnxDocument->global().measures().size() + 1);
+    for (const auto& partId : partIds) {
+        const auto part = entityMap.tryGet<mnxdom::Part>(partId);
+        if (!part) {
+            continue;
+        }
+        for (const auto mnxMeasure : part->measures()) {
+            const auto startMeas = MeasCmper(mnxMeasure.calcArrayIndex() + 1);
+            // The stretch in which the part is active and which contains this measure ends where the timeline next changes.
+            const auto stretchIt = timeline.upper_bound(startMeas);
+            const auto stretchEnd = stretchIt == timeline.end() ? endOfPiece : stretchIt->first;
+            const bool isActive = stretchIt != timeline.begin() && std::prev(stretchIt)->second == partId;
+            const auto crossesAt = [&](MeasCmper endMeas, bool endsAtBarline) {
+                return !isActive || endMeas > stretchEnd || (endMeas == stretchEnd && !endsAtBarline);
+            };
+            const auto crossesTo = [&](const mnxdom::MeasureRhythmicPosition& end) -> std::optional<MeasCmper> {
+                const auto endMeasure = entityMap.tryGet<mnxdom::global::Measure>(end.measure());
+                if (!endMeasure) {
+                    return std::nullopt;
+                }
+                const auto endMeas = MeasCmper(endMeasure->calcArrayIndex() + 1);
+                if (crossesAt(endMeas, end.position().fraction() == mnxdom::FractionValue(0))) {
+                    return endMeas;
+                }
+                return std::nullopt;
+            };
+            if (const auto dynamics = mnxMeasure.dynamics()) {
+                for (const auto dynamic : dynamics.value()) {
+                    if (dynamic.type() == mnxdom::part::DynamicGradual::ContentTypeValue) {
+                        if (const auto endMeas = crossesTo(dynamic.get<mnxdom::part::DynamicGradual>().end())) {
+                            return PerformerCrossingSpan{"hairpin", startMeas, *endMeas};
+                        }
+                    }
+                }
+            }
+            if (const auto ottavas = mnxMeasure.ottavas()) {
+                for (const auto ottava : ottavas.value()) {
+                    if (const auto endMeas = crossesTo(ottava.end())) {
+                        return PerformerCrossingSpan{"ottava", startMeas, *endMeas};
+                    }
+                }
+            }
+            if (const auto measureRepeat = mnxMeasure.measureRepeat()) {
+                const auto endMeas = MeasCmper(startMeas + (std::max)(measureRepeat->number(), 1));
+                if (crossesAt(endMeas, true)) {
+                    return PerformerCrossingSpan{"measure repeat", startMeas, MeasCmper(endMeas - 1)};
+                }
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+/// @brief Writes the performer of a Finale staff, or the staves of a multi-staff instrument, that change instruments.
+///
+/// The performer's parts are those of @p pending, and its instrument changes are the entries of the staves' timeline.
+/// A span in one of the parts that crosses an instrument change means the performer is written without instrument
+/// changes. Its name is that of the first linked part, in user order, whose staves are exactly those of @p pending.
+static void createPerformer(const MnxMusxMappingPtr& context, const MnxMusxMapping::PendingPerformer& pending)
+{
+    const StaffCmper topStaffId = pending.topStaffId;
+    const auto& staves = pending.staves;
+    const auto& instrumentParts = pending.parts;
+    const auto& timeline = context->staffPartTimeline.at(topStaffId);
+    auto performer = context->mnxDocument->ensure_performers().append();
+    const auto performerId = calcPerformerId(topStaffId);
+    context->mnxDocument->assignId(performer, performerId);
+    for (const auto& partId : instrumentParts) {
+        performer.parts().push_back(partId);
+    }
+    // Of several linked parts with exactly these staves, the first in user order names the performer, as the first of
+    // their scores in the MNX document.
+    const auto matchingParts = others::PartDefinition::findByStaves(context->document, staves);
+    const auto namingPart = std::min_element(
+        matchingParts.begin(), matchingParts.end(), [](const auto& lhs, const auto& rhs) { return lhs->partOrder < rhs->partOrder; });
+    if (namingPart != matchingParts.end()) {
+        const auto name = utils::trimNewLineFromString((*namingPart)->getName(EnigmaString::AccidentalStyle::Unicode));
+        if (!name.empty()) {
+            performer.set_name(name);
+        }
+    }
+    for (const StaffCmper staffId : staves) {
+        context->staffPerformerId.insert_or_assign(staffId, performerId);
+    }
+
+    if (const auto crossing = findPerformerCrossingSpan(context, instrumentParts, timeline)) {
+        context->logMessage(LogMsg() << "Staff " << topStaffId << " changes instruments, but the " << crossing->kind << " from measure "
+                                     << crossing->startMeas << " to measure " << crossing->endMeas
+                                     << " crosses an instrument change, so its performer has no instrument changes.",
+            MessageSeverity::Info);
+        return;
+    }
+    auto instrumentChanges = performer.ensure_instrumentChanges();
+    for (const auto& [measure, partId] : timeline) {
+        instrumentChanges.append(partId, mnxdom::MeasureRhythmicPosition::make(core::calcGlobalMeasureId(measure), mnxFractionFromEdu(0)));
+    }
+}
+
+void createPerformers(const MnxMusxMappingPtr& context)
+{
+    for (const auto& pending : context->pendingPerformers) {
+        createPerformer(context, pending);
+    }
+    context->pendingPerformers.clear();
+}
+
 void createParts(const MnxMusxMappingPtr& context)
 {
     const auto scrollView = context->document->getScrollViewStaves(SCORE_PARTID);
@@ -717,6 +848,18 @@ void createParts(const MnxMusxMappingPtr& context)
             auto part = parts.append();
             populatePartMetadata(context, part, id, instInfo, partStaff);
             createMeasures(context, part);
+        }
+        if (instrumentParts.size() > 1) {
+            MnxMusxMapping::PendingPerformer pending{topStaffId, {}, {}};
+            for (const auto& [staffId, index] : instInfo.staves) {
+                static_cast<void>(index);
+                pending.staves.insert(staffId);
+            }
+            for (const auto& [id, partStaff] : instrumentParts) {
+                static_cast<void>(partStaff);
+                pending.parts.push_back(id);
+            }
+            context->pendingPerformers.push_back(std::move(pending));
         }
     }
 }

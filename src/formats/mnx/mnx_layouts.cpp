@@ -40,6 +40,16 @@ static std::optional<mnxdom::Part> findMnxPart(const MnxMusxMappingPtr& context,
     return context->mnxDocument->getEntityMap().tryGet<mnxdom::Part>(partId);
 }
 
+/// @brief Finds the performer @p staffId belongs to, if the staff changes instruments.
+static std::optional<mnxdom::Performer> findMnxPerformer(const MnxMusxMappingPtr& context, StaffCmper staffId)
+{
+    const auto it = context->staffPerformerId.find(staffId);
+    if (it == context->staffPerformerId.end()) {
+        return std::nullopt;
+    }
+    return context->mnxDocument->getEntityMap().tryGet<mnxdom::Performer>(it->second);
+}
+
 /// @brief Writes the name of a staff or group as a label ref or a label.
 ///
 /// @p nameRef is the name the layout shows: `auto` for the scroll view, and `name` or `shortName` for a system
@@ -132,9 +142,9 @@ static void appendStaffSource(mnxdom::Array<mnxdom::layout::StaffSource>&& sourc
 /// @brief Builds one staff of a layout.
 ///
 /// A system's staff draws from the part its Finale staff draws from where the system starts; the system's staff changes
-/// carry any change of instrument within it. The scroll view has no systems, so its staff draws from every part the
-/// Finale staff draws from. Each part has content only where the staff plays its instrument, so the staff shows the
-/// instrument in effect.
+/// carry any change of instrument within it. The scroll view has no systems, so the staff of a Finale staff that
+/// changes instruments draws from every part of its performer. Each part has content only where the staff plays its
+/// instrument, so the staff shows the instrument in effect.
 /// @param system The Finale system the layout belongs to, or null for the scroll-view layout.
 /// @param systemEndMeas The measure before which the MNX system made from @p system ends. Unused for the scroll-view layout.
 static void buildMnxStaff(mnxdom::layout::Staff&& mnxStaff, const MnxMusxMappingPtr& context, const MusxInstance<others::Measure>& meas,
@@ -156,7 +166,15 @@ static void buildMnxStaff(mnxdom::layout::Staff&& mnxStaff, const MnxMusxMapping
     ASSERT_IF (!staff) {
         throw std::logic_error("Staff id " + std::to_string(staffSlot->staffId) + " does not have a Staff instance.");
     }
-    const auto sourceParts = system ? std::vector<std::string>{*partId} : context->partsForStaff(staffSlot->staffId);
+    std::vector<std::string> sourceParts{*partId};
+    if (!system) {
+        if (const auto performer = findMnxPerformer(context, staffSlot->staffId)) {
+            sourceParts.clear();
+            for (const auto performerPart : performer->parts()) {
+                sourceParts.push_back(performerPart);
+            }
+        }
+    }
     for (const auto& sourcePart : sourceParts) {
         appendStaffSource(mnxStaff.sources(), context, sourcePart, staffSlot->staffId, staff);
     }
