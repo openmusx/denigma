@@ -88,9 +88,10 @@ Each part has content only where its staves play its instrument. An instrument t
 part it already has.
 
 An instrument change starts at the beginning of its measure, even when Finale has it inside the measure, and the part
-of the instrument in effect at the end of the measure has all of it. Finale's own tools place a change at a barline, so
-a change inside a measure is rare, and starting it at the barline keeps every measure, tuplet and beam whole in one
-part. The music before such a change is then in the new instrument's part, so the change is logged at Info level.
+of the instrument in effect at the end of the measure has all of it. Finale 2012 and later do not permit an instrument
+change inside a measure. Only a legacy file from before 2012 might yield one, and that case is not supported unless one
+turns up in the wild. Starting such a change at the barline keeps every measure, tuplet and beam whole in one part. The
+music before the change is then in the new instrument's part, so the change is logged at Info level.
 
 Whatever Finale states on a staff (a clef, a staff config, a string config, a measure repeat) goes only to the part
 whose instrument the staff plays where it is stated. A part's other measures say nothing, because a setting written
@@ -102,6 +103,23 @@ plays only later. A clef that comes with an instrument change is then written wh
 is where Finale draws it, and a scroll-view staff that draws from several parts shows the same clef from each at
 measure 1. Settings that have a default, such as a staff config's five lines, need no such statement.
 
+### A Finale staff that changes instruments is a performer
+
+The parts of a Finale staff that changes instruments, or of a multi-staff instrument whose staves change together, are
+the parts of one MNX performer, which says that one person plays them one at a time. Its instrument changes are the
+points where the staff starts playing another instrument's part, so each is at a barline, as above.
+
+The performer is named after the linked part whose staves are exactly its staves, if there is one and it has a name.
+Otherwise it has no name. If several linked parts have those staves, the first in user order names it, which is the
+first of their scores in the MNX document. A linked part is not otherwise a performer: one with several staves may be
+a percussionist's part or a condensed score such as a piano-vocal score, and nothing in Finale tells them apart.
+
+MNX allows a performer's part content only where the part is active. Content is written only in the measures where its
+part is active, but a hairpin, ottava or measure repeat that starts there can end after the next instrument change.
+Moving or cutting the span would misstate the music, so the performer is then written without instrument changes, and
+the span is logged at Info level. The parts still belong to the performer, but readers no longer know that only one
+of them plays at a time.
+
 ### A layout staff follows the instrument with staff changes
 
 A system's layout staff draws from the part in effect where the system starts, and takes its name from that part. A
@@ -109,9 +127,10 @@ change of instrument within the system is a staff change on the score's system, 
 from the measure of the change until the next change in the system, or to the end of the system. A change back to the
 instrument the system starts with is a staff change too.
 
-The scroll-view layout has no systems, so it has no staff changes. Its staff draws from every part its Finale staff
-plays, which shows whichever instrument is in effect, since only that part has content there. Its name refers to the
-first instrument's part.
+The scroll-view layout has no systems, so it has no staff changes. Its staff draws from every part of the staff's
+performer, which shows whichever instrument is in effect, since only that part has content there. When the
+performer has instrument changes, a reader recognizes the shared staff as one staff of the full score. Its name refers
+to the first instrument's part.
 
 ## Scores and pages
 
@@ -307,3 +326,4 @@ Each of these is omitted on purpose. Revisit one if Finale data turns out to car
 - `measure-repeat.displayNumber` and `staffPosition`: Finale draws both by convention.
 - `lyric-line-metadata.lang` and `_c`: Finale has no source for either.
 - `perform`: the schema defines it as an empty object.
+- `performer.shortName`: a Finale linked part, the only source of a performer's name, has one name.

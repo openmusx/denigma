@@ -170,20 +170,6 @@ std::optional<std::string> MnxMusxMapping::partForStaffAt(StaffCmper staff, Meas
     return std::prev(next)->second;
 }
 
-std::vector<std::string> MnxMusxMapping::partsForStaff(StaffCmper staff) const
-{
-    std::vector<std::string> result;
-    if (const auto it = staffPartTimeline.find(staff); it != staffPartTimeline.end()) {
-        for (const auto& [measure, partId] : it->second) {
-            static_cast<void>(measure);
-            if (std::find(result.begin(), result.end(), partId) == result.end()) {
-                result.push_back(partId);
-            }
-        }
-    }
-    return result;
-}
-
 std::string mnxPartDisplayName(const MnxMusxMappingPtr&, const mnxdom::Part& part)
 {
     const std::string partId = part.id_or(std::to_string(part.calcArrayIndex()));
@@ -316,6 +302,7 @@ static std::unique_ptr<mnxdom::Document> createMnxDocument(const CommandInputDat
     createMnx(context);
     createParts(context);
     createGlobal(context); // must come after createParts: global content refers to part ids
+    createPerformers(context); // must come after createGlobal: it reads the global measures
     finalizeEntryTargets(context); // must precede finalizeJumpTies, which reads the ties
     finalizeArpeggios(context);
     finalizeJumpTies(context);

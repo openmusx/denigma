@@ -99,6 +99,18 @@ struct MnxMusxMapping
     /// @brief The MNX part each Finale staff draws from, keyed by the measure where each takes effect. Only measures
     /// where the part changes are kept, so the first key is always measure 1.
     std::unordered_map<StaffCmper, std::map<MeasCmper, std::string>> staffPartTimeline;
+    /// @brief The id of the MNX performer each Finale staff that changes instruments belongs to. A staff that never
+    /// changes instruments has no performer.
+    std::unordered_map<StaffCmper, std::string> staffPerformerId;
+    /// @brief What #createParts found about a Finale staff, or the staves of a multi-staff instrument, that change
+    /// instruments, held for #createPerformers.
+    struct PendingPerformer
+    {
+        StaffCmper topStaffId{};
+        std::unordered_set<StaffCmper> staves; ///< The staff, or the staves of the multi-staff instrument.
+        std::vector<std::string> parts; ///< One part per instrument, in the order the instruments first appear.
+    };
+    std::vector<PendingPerformer> pendingPerformers;
     std::unordered_set<std::string> lyricLineIds;
 
     // musx mappings
@@ -212,8 +224,6 @@ struct MnxMusxMapping
 
     /// @brief The MNX part @p staff draws from in @p measure.
     std::optional<std::string> partForStaffAt(StaffCmper staff, MeasCmper measure) const;
-    /// @brief Every MNX part @p staff draws from, in the order each first takes effect.
-    std::vector<std::string> partsForStaff(StaffCmper staff) const;
     /// @brief Whether the part being exported is the one @p staff draws from in @p measure.
     bool isCurrentPartAt(StaffCmper staff, MeasCmper measure) const { return partForStaffAt(staff, measure) == currPartId; }
 
@@ -264,6 +274,13 @@ inline std::string calcLayoutStaffId(const std::string& layoutId, StaffCmper sta
     return layoutId + ".s" + std::to_string(staffId);
 }
 
+/// @brief Computes the id of the performer of a Finale staff that changes instruments, from the top staff of its
+/// staves, as `performer.s<staff>`.
+inline std::string calcPerformerId(StaffCmper topStaffId)
+{
+    return "performer.s" + std::to_string(topStaffId);
+}
+
 inline std::string calcVoice(int partStaffNum, LayerIndex idx, int voice)
 {
     std::string result = "s" + std::to_string(partStaffNum) + "layer" + std::to_string(idx + 1);
@@ -300,6 +317,9 @@ void createSystemStaffChanges(const MnxMusxMappingPtr& context, mnxdom::score::S
     const MusxInstance<others::PartDefinition>& linkedPart, const MusxInstance<others::StaffSystem>& system, MeasCmper endMeas);
 void createGlobal(const MnxMusxMappingPtr& context);
 void createParts(const MnxMusxMappingPtr& context);
+/// @brief Writes a performer for each Finale staff, or multi-staff instrument, that #createParts found changes
+/// instruments. Must be called after #createGlobal, because it reads the global measures.
+void createPerformers(const MnxMusxMappingPtr& context);
 void createSequences(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxMeasure, std::optional<int> mnxStaffNumber,
     const MusxInstance<others::Measure>& musxMeasure);
 void finalizeJumpTies(const MnxMusxMappingPtr& context);
