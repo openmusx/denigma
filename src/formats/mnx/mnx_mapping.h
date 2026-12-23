@@ -52,9 +52,15 @@ mnxdom::LyricLineType mnxLineTypeFromLyric(const MusxInstance<LyricsSyllableInfo
 musx::util::Fraction fractionFromMnxFraction(const mnxdom::FractionValue& mnxFraction);
 mnxdom::FractionValue mnxFractionFromFraction(const musx::util::Fraction& fraction);
 mnxdom::FractionValue mnxFractionFromEdu(Edu eduValue);
+
+/// @brief Converts a smart shape endpoint to an MNX position, which is in the measure's time.
+///
+/// An endpoint within one Edu of an entry on its staff becomes that entry's exact position (see design-decisions.md).
 mnxdom::FractionValue mnxFractionFromSmartShapeEndPoint(const MusxInstance<smartshape::EndPoint>& smartShape);
 
 /// @brief Converts a position in a staff's own time to an MNX position, which is in the measure's time.
+///
+/// A position within one Edu of an entry on the staff becomes that entry's exact position (see design-decisions.md).
 /// @param measure The measure the position is in.
 /// @param staffId The staff whose time the position is in.
 /// @param staffPosition The position, as a fraction of a whole note in the staff's time.
@@ -64,7 +70,8 @@ mnxdom::FractionValue mnxFractionFromStaffPosition(
 
 /// @brief Calculates the position of an expression in the measure's time.
 ///
-/// An expression is located in the time of the staff it is assigned to.
+/// An expression is located in the time of the staff it is assigned to. A position within one Edu of an entry on that
+/// staff becomes that entry's exact position (see design-decisions.md).
 /// @throws std::logic_error if the expression's measure does not exist.
 musx::util::Fraction calcExpressionMeasurePosition(const MusxInstance<others::MeasureExprAssign>& assignment);
 

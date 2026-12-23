@@ -19,15 +19,18 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 #include "core/element_ids.h"
+#include "core/positions.h"
 #include "denigma/classify/barlines.h"
 #include "denigma/classify/expressions.h"
 #include "denigma/classify/gaps.h"
@@ -231,19 +234,20 @@ static void createTempoToolTempos(
     if (tempoChanges.empty()) {
         return;
     }
-    const auto isPositionTaken = [&](Edu eduPosition) {
-        const auto position = mnxFractionFromEdu(eduPosition);
-        const auto tempos = mnxMeasure.tempos();
-        if (!tempos) {
-            return false;
-        }
+    std::vector<Fraction> expressionPositions;
+    if (const auto tempos = mnxMeasure.tempos()) {
         for (const auto tempo : tempos.value()) {
             const auto location = tempo.location();
-            if ((location ? location.value().fraction() : mnxdom::FractionValue{}) == position) {
-                return true;
-            }
+            expressionPositions.push_back(location ? fractionFromMnxFraction(location.value().fraction()) : Fraction{});
         }
-        return false;
+    }
+    std::set<Edu> toolPositions;
+    const auto isPositionTaken = [&](Edu eduPosition) {
+        // An expression's position is resolved to its entry, but a Tempo Tool change, which has no staff, keeps its stored
+        // Edu. Two Tempo Tool changes are at the same position only when their Edus are equal.
+        return toolPositions.contains(eduPosition) || std::ranges::any_of(expressionPositions, [&](const Fraction& position) {
+            return core::calcIsSamePosition(position, Fraction::fromEdu(eduPosition));
+        });
     };
     std::optional<NoteType> tempoUnit;
     for (const auto& tempoChange : tempoChanges) {
@@ -253,6 +257,7 @@ static void createTempoToolTempos(
         if (isPositionTaken(tempoChange->eduPosition)) {
             continue; // the expression wins; see design-decisions.md
         }
+        toolPositions.insert(tempoChange->eduPosition);
         const auto id = core::calcTempoDefId(musxMeasure->getCmper(), tempoChange->getInci().value_or(0));
         if (!tempoUnit) {
             auto [count, unit] = musxMeasure->createTimeSignature()->calcSimplified();

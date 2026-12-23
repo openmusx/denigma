@@ -41,8 +41,8 @@ namespace detail {
 /// @brief The gap collector, or null when no report was requested.
 classify::GapCollector* gapCollectorFor(const MnxMusxMappingPtr& context);
 
-/// @brief An anchor within a part measure already known by its id.
-classify::GapAnchor measureAnchor(const std::string& measureId, std::optional<int> mnxStaffNumber, Edu eduPosition);
+/// @brief An anchor within a measure already known by its id, at a position in the measure's time.
+classify::GapAnchor measureAnchor(const std::string& measureId, std::optional<int> mnxStaffNumber, const Fraction& position);
 
 /// @brief An anchor for a place on a Finale staff, in target ids: the part measure, the staff number when
 /// the part has several staves, and the position when one is given. The part is the one the staff draws from in that measure.
