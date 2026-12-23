@@ -55,12 +55,12 @@ mnxdom::FractionValue mnxFractionFromEdu(Edu eduValue);
 
 /// @brief Converts a smart shape endpoint to an MNX position, which is in the measure's time.
 ///
-/// An endpoint within one Edu of an entry on its staff becomes that entry's exact position (see design-decisions.md).
+/// An endpoint within one Edu of an entry on its instrument's staves becomes that entry's exact position (see design-decisions.md).
 mnxdom::FractionValue mnxFractionFromSmartShapeEndPoint(const MusxInstance<smartshape::EndPoint>& smartShape);
 
 /// @brief Converts a position in a staff's own time to an MNX position, which is in the measure's time.
 ///
-/// A position within one Edu of an entry on the staff becomes that entry's exact position (see design-decisions.md).
+/// A position within one Edu of an entry on the instrument's staves becomes that entry's exact position (see design-decisions.md).
 /// @param measure The measure the position is in.
 /// @param staffId The staff whose time the position is in.
 /// @param staffPosition The position, as a fraction of a whole note in the staff's time.

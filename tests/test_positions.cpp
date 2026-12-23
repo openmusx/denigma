@@ -24,7 +24,6 @@
 
 #include "core/denigma.h"
 #include "core/musx_reader.h"
-#include "core/positions.h"
 #include "denigma/formats/mnx.h"
 #include "formats/enigmaxml/enigmaxml.h"
 #include "formats/musicxml/musicxml_mapping.h"
@@ -38,7 +37,7 @@ using musx::util::Fraction;
 namespace {
 
 // Measure 3 of this fixture starts with eighth-note triplets on staff 1, with a dynamic and a hairpin both stored at Edu
-// 341 for the second note, which starts at 341 1/3. Staff 2 has no entry there.
+// 341 for the second note, which starts at 341 1/3. Staff 2 has only an entry at 0 there, and is in the same instrument.
 constexpr const char* positionsFixture = "slurs_2voices.musx";
 constexpr size_t positionsMeasureIndex = 2;
 
@@ -66,6 +65,25 @@ void insertPositionsXmlBefore(std::string& xml, const std::string& needle, const
     const auto pos = xml.find(needle);
     ASSERT_NE(pos, std::string::npos) << needle;
     xml.insert(pos, text);
+}
+
+/// @brief Makes the two staves separate instruments.
+void separatePositionsInstruments(std::string& xml)
+{
+    const std::string startTag = "<multiStaffInstGroup ";
+    const std::string endTag = "</multiStaffGroupID>";
+    const auto start = xml.find(startTag);
+    ASSERT_NE(start, std::string::npos);
+    xml.erase(start, xml.find(endTag, start) + endTag.size() - start);
+    const auto uuid = xml.find("<instUuid>", xml.find("<staffSpec cmper=\"2\">"));
+    ASSERT_NE(uuid, std::string::npos);
+    const auto uuidEnd = xml.find("</instUuid>", uuid);
+    xml.replace(uuid, uuidEnd - uuid, "<instUuid>" + std::string(musx::dom::uuid::Violin));
+}
+
+musx::dom::DocumentPtr createPositionsDocument(const std::string& xml)
+{
+    return musx::factory::DocumentFactory::create<denigma::MusxReader>(std::vector<char>(xml.begin(), xml.end()));
 }
 
 nlohmann::json exportPositionsMnx(const std::string& xml)
@@ -153,6 +171,7 @@ TEST(Positions, MnxTemposAtOneTupletNoteAreOneTempo)
 {
     setupTestDataPaths();
     auto xml = loadPositionsXml();
+    separatePositionsInstruments(xml);
     insertPositionsXmlBefore(xml, "<textExprDef ", R"xml(<textBlock cmper="900">
       <textID>900</textID>
       <textTag>expression</textTag>
@@ -166,7 +185,7 @@ TEST(Positions, MnxTemposAtOneTupletNoteAreOneTempo)
     </textExprDef>
     )xml");
     insertPositionsXmlBefore(xml, "</texts>", "<expression number=\"900\">^fontTxt(Times New Roman,4096)^size(12)^nfx(0)Allegro</expression>\n");
-    // The second assignment is on the staff with no entry at the position, so it keeps its stored Edu.
+    // The second assignment is in the instrument with no entry at the position, so it keeps its stored Edu.
     insertPositionsXmlBefore(xml, "<measExprAssign ", positionsTempoAssign(10, 341, 1) + positionsTempoAssign(11, 341, 2));
     EXPECT_EQ(positionsMeasureTempos(exportPositionsMnx(xml)), (std::vector<Fraction>{Fraction(1, 12)}));
 
@@ -216,19 +235,19 @@ TEST(Positions, QuintupletNotesCanBeStoredAtEvenEdus)
     replaceInFirstTuplet("<symbolicNum>3</symbolicNum>", "<symbolicNum>5</symbolicNum>");
     replaceInFirstTuplet("<refNum>2</refNum>", "<refNum>4</refNum>");
 
-    const auto document = musx::factory::DocumentFactory::create<denigma::MusxReader>(std::vector<char>(xml.begin(), xml.end()));
+    const auto document = createPositionsDocument(xml);
     const auto measure = document->getOthers()->get<others::Measure>(SCORE_PARTID, Cmper(positionsMeasureIndex + 1));
     ASSERT_TRUE(measure);
     // The second and fourth notes start at 409.6 and 1228.8.
-    EXPECT_EQ(denigma::core::calcMeasurePosition(measure, 1, Fraction::fromEdu(410)), Fraction(1, 10));
-    EXPECT_EQ(denigma::core::calcMeasurePosition(measure, 1, Fraction::fromEdu(1229)), Fraction(3, 10));
+    EXPECT_EQ(measure->calcSnappedGlobalPosition(1, Fraction::fromEdu(410)), Fraction(1, 10));
+    EXPECT_EQ(measure->calcSnappedGlobalPosition(1, Fraction::fromEdu(1229)), Fraction(3, 10));
 }
 
 TEST(Positions, MusicXmlTicksMeetTheirTupletNoteInFineDivisions)
 {
     setupTestDataPaths();
     const auto xml = loadPositionsXml();
-    const auto document = musx::factory::DocumentFactory::create<denigma::MusxReader>(std::vector<char>(xml.begin(), xml.end()));
+    const auto document = createPositionsDocument(xml);
     const auto measure = document->getOthers()->get<others::Measure>(SCORE_PARTID, Cmper(positionsMeasureIndex + 1));
     ASSERT_TRUE(measure);
 
@@ -238,5 +257,23 @@ TEST(Positions, MusicXmlTicksMeetTheirTupletNoteInFineDivisions)
     const auto stored = Fraction::fromEdu(341);
     EXPECT_NE(timing.calcNearestMusicXmlDivisions(stored), timing.divisions / 3);
     EXPECT_EQ(timing.calcNearestMusicXmlDivisionsForStaff(measure, 1, stored), timing.divisions / 3);
-    EXPECT_EQ(timing.calcNearestMusicXmlDivisionsForStaff(measure, 2, stored), timing.calcNearestMusicXmlDivisions(stored));
+    EXPECT_EQ(timing.calcNearestMusicXmlDivisionsForStaff(measure, 2, stored), timing.divisions / 3);
+}
+
+TEST(Positions, MnxDynamicMeetsATupletNoteOnTheInstrumentsOtherStaff)
+{
+    setupTestDataPaths();
+    auto xml = loadPositionsXml();
+    const std::string storedAssign = "<staffAssign>1</staffAssign>";
+    const auto staffPos = xml.find(storedAssign, xml.find("<horzEduOff>341</horzEduOff>"));
+    ASSERT_NE(staffPos, std::string::npos);
+    xml.replace(staffPos, storedAssign.size(), "<staffAssign>2</staffAssign>");
+    EXPECT_EQ(positionsMeasureDynamic(exportPositionsMnx(xml), "immediate"), Fraction(1, 12));
+
+    separatePositionsInstruments(xml);
+    const auto mnx = exportPositionsMnx(xml);
+    ASSERT_EQ(mnx["parts"].size(), 2u);
+    const auto& dynamics = mnx["parts"][1]["measures"][positionsMeasureIndex]["dynamics"];
+    ASSERT_EQ(dynamics.size(), 1u);
+    EXPECT_EQ(positionFromMnx(dynamics[0]["position"]), Fraction::fromEdu(341));
 }

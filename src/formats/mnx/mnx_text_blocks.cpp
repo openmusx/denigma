@@ -28,7 +28,6 @@
 #include <vector>
 
 #include "core/element_ids.h"
-#include "core/positions.h"
 #include "denigma/classify/gaps.h"
 #include "denigma/classify/text_blocks.h"
 #include "mnx.h"
@@ -53,7 +52,7 @@ void processMeasureTexts(const MnxMusxMappingPtr& context, const MusxInstance<ot
         auto positioned = mnxMeasure.ensure_text().append();
         context->mnxDocument->assignId(positioned, id);
         setMultiStaffPosition(positioned, mnxStaffNumber, classification.placement, std::nullopt, MnxStaffPolicy::AlwaysInMultistaff);
-        if (const auto position = core::calcMeasurePosition(musxMeasure, context->current.staff, classification.position)) {
+        if (const auto position = musxMeasure->calcSnappedGlobalPosition(context->current.staff, classification.position)) {
             positioned.ensure_position(mnxFractionFromFraction(position));
         }
         setFormattedText(positioned.text(), classification.text, id, *context->mnxDocument, gaps);

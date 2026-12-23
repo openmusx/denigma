@@ -93,8 +93,8 @@ struct MusicXmlTimingPlan
     /// @brief Converts a position in a staff's own time to the nearest tick in the measure's time.
     ///
     /// A staff with an independent time signature counts its measure in its own time, and every tick counts the
-    /// measure's time. A position within one Edu of an entry on the staff becomes that entry's exact position before
-    /// it is rounded to a tick. (See design-decisions.md.) Do not use this for a duration.
+    /// measure's time. A position within one Edu of an entry on the instrument's staves becomes that entry's exact
+    /// position before it is rounded to a tick. (See design-decisions.md.) Do not use this for a duration.
     /// @param measure The measure the position is in.
     /// @param staffId The staff whose time the position is in.
     /// @param staffPosition The position, as a fraction of a whole note in the staff's time.

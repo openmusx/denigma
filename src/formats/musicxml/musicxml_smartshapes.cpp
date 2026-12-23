@@ -31,7 +31,6 @@
 #include <type_traits>
 #include <utility>
 
-#include "core/positions.h"
 #include "denigma/classify/smartshapes.h"
 #include "musicxml_formatted_text.h"
 #include "mx/api/CurveData.h"
@@ -99,7 +98,7 @@ std::optional<MusicXmlNoteLocation> findEntryNoteLocation(const MusicXmlMusxMapp
 
 int calcEndpointTick(const MusicXmlMusxMapping& context, const std::shared_ptr<smartshape::EndPoint>& endpoint)
 {
-    return context.timing.calcNearestMusicXmlDivisions(core::calcMeasurePosition(*endpoint));
+    return context.timing.calcNearestMusicXmlDivisions(endpoint->calcSnappedGlobalPosition());
 }
 
 int calcTickAfterEntriesStartingAt(const mx::api::StaffData& staff, int tick)
@@ -842,7 +841,7 @@ bool shapeSpansMusic(const MusxInstance<others::SmartShape>& shape)
     if (startPoint->calcMeasure() != endPoint->calcMeasure()) {
         return endPoint->calcMeasure() > startPoint->calcMeasure();
     }
-    return core::calcMeasurePosition(*endPoint) > core::calcMeasurePosition(*startPoint);
+    return endPoint->calcSnappedGlobalPosition() > startPoint->calcSnappedGlobalPosition();
 }
 
 // Finds the note sounding at an endpoint's tick, meaning the one whose duration spans it rather

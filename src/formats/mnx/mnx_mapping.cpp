@@ -19,7 +19,6 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
-#include "core/positions.h"
 #include "mnx.h"
 
 namespace denigma {
@@ -103,13 +102,16 @@ mnxdom::FractionValue mnxFractionFromEdu(Edu eduValue)
 
 mnxdom::FractionValue mnxFractionFromSmartShapeEndPoint(const MusxInstance<smartshape::EndPoint>& endPoint)
 {
-    return mnxFractionFromFraction(core::calcMeasurePosition(*endPoint));
+    return mnxFractionFromFraction(endPoint->calcSnappedGlobalPosition());
 }
 
 mnxdom::FractionValue mnxFractionFromStaffPosition(
     const MusxInstance<others::Measure>& measure, StaffCmper staffId, const musx::util::Fraction& staffPosition)
 {
-    return mnxFractionFromFraction(core::calcMeasurePosition(measure, staffId, staffPosition));
+    ASSERT_IF (!measure) {
+        throw std::logic_error("A position in staff " + std::to_string(staffId) + "'s time needs its measure to be converted.");
+    }
+    return mnxFractionFromFraction(measure->calcSnappedGlobalPosition(staffId, staffPosition));
 }
 
 musx::util::Fraction calcExpressionMeasurePosition(const MusxInstance<others::MeasureExprAssign>& assignment)
@@ -118,7 +120,7 @@ musx::util::Fraction calcExpressionMeasurePosition(const MusxInstance<others::Me
     ASSERT_IF (!measure) {
         throw std::logic_error("Expression assignment in measure " + std::to_string(assignment->getCmper()) + " has no measure.");
     }
-    return core::calcMeasurePosition(measure, assignment->calcAssignedStaffId(false), musx::util::Fraction::fromEdu(assignment->eduPosition));
+    return measure->calcSnappedGlobalPosition(assignment->calcAssignedStaffId(false), musx::util::Fraction::fromEdu(assignment->eduPosition));
 }
 
 int mnxStaffPosition(const MusxInstance<others::Staff>& staff, int musxStaffPosition)
