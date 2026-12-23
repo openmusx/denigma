@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "core/element_ids.h"
+#include "core/positions.h"
 #include "mnx.h"
 
 namespace denigma {
@@ -38,9 +39,9 @@ classify::GapCollector* gapCollectorFor(const MnxMusxMappingPtr& context)
     return context->denigmaContext->gapCollector;
 }
 
-classify::GapAnchor measureAnchor(const std::string& measureId, std::optional<int> mnxStaffNumber, Edu eduPosition)
+classify::GapAnchor measureAnchor(const std::string& measureId, std::optional<int> mnxStaffNumber, const Fraction& position)
 {
-    return {measureId, mnxStaffNumber, Fraction::fromEdu(eduPosition)};
+    return {measureId, mnxStaffNumber, position};
 }
 
 std::optional<classify::GapAnchor> partMeasureAnchor(
@@ -69,7 +70,8 @@ static std::optional<Fraction> calcStaffPointMeasurePosition(const MnxMusxMappin
         return std::nullopt;
     }
     const auto measure = context->document->getOthers()->get<others::Measure>(SCORE_PARTID, point.measureId);
-    return measure ? point.position * measure->calcTimeStretch(staff) : point.position;
+    const auto position = measure ? core::calcMeasurePosition(measure, staff, point.position) : point.position;
+    return position ? std::make_optional(position) : std::nullopt;
 }
 
 std::optional<classify::GapAnchor> staffPointAnchor(const MnxMusxMappingPtr& context, StaffCmper staff, const MusicPoint& point)

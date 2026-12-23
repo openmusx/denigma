@@ -23,6 +23,7 @@
 #include <type_traits>
 
 #include "core/element_ids.h"
+#include "core/positions.h"
 #include "denigma/classify/smartshapes.h"
 #include "mnx.h"
 #include "mnx_articulations.h"
@@ -38,9 +39,9 @@ namespace {
 void appendHairpin(const MnxMusxMappingPtr&, mnxdom::part::Measure& mnxMeasure, std::optional<int> mnxStaffNumber,
     const MusxInstance<others::SmartShape>& shape, mnxdom::DynamicWedgeType wedgeType)
 {
-    const auto startPos = mnxFractionFromFraction(shape->startTermSeg->endPoint->calcGlobalPosition());
-    const auto endPos = mnxdom::MeasureRhythmicPosition::make(core::calcGlobalMeasureId(shape->endTermSeg->endPoint->calcMeasure()),
-        mnxFractionFromFraction(shape->endTermSeg->endPoint->calcGlobalPosition()));
+    const auto startPos = mnxFractionFromSmartShapeEndPoint(shape->startTermSeg->endPoint);
+    const auto endPos = mnxdom::MeasureRhythmicPosition::make(
+        core::calcGlobalMeasureId(shape->endTermSeg->endPoint->calcMeasure()), mnxFractionFromSmartShapeEndPoint(shape->endTermSeg->endPoint));
     auto mnxDynamic = mnxMeasure.ensure_dynamics().appendGradual(wedgeType, startPos, endPos);
     /// @todo Perhaps get smarter about setting start/end grace index using situational heuristics
     mnxDynamic.position().set_graceIndex(0);        // always after grace notes
@@ -90,7 +91,7 @@ bool isReportable(const MusxInstance<others::SmartShape>& shape)
 /// @brief The anchor of a shape endpoint that reaches a part measure: the measure, staff and position.
 std::optional<classify::GapAnchor> endPointAnchor(const MnxMusxMappingPtr& context, const MusxInstance<smartshape::EndPoint>& endPoint)
 {
-    return partMeasureAnchor(context, endPoint->calcStaff(), endPoint->calcMeasure(), endPoint->calcGlobalPosition());
+    return partMeasureAnchor(context, endPoint->calcStaff(), endPoint->calcMeasure(), core::calcMeasurePosition(*endPoint));
 }
 
 /// @brief Records the gap for a beat-attached shape MNX does not export, spanning its endpoints.
@@ -101,7 +102,7 @@ void addMeasureShapeGap(const MnxMusxMappingPtr& context, mnxdom::part::Measure&
     if (!gapCollector || !isReportable(shape)) {
         return;
     }
-    classify::GapAnchor start{mnxMeasure.id_or(""), mnxStaffNumber, shape->startTermSeg->endPoint->calcGlobalPosition()};
+    classify::GapAnchor start{mnxMeasure.id_or(""), mnxStaffNumber, core::calcMeasurePosition(*shape->startTermSeg->endPoint)};
     gapCollector->add(std::move(start), classify::SmartShapeGap{classification, endPointAnchor(context, shape->endTermSeg->endPoint)});
 }
 // A hidden ottava is written only for the notes it displaces, so it is omitted when it covers no notes MNX writes. MNX

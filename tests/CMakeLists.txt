@@ -37,37 +37,38 @@ endfunction()
     # Add an executable for the test suite
     add_executable(denigma_tests
         denigmatests.cpp
-        xml_compare.cpp
         test_articulations.cpp
         test_barlines.cpp
         test_chords.cpp
         test_clefs.cpp
-        test_enigmaxml_converter.cpp
-        test_entries.cpp
-        test_expressions.cpp
-        test_export.cpp
-        test_font_names.cpp
-        test_general_lines.cpp
-        test_noteheads.cpp
-        test_percussion.cpp
-        test_octave_lines.cpp
-        test_staff_states.cpp
+        test_conversion_result.cpp
         test_dynamics.cpp
         test_element_ids.cpp
-        test_conversion_result.cpp
+        test_enigmaxml_converter.cpp
+        test_entries.cpp
+        test_export.cpp
+        test_expressions.cpp
+        test_finale_samples.cpp
+        test_font_names.cpp
+        test_general_lines.cpp
+        test_jumps.cpp
         test_logging.cpp
+        test_lyrics.cpp
         test_massage.cpp
-        test_mus_input.cpp
         test_mss_converter.cpp
+        test_mus_input.cpp
+        test_noteheads.cpp
+        test_octave_lines.cpp
         test_options.cpp
-        test_smartshapes.cpp
+        test_percussion.cpp
+        test_positions.cpp
         test_smartshape_lines.cpp
+        test_smartshapes.cpp
+        test_staff_states.cpp
         test_svg_converter.cpp
         test_text_blocks.cpp
         test_typed_converter_options.cpp
-        test_jumps.cpp
-        test_lyrics.cpp
-        test_finale_samples.cpp
+        xml_compare.cpp
         mnx/test_beams.cpp
         mnx/test_converter.cpp
         mnx/test_dynamics.cpp
@@ -94,8 +95,8 @@ endfunction()
         musicxml/test_staff_lines.cpp
         musicxml/test_tablature.cpp
         musicxml/test_tuplets.cpp
-        ${CMAKE_SOURCE_DIR}/src/main.cpp
         ${CMAKE_SOURCE_DIR}/src/about.cpp
+        ${CMAKE_SOURCE_DIR}/src/main.cpp
     )
     if(denigma_BUILD_GAP_REPORT)
         target_sources(denigma_tests PRIVATE

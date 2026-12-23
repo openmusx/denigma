@@ -863,6 +863,17 @@ TEST(MnxGapReport, MeasureTextIsPositionedTextWithItsFrame)
     EXPECT_NE(findGap(report, "m2.s1.textBlock5.inci0", "text-formatting"), nullptr);
 }
 
+TEST(MnxGapReport, StaffPositionsAreInMeasureTime)
+{
+    setupTestDataPaths();
+    const auto [mnx, report] = convertMusxWithGaps("indtime_clefchange.musx");
+    // The chord symbol is at Edu 1536 of a 6/8 staff, half way through the 2/4 measure it is fitted to.
+    const auto* gap = findGap(report, "P2.m2", "chord-symbol");
+    ASSERT_NE(gap, nullptr);
+    EXPECT_EQ((*gap)["position"]["numerator"], 1);
+    EXPECT_EQ((*gap)["position"]["denominator"], 4);
+}
+
 TEST(MnxGapReport, PageTextIsOneGapPerAssignmentAcrossScores)
 {
     setupTestDataPaths();

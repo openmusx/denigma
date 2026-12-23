@@ -40,6 +40,7 @@
 #include "mnx_text_blocks.h"
 
 #include "core/element_ids.h"
+#include "core/positions.h"
 #include "denigma/classify/clefs.h"
 #include "denigma/classify/dynamics.h"
 #include "denigma/classify/staff_states.h"
@@ -203,8 +204,7 @@ static std::optional<ClefIndex> createClef(const MnxMusxMappingPtr& context, mnx
     // MNX has no sign for this clef, such as a tablature clef, or it was not recognized. One Finale draws is a gap.
     if (!hide) {
         if (auto* gaps = gapCollectorFor(context)) {
-            const auto position = location ? std::optional<Fraction>(location) : std::nullopt;
-            if (auto anchor = partMeasureAnchor(context, musxStaff->getCmper(), measure, position)) {
+            if (auto anchor = staffPointAnchor(context, musxStaff->getCmper(), MusicPoint{measure, location})) {
                 gaps->add(std::move(*anchor), clef);
             }
         }
@@ -461,7 +461,9 @@ static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnx
             auto mnxStaffConfig = mnxMeasures.at(static_cast<size_t>(change.point.measureId - 1)).ensure_staffConfigs().append();
             if (change.point.position) {
                 const auto musxMeasure = context->document->getOthers()->get<others::Measure>(SCORE_PARTID, change.point.measureId);
-                mnxStaffConfig.ensure_position(mnxFractionFromStaffPosition(musxMeasure, staffCmper, change.point.position));
+                if (const auto position = core::calcMeasurePosition(musxMeasure, staffCmper, change.point.position)) {
+                    mnxStaffConfig.ensure_position(mnxFractionFromFraction(position));
+                }
             }
             if (staffNumber) {
                 mnxStaffConfig.set_staff(staffNumber.value());
@@ -479,8 +481,7 @@ static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnx
                 return;
             }
             if (auto* gaps = staffGaps) {
-                const auto position = change.point.position ? std::optional<Fraction>(change.point.position) : std::nullopt;
-                if (auto anchor = partMeasureAnchor(context, staffCmper, change.point.measureId, position)) {
+                if (auto anchor = staffPointAnchor(context, staffCmper, change.point)) {
                     gaps->add(std::move(*anchor), *tablature, classify::GapExtent::Partial);
                 }
             }
@@ -503,7 +504,9 @@ static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnx
             const bool preferFlats = musxMeasure && classify::calcKeyPrefersFlats(musxMeasure, staffCmper);
             auto stringConfig = mnxMeasures.at(static_cast<size_t>(change.point.measureId - 1)).ensure_stringConfigs().append();
             if (change.point.position) {
-                stringConfig.ensure_position(mnxFractionFromStaffPosition(musxMeasure, staffCmper, change.point.position));
+                if (const auto position = core::calcMeasurePosition(musxMeasure, staffCmper, change.point.position)) {
+                    stringConfig.ensure_position(mnxFractionFromFraction(position));
+                }
             }
             for (const auto& pitch : tablature->calcStringPitches(/*includeCapo*/ true, preferFlats)) {
                 stringConfig.config().strings().append(

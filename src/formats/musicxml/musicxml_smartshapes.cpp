@@ -31,6 +31,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "core/positions.h"
 #include "denigma/classify/smartshapes.h"
 #include "musicxml_formatted_text.h"
 #include "mx/api/CurveData.h"
@@ -98,7 +99,7 @@ std::optional<MusicXmlNoteLocation> findEntryNoteLocation(const MusicXmlMusxMapp
 
 int calcEndpointTick(const MusicXmlMusxMapping& context, const std::shared_ptr<smartshape::EndPoint>& endpoint)
 {
-    return context.timing.calcNearestMusicXmlDivisions(endpoint->calcGlobalPosition());
+    return context.timing.calcNearestMusicXmlDivisions(core::calcMeasurePosition(*endpoint));
 }
 
 int calcTickAfterEntriesStartingAt(const mx::api::StaffData& staff, int tick)
@@ -225,7 +226,8 @@ std::optional<MusicXmlNoteLocation> createFloatingSpanAnchor(MusicXmlMusxMapping
         // The staff's own time signature counts its beats in the staff's time.
         const auto staffDurationEdu = musxMeasure->calcDuration(endpoint->staffId).calcEduDuration();
         const auto beatValue = musxMeasure->createTimeSignature(endpoint->staffId)->calcBeatValueAt((std::max)(0, staffDurationEdu - 1));
-        const auto beatTicks = context.timing.calcNearestMusicXmlDivisionsForStaff(musxMeasure, endpoint->staffId, beatValue);
+        // A beat's length is not a position, so it is stretched without being matched to an entry.
+        const auto beatTicks = context.timing.calcNearestMusicXmlDivisions(beatValue * musxMeasure->calcTimeStretch(endpoint->staffId));
         int anchorTick = (std::max)(0, measureTicks - beatTicks);
         for (const auto& [voiceIndex, staffVoice] : staff.voices) {
             if (voiceIndex == userVoiceNumber - 1) {
@@ -831,8 +833,8 @@ bool isMusicXmlWavyLineGlyph(std::string_view glyphName)
 }
 
 // True when the shape covers music rather than sitting at a single point. A trill drawn without a
-// drag is just the tr symbol and has no extension line to write. calcGlobalPosition is measured
-// within its own measure, so the measures have to be compared first.
+// drag is just the tr symbol and has no extension line to write. A position is measured within its
+// own measure, so the measures have to be compared first.
 bool shapeSpansMusic(const MusxInstance<others::SmartShape>& shape)
 {
     const auto& startPoint = shape->startTermSeg->endPoint;
@@ -840,7 +842,7 @@ bool shapeSpansMusic(const MusxInstance<others::SmartShape>& shape)
     if (startPoint->calcMeasure() != endPoint->calcMeasure()) {
         return endPoint->calcMeasure() > startPoint->calcMeasure();
     }
-    return endPoint->calcGlobalPosition() > startPoint->calcGlobalPosition();
+    return core::calcMeasurePosition(*endPoint) > core::calcMeasurePosition(*startPoint);
 }
 
 // Finds the note sounding at an endpoint's tick, meaning the one whose duration spans it rather

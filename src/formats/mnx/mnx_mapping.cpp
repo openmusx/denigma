@@ -19,6 +19,7 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
+#include "core/positions.h"
 #include "mnx.h"
 
 namespace denigma {
@@ -102,20 +103,13 @@ mnxdom::FractionValue mnxFractionFromEdu(Edu eduValue)
 
 mnxdom::FractionValue mnxFractionFromSmartShapeEndPoint(const MusxInstance<smartshape::EndPoint>& endPoint)
 {
-    // findExact true needed for ottavas. revisit as we add other items.
-    if (auto entryInfo = endPoint->calcAssociatedEntry(/*findExact*/ true)) {
-        return mnxFractionFromFraction(entryInfo.calcGlobalElapsedDuration());
-    }
-    return mnxFractionFromFraction(endPoint->calcGlobalPosition());
+    return mnxFractionFromFraction(core::calcMeasurePosition(*endPoint));
 }
 
 mnxdom::FractionValue mnxFractionFromStaffPosition(
     const MusxInstance<others::Measure>& measure, StaffCmper staffId, const musx::util::Fraction& staffPosition)
 {
-    ASSERT_IF (!measure) {
-        throw std::logic_error("A position in staff " + std::to_string(staffId) + "'s time needs its measure to convert to MNX.");
-    }
-    return mnxFractionFromFraction(staffPosition * measure->calcTimeStretch(staffId));
+    return mnxFractionFromFraction(core::calcMeasurePosition(measure, staffId, staffPosition));
 }
 
 musx::util::Fraction calcExpressionMeasurePosition(const MusxInstance<others::MeasureExprAssign>& assignment)
@@ -124,7 +118,7 @@ musx::util::Fraction calcExpressionMeasurePosition(const MusxInstance<others::Me
     ASSERT_IF (!measure) {
         throw std::logic_error("Expression assignment in measure " + std::to_string(assignment->getCmper()) + " has no measure.");
     }
-    return musx::util::Fraction::fromEdu(assignment->eduPosition) * measure->calcTimeStretch(assignment->calcAssignedStaffId(false));
+    return core::calcMeasurePosition(measure, assignment->calcAssignedStaffId(false), musx::util::Fraction::fromEdu(assignment->eduPosition));
 }
 
 int mnxStaffPosition(const MusxInstance<others::Staff>& staff, int musxStaffPosition)

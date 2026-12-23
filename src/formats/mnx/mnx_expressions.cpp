@@ -22,11 +22,13 @@
 
 #include "mnx_expressions.h"
 
+#include <algorithm>
 #include <map>
 #include <string>
 #include <vector>
 
 #include "core/element_ids.h"
+#include "core/positions.h"
 #include "denigma/classify/expressions.h"
 #include "denigma/classify/gaps.h"
 #include "mnx.h"
@@ -286,7 +288,8 @@ void appendGeneralText(const MnxMusxMappingPtr& context, mnxdom::part::Measure& 
     auto* const gaps = gapCollectorFor(context);
     if (!classification.enigmaCtx) {
         if (gaps) {
-            gaps->add(measureAnchor(mnxMeasure.id_or(""), mnxStaffNumber, asgn->eduPosition), classify::ExpressionGap{classification, {}});
+            gaps->add(measureAnchor(mnxMeasure.id_or(""), mnxStaffNumber, calcExpressionMeasurePosition(asgn)),
+                classify::ExpressionGap{classification, {}});
         }
         return;
     }
@@ -301,11 +304,12 @@ void appendGeneralText(const MnxMusxMappingPtr& context, mnxdom::part::Measure& 
     const auto entryInfo = asgn->calcAssociatedEntry();
     setMultiStaffPosition(
         positioned, mnxStaffNumber, placement, calcExpressionVoice(asgn, mnxStaffNumber, entryInfo), MnxStaffPolicy::OmitFirstUnlessVoiced);
-    if (asgn->eduPosition) {
-        positioned.ensure_position(mnxFractionFromFraction(calcExpressionMeasurePosition(asgn)));
+    const auto position = calcExpressionMeasurePosition(asgn);
+    if (position) {
+        positioned.ensure_position(mnxFractionFromFraction(position));
     }
     if (const auto graceIndex = calcExpressionGraceIndex(context, asgn, entryInfo)) {
-        positioned.ensure_position(mnxFractionFromFraction(calcExpressionMeasurePosition(asgn))).set_graceIndex(*graceIndex);
+        positioned.ensure_position(mnxFractionFromFraction(position)).set_graceIndex(*graceIndex);
     }
     setFormattedText(positioned.text(), text, id, *context->mnxDocument, gaps);
     if (gaps && classification.type != classify::ExpressionType::GenericText && classification.type != classify::ExpressionType::ExpressiveText) {
@@ -323,7 +327,8 @@ void appendDynamic(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxM
         if (asgn->textExprId) {
             appendGeneralText(context, mnxMeasure, mnxStaffNumber, asgn, classification, placement);
         } else if (auto* const gaps = gapCollectorFor(context)) {
-            gaps->add(measureAnchor(mnxMeasure.id_or(""), mnxStaffNumber, asgn->eduPosition), classify::ExpressionGap{classification, {}});
+            gaps->add(measureAnchor(mnxMeasure.id_or(""), mnxStaffNumber, calcExpressionMeasurePosition(asgn)),
+                classify::ExpressionGap{classification, {}});
         }
     };
     auto dynamicClass = projectPrimaryDynamicForMnx(classification);
@@ -558,8 +563,13 @@ void appendTempos(
     const auto globalMeasureId = mnxMeasure.id_or("");
     std::map<Fraction, TempoCandidate> temposAtPositions;
 
-    // Search in order of decreasing precedence: text expressions before shape expressions. Using
-    // emplace keeps the first tempo at a position.
+    // A duplicate on a staff with no entry at the position keeps its stored Edu, so positions match within its rounding.
+    const auto isPositionTaken = [&](const Fraction& position) {
+        return std::ranges::any_of(temposAtPositions, [&](const auto& taken) { return core::calcIsSamePosition(taken.first, position); });
+    };
+
+    // Search in order of decreasing precedence: text expressions before shape expressions. The
+    // first tempo at a position is kept.
     const auto addExpressionTempos = [&](bool textExpressions) {
         for (const auto& group : groups) {
             const auto& primary = group.primary;
@@ -567,15 +577,16 @@ void appendTempos(
                 continue;
             }
             const auto tempo = calcExpressionTempo(group.classification);
-            const bool emitted =
-                tempo
-                && temposAtPositions.emplace(calcExpressionMeasurePosition(primary), TempoCandidate{*tempo, core::calcExpressionId(primary), &group})
-                       .second;
+            const auto position = calcExpressionMeasurePosition(primary);
+            const bool emitted = tempo && !isPositionTaken(position);
+            if (emitted) {
+                temposAtPositions.emplace(position, TempoCandidate{*tempo, core::calcExpressionId(primary), &group});
+            }
             if (emitted || !gapCollector || !textExpressions) {
                 continue;
             }
-            gapCollector->add(measureAnchor(globalMeasureId, std::nullopt, primary->eduPosition),
-                expressionGapForGroup(context, group, globalMeasureId), classify::GapExtent::Complete);
+            gapCollector->add(measureAnchor(globalMeasureId, std::nullopt, position), expressionGapForGroup(context, group, globalMeasureId),
+                classify::GapExtent::Complete);
         }
     };
     addExpressionTempos(true);
@@ -626,8 +637,8 @@ void processGlobalExpressions(const MnxMusxMappingPtr& context, mnxdom::global::
             // floating to a system edge names no staff, and MNX has no system-level object for it.
             if (gapCollector && isDrawnStaffExpressionType(classification.type)) {
                 if (auto gap = expressionGapForGroup(context, group, globalMeasureId, GroupMembers::FloatingOnly); !gap.placements.empty()) {
-                    gapCollector->add(
-                        measureAnchor(globalMeasureId, std::nullopt, primary->eduPosition), std::move(gap), classify::GapExtent::Complete);
+                    gapCollector->add(measureAnchor(globalMeasureId, std::nullopt, calcExpressionMeasurePosition(primary)), std::move(gap),
+                        classify::GapExtent::Complete);
                 }
             }
             continue;
@@ -642,7 +653,7 @@ void processGlobalExpressions(const MnxMusxMappingPtr& context, mnxdom::global::
         case classify::ExpressionType::RehearsalMark:
             // Until MNX has an object for this marking, its export is a gap.
             if (gapCollector) {
-                gapCollector->add(measureAnchor(globalMeasureId, std::nullopt, primary->eduPosition),
+                gapCollector->add(measureAnchor(globalMeasureId, std::nullopt, calcExpressionMeasurePosition(primary)),
                     expressionGapForGroup(context, group, globalMeasureId), classify::GapExtent::Complete);
             }
             break;
