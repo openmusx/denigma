@@ -23,7 +23,6 @@
 
 #include <string>
 
-#include "core/positions.h"
 #include "denigma/classify/chords.h"
 #include "denigma/classify/gaps.h"
 #include "mnx.h"
@@ -55,7 +54,7 @@ void processChords(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxM
     const auto measureId = mnxMeasure.id_or("");
     for (auto& chord : classify::classifyChordAssignments(assignments, keySignature, KeySignature::KeyContext::Written)) {
         gapCollector->add(
-            {measureId, mnxStaffNumber, core::calcMeasurePosition(musxMeasure, staffId, chord.position)}, std::move(chord.classification));
+            {measureId, mnxStaffNumber, musxMeasure->calcSnappedGlobalPosition(staffId, chord.position)}, std::move(chord.classification));
     }
 }
 

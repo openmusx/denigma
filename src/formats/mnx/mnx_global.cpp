@@ -30,7 +30,6 @@
 #include <vector>
 
 #include "core/element_ids.h"
-#include "core/positions.h"
 #include "denigma/classify/barlines.h"
 #include "denigma/classify/expressions.h"
 #include "denigma/classify/gaps.h"
@@ -246,7 +245,7 @@ static void createTempoToolTempos(
         // An expression's position is resolved to its entry, but a Tempo Tool change, which has no staff, keeps its stored
         // Edu. Two Tempo Tool changes are at the same position only when their Edus are equal.
         return toolPositions.contains(eduPosition) || std::ranges::any_of(expressionPositions, [&](const Fraction& position) {
-            return core::calcIsSamePosition(position, Fraction::fromEdu(eduPosition));
+            return position.isWithinOneEdu(Fraction::fromEdu(eduPosition));
         });
     };
     std::optional<NoteType> tempoUnit;

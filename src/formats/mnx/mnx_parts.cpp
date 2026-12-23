@@ -40,7 +40,6 @@
 #include "mnx_text_blocks.h"
 
 #include "core/element_ids.h"
-#include "core/positions.h"
 #include "denigma/classify/clefs.h"
 #include "denigma/classify/dynamics.h"
 #include "denigma/classify/staff_states.h"
@@ -461,7 +460,7 @@ static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnx
             auto mnxStaffConfig = mnxMeasures.at(static_cast<size_t>(change.point.measureId - 1)).ensure_staffConfigs().append();
             if (change.point.position) {
                 const auto musxMeasure = context->document->getOthers()->get<others::Measure>(SCORE_PARTID, change.point.measureId);
-                if (const auto position = core::calcMeasurePosition(musxMeasure, staffCmper, change.point.position)) {
+                if (const auto position = musxMeasure->calcSnappedGlobalPosition(staffCmper, change.point.position)) {
                     mnxStaffConfig.ensure_position(mnxFractionFromFraction(position));
                 }
             }
@@ -504,7 +503,7 @@ static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnx
             const bool preferFlats = musxMeasure && classify::calcKeyPrefersFlats(musxMeasure, staffCmper);
             auto stringConfig = mnxMeasures.at(static_cast<size_t>(change.point.measureId - 1)).ensure_stringConfigs().append();
             if (change.point.position) {
-                if (const auto position = core::calcMeasurePosition(musxMeasure, staffCmper, change.point.position)) {
+                if (const auto position = musxMeasure->calcSnappedGlobalPosition(staffCmper, change.point.position)) {
                     stringConfig.ensure_position(mnxFractionFromFraction(position));
                 }
             }

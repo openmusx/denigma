@@ -28,7 +28,6 @@
 #include <vector>
 
 #include "core/element_ids.h"
-#include "core/positions.h"
 #include "denigma/classify/expressions.h"
 #include "denigma/classify/gaps.h"
 #include "mnx.h"
@@ -563,9 +562,9 @@ void appendTempos(
     const auto globalMeasureId = mnxMeasure.id_or("");
     std::map<Fraction, TempoCandidate> temposAtPositions;
 
-    // A duplicate on a staff with no entry at the position keeps its stored Edu, so positions match within its rounding.
+    // A duplicate in an instrument with no entry at the position keeps its stored Edu, so positions match within its rounding.
     const auto isPositionTaken = [&](const Fraction& position) {
-        return std::ranges::any_of(temposAtPositions, [&](const auto& taken) { return core::calcIsSamePosition(taken.first, position); });
+        return std::ranges::any_of(temposAtPositions, [&](const auto& taken) { return position.isWithinOneEdu(taken.first); });
     };
 
     // Search in order of decreasing precedence: text expressions before shape expressions. The

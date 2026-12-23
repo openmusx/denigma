@@ -26,7 +26,6 @@
 #include <vector>
 
 #include "core/element_ids.h"
-#include "core/positions.h"
 #include "mnx.h"
 
 namespace denigma {
@@ -70,7 +69,7 @@ static std::optional<Fraction> calcStaffPointMeasurePosition(const MnxMusxMappin
         return std::nullopt;
     }
     const auto measure = context->document->getOthers()->get<others::Measure>(SCORE_PARTID, point.measureId);
-    const auto position = measure ? core::calcMeasurePosition(measure, staff, point.position) : point.position;
+    const auto position = measure ? measure->calcSnappedGlobalPosition(staff, point.position) : point.position;
     return position ? std::make_optional(position) : std::nullopt;
 }
 
