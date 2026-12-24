@@ -85,6 +85,9 @@ struct PercussionNoteClassification
     std::optional<std::string> name;
     /// The instrument's General MIDI percussion key, counting from 0. No value when it has none.
     std::optional<int> generalMidiKey;
+    /// The General MIDI percussion key of the nearest parent instrument that has one, counting from 0. No
+    /// value when #generalMidiKey has one, or when no parent instrument does.
+    std::optional<int> parentGeneralMidiKey;
     /// The key the note's playback device plays for a mapped note, counting from 0, from the document's
     /// playback resources. (See #musx::dom::NoteInfoPtr::calcPercussionPlaybackKey.) When the device's note
     /// list has neither the note type nor its base type, this is the key of the nearest parent instrument it
@@ -102,13 +105,13 @@ struct PercussionNoteClassification
     int staffReferencePosition{};
 
     /// Returns whether the note's playback device plays the note: its note list has the note type, its base
-    /// type, or one of its parent instruments. A device that has none of them plays no kit piece for the note. Without a device, as when no playback resources were supplied,
-    /// the note type's own General MIDI key stands in, so this is true.
+    /// type, or one of its parent instruments. Also true when the device is not known, as when no playback
+    /// resources were supplied.
     [[nodiscard]] bool isPlayedByDevice() const noexcept { return playbackLookupFailure != musx::dom::PlaybackLookupFailure::NoteTypeNotListed; }
 
-    /// Returns the key the note plays, counting from 0: the playback device's key when it is known, and
-    /// otherwise the note type's General MIDI key.
-    [[nodiscard]] std::optional<int> calcMidiKey() const noexcept { return playbackMidiKey ? playbackMidiKey : generalMidiKey; }
+    /// Returns the General MIDI percussion key that stands for a mapped note, counting from 0: the note type's
+    /// own, or otherwise that of its nearest parent instrument. The playback device plays #playbackMidiKey instead.
+    [[nodiscard]] std::optional<int> calcGeneralMidiKey() const noexcept { return generalMidiKey ? generalMidiKey : parentGeneralMidiKey; }
 
     /// Returns true when the note is a mapped percussion note. (See #isOnPercussionStaff for any percussion note.)
     explicit operator bool() const noexcept { return percussionNote != nullptr; }

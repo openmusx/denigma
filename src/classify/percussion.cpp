@@ -26,10 +26,12 @@ namespace classify {
 
 namespace {
 
+// Returns the key @p findKey gives for the nearest parent instrument of @p baseNoteType that has one.
 // A device that does not list a note type plays it as its parent instrument, and so on up the
 // chain: a snare rim shot plays as the snare drum. Finale's exports show this for note types
 // whose own entry a device's list leaves out.
-std::optional<int> findParentInstrumentKey(const musx::dom::DeviceNoteList& noteList, musx::dom::PercussionNoteTypeId baseNoteType)
+template <typename FindKey>
+std::optional<int> findParentInstrumentKey(musx::dom::PercussionNoteTypeId baseNoteType, FindKey&& findKey)
 {
     // The table's chains are short. The limit only guards against a cycle.
     constexpr int maxChainLength = 16;
@@ -40,7 +42,7 @@ std::optional<int> findParentInstrumentKey(const musx::dom::DeviceNoteList& note
         if (parent == noteType || parent == 0) {
             return std::nullopt;
         }
-        if (const auto key = noteList.findMidiKey(parent, musx::dom::NoteTypeMatch::ExactThenBase)) {
+        if (const std::optional<int> key = findKey(parent)) {
             return key;
         }
         noteType = parent;
@@ -68,6 +70,14 @@ PercussionNoteClassification classifyPercussionNote(const musx::dom::MusxInstanc
     }
     if (noteType.generalMidi >= 0) {
         result.generalMidiKey = noteType.generalMidi;
+    } else {
+        result.parentGeneralMidiKey =
+            findParentInstrumentKey(result.sound.baseNoteTypeId, [](musx::dom::PercussionNoteTypeId parent) -> std::optional<int> {
+                // The table lists only base types, but a parent can be a numbered copy of one.
+                const auto parentBase = musx::dom::PercussionNoteTypeId(parent & musx::dom::percussion::BASE_NOTE_TYPE_MASK);
+                const int key = musx::dom::percussion::getPercussionNoteTypeFromId(parentBase).generalMidi;
+                return key >= 0 ? std::optional<int>(key) : std::nullopt;
+            });
     }
     return result;
 }
@@ -79,7 +89,10 @@ PercussionNoteClassification classifyPercussionNote(const musx::dom::NoteInfoPtr
         result.playbackMidiKey = playback.midiKey;
         result.playbackLookupFailure = playback.failure;
         if (playback.failure == musx::dom::PlaybackLookupFailure::NoteTypeNotListed && playback.noteList) {
-            if (const auto parentKey = findParentInstrumentKey(*playback.noteList, result.sound.baseNoteTypeId)) {
+            const auto findDeviceKey = [&](musx::dom::PercussionNoteTypeId parent) -> std::optional<int> {
+                return playback.noteList->findMidiKey(parent, musx::dom::NoteTypeMatch::ExactThenBase);
+            };
+            if (const auto parentKey = findParentInstrumentKey(result.sound.baseNoteTypeId, findDeviceKey)) {
                 result.playbackMidiKey = parentKey;
                 result.playbackLookupFailure.reset();
             }

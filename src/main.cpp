@@ -57,7 +57,8 @@ static int showHelpPage(const std::string_view& programName)
     std::cout << "  --mus-percussion-conversion-table path" << std::endl;
     std::cout << "  --mus-soundmap path             Repeat in desired lookup order" << std::endl;
     std::cout << "  --mus-instrument-catalog path" << std::endl;
-    std::cout << "  Soundmaps, percussion maps, and the catalog also supply playback data for MUSX and EnigmaXML input." << std::endl;
+    std::cout << "  Soundmaps, percussion maps, and the catalog are also loaded for MUSX and EnigmaXML input, but no export uses them yet."
+              << std::endl;
     std::cout << std::endl;
 
     // General options

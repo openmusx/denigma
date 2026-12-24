@@ -582,11 +582,18 @@ TEST(FinaleSamples, KitPiecesExportToMusicXml)
     {
         std::string_view path;
         std::map<std::string, size_t> kitPiecesByPart; ///< the parts with kit pieces, and how many each has
+        /// The `<midi-unpitched>` of pieces with no General MIDI key of their own, which play a parent instrument's
+        /// if one has a key.
+        std::map<std::string, int> keysWithoutOwnGeneralMidi;
     };
     const Sample samples[] = {
-        {jingleBellsEnsemble, {{"P17", 13}}},
-        {tutorial10, {{"P5", 9}}},
-        {housetopHoedown, {{"P16", 6}, {"P17", 2}, {"P18", 2}}},
+        // Rhythm Cues has no parent instrument to take a key from.
+        {jingleBellsEnsemble, {{"P17", 13}}, {{"P17-pn235", mx::api::VALUE_UNSPECIFIED}}},
+        {tutorial10, {{"P5", 9}}, {}},
+        // The sustained police whistle plays as the long whistle, and the ratchet as the long guiro.
+        {housetopHoedown, {{"P16", 6}, {"P17", 2}, {"P18", 2}}, {{"P16-pn226", 73}, {"P18-pn71", 75}}},
+        // The rim shot plays as the snare drum.
+        {heyTheresAMouse, {{"P17", 6}}, {{"P17-pn251", 39}}},
     };
 
     for (const auto& sample : samples) {
@@ -595,10 +602,12 @@ TEST(FinaleSamples, KitPiecesExportToMusicXml)
         const auto score = denigma::test::musicxml::loadScoreData(musicXmlPath);
         ASSERT_TRUE(score) << sample.path;
         std::map<std::string, size_t> kitPiecesByPart;
+        std::map<std::string, int> keysByInstrument;
         for (const auto& part : score->parts) {
             std::set<std::string> declared;
             for (const auto& instrument : part.additionalInstruments) {
                 declared.emplace(instrument.uniqueId);
+                keysByInstrument.emplace(instrument.uniqueId, instrument.midiData.unpitched);
             }
             if (!declared.empty()) {
                 kitPiecesByPart.emplace(part.uniqueId, declared.size());
@@ -629,10 +638,14 @@ TEST(FinaleSamples, KitPiecesExportToMusicXml)
             EXPECT_EQ(played, declared) << sample.path << " " << part.uniqueId;
         }
         EXPECT_EQ(kitPiecesByPart, sample.kitPiecesByPart) << sample.path;
+        for (const auto& [instrumentId, key] : sample.keysWithoutOwnGeneralMidi) {
+            ASSERT_TRUE(keysByInstrument.contains(instrumentId)) << sample.path << " " << instrumentId;
+            EXPECT_EQ(keysByInstrument.at(instrumentId), key) << sample.path << " " << instrumentId;
+        }
     }
 }
 
-TEST(FinaleSamples, KitPiecesPlayTheirDeviceKeys)
+TEST(FinaleSamples, KitPiecesPlayGeneralMidiKeysWhateverTheDevice)
 {
     const auto root = finaleMusicFilesDir();
     SKIP_UNLESS_FINALE_MUSIC_FILES(root);
@@ -654,12 +667,12 @@ TEST(FinaleSamples, KitPiecesPlayTheirDeviceKeys)
         }
     };
 
-    // Instrument name and its <midi-unpitched> by part. No value means the part declares no such piece.
+    // Instrument name and its <midi-unpitched> by part.
     struct Expected
     {
         std::string partId;
         std::string instrumentName;
-        std::optional<int> midiUnpitched;
+        int midiUnpitched{};
     };
     struct Sample
     {
@@ -668,10 +681,10 @@ TEST(FinaleSamples, KitPiecesPlayTheirDeviceKeys)
     };
     const Sample samples[] = {
         // Garritan's Basic Orchestral Percussion plays the snare and bass drums on its own keys, and has no woodblock.
-        {allenGenMixup, {{"P20", "Snare Drum", 61}, {"P20", "Bass Drum", 37}, {"P21", "High Woodblock", std::nullopt}}},
-        // The Jazz Fusion kit does not list the rim shot, which plays as its parent instrument, the snare drum.
+        {allenGenMixup, {{"P20", "Snare Drum", 39}, {"P20", "Bass Drum", 36}, {"P21", "High Woodblock", 77}}},
+        // The rim shot has no General MIDI key, and takes that of its parent instrument, the snare drum.
         {heyTheresAMouse, {{"P17", "Snare Rim Shot", 39}, {"P17", "Snare Drum", 39}}},
-        // The VDLite General MIDI map plays the sustained police whistle as its parent, the long whistle.
+        // The sustained police whistle takes the key of its parent, the long whistle.
         {housetopHoedown, {{"P16", "Police Whistle Sustained", 73}}},
     };
     for (const auto& sample : samples) {
@@ -691,12 +704,8 @@ TEST(FinaleSamples, KitPiecesPlayTheirDeviceKeys)
             ASSERT_NE(part, score->parts.end()) << sample.path << " " << expected.partId;
             const auto instrument = std::find_if(part->additionalInstruments.begin(), part->additionalInstruments.end(),
                 [&](const auto& i) { return i.name == expected.instrumentName; });
-            if (!expected.midiUnpitched) {
-                EXPECT_EQ(instrument, part->additionalInstruments.end()) << sample.path << " " << expected.instrumentName;
-                continue;
-            }
             ASSERT_NE(instrument, part->additionalInstruments.end()) << sample.path << " " << expected.instrumentName;
-            EXPECT_EQ(instrument->midiData.unpitched, *expected.midiUnpitched) << sample.path << " " << expected.instrumentName;
+            EXPECT_EQ(instrument->midiData.unpitched, expected.midiUnpitched) << sample.path << " " << expected.instrumentName;
         }
     }
 }

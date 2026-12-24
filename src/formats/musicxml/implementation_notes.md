@@ -43,6 +43,37 @@ MuseScore treats the two encodings differently. It discards `default-y` on lyric
 
 Denigma emits offsets rather than absolute positions by policy; see the engraving-geometry entry in [design-decisions.md](design-decisions.md). Matching Finale would mean deriving an absolute lyric baseline, and the obvious derivation does not reproduce Finale's numbers: baseline `-184` Evpu converts to `-76.7` tenths where Finale writes `-109`, so a reference-point or text-metric term is unaccounted for. That would need solving before absolute lyric positions could be written at all.
 
+### Sound IDs on kit pieces gain nothing
+
+Adding `<instrument-sound>` to each kit piece was considered as a way to help readers identify it. Three pairs of hand-made files, each pair identical except for the sound IDs, showed no benefit in Dorico 6.2.40. Only the first two are shaped like Denigma's output, whose first instrument is the staff's own (`drum.group.set` here):
+
+| Kit pieces | Staff instrument | Result of adding sound IDs |
+|------------|------------------|----------------------------|
+| Common drums with Finale's names and General MIDI keys | yes | identical kit |
+| Pieces with less common names (Vibra Slap, Cajone, Surdu, Chu, Okedo, Luo-Gong) and their own or a parent's key | yes | identical kit |
+| Two pieces with meaningless names and no keys | no | not identified; same stock kit |
+
+In the second pair, `metal.gong.luo` with the China cymbal's key imported as a China cymbal, so the key won over the sound ID. Dorico does not always ignore the IDs, though: in one more file, two pieces with meaningless names, no staff instrument, and keys that contradicted their sound IDs imported as the sound IDs described. The cause was not isolated. Sound IDs did not appear to help with keys that are not General MIDI's either; see the next entry.
+
+The other two readers were checked by reading their source, not by importing. MuseScore builds one drumset from the `<midi-unpitched>` keys as soon as any piece in the part has one, and does not consult the pieces' sound IDs. `musicxml2ly` reads the sound of a part's first instrument only.
+
+### Dorico identifies kit pieces by General MIDI keys
+
+One of Finale's sample scores, whose two percussion staves play Garritan's Basic Orchestral Percussion, was exported with each set of keys and opened in Dorico 6.2.40. The staff instrument is `drum.group` in both files:
+
+| `<midi-unpitched>` | Kits in Dorico |
+|--------------------|----------------|
+| General MIDI's keys, including a parent instrument's | exactly the pieces the score plays |
+| Garritan's own keys, as in Finale's export | a stock drum kit in both parts, with no triangle though the score has one |
+
+Garritan's keys mean something else in General MIDI, or nothing: its snare drum plays key 60, which is General MIDI's high bongo, and its open triangle plays 96. Adding sound IDs to the pieces, with Garritan's keys or with none, appeared to give the same stock kit.
+
+### MuseScore draws kit pieces that share a key alike
+
+This comes from reading MuseScore's source, not from an import. Its drumset holds one staff position and notehead for each MIDI key, so when two kit pieces of a part have the same `<midi-unpitched>`, every note of both takes the position and notehead of whichever piece's instrument id sorts last. A snare rim shot that plays the snare drum's key can therefore give ordinary snare notes its notehead.
+
+Two kit pieces can share a key when one of them takes it from a parent instrument. Finale's own export does the same when a playback device lists only the parent. A piece with no key fares worse for itself, since MuseScore gives it pitch 0 and puts it on the top staff line, but it leaves the other pieces alone. Denigma writes the shared key because it gives the piece a fitting sound.
+
 ### An importer complaint that was Denigma's fault
 
 Recorded so this document does not read as a catalogue of other people's bugs.
