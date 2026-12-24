@@ -110,7 +110,7 @@ std::optional<MusicXmlInstrumentSound> musicXmlInstrumentSoundFromUuid(std::stri
 /// Returns the id of the current part's instrument for the kit piece @p percussionNote plays, adding the
 /// instrument to the part the first time a note plays it. A note its percussion map does not assign plays
 /// an instrument for its MIDI key. Returns no value for a percussion note whose note type Finale does not
-/// know, or that the note's playback device does not play; the part's own instrument stands for those.
+/// know; the part's own instrument stands for it.
 std::optional<std::string> ensurePercussionInstrument(MusicXmlMusxMapping& context, const classify::PercussionNoteClassification& percussionNote);
 
 /// Names the part's own instrument on every note of @p part that names no instrument, once the part has

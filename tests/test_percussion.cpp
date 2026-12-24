@@ -151,6 +151,40 @@ TEST(PercussionNoteClassification, NamesNumberLaterCopies)
     EXPECT_FALSE(classification.generalMidiKey);
 }
 
+TEST(PercussionNoteClassification, ParentInstrumentSuppliesAMissingGeneralMidiKey)
+{
+    const auto document = loadFixture("drumset.musx");
+    ASSERT_TRUE(document);
+
+    struct Case
+    {
+        PercussionNoteTypeId noteTypeId;
+        std::optional<int> generalMidiKey;
+        std::optional<int> parentGeneralMidiKey;
+    };
+    const Case cases[] = {
+        // Snare Drum has its own key, which Snare Drum LH and its second copy borrow.
+        {1, 38, std::nullopt},
+        {236, std::nullopt, 38},
+        {secondCopy(236), std::nullopt, 38},
+        // Suspended Cymbal Roll (Mute Release) reaches Crash Cymbal through the plain roll.
+        {89, std::nullopt, 49},
+        // The parent of Pandeiro Closed is a numbered copy of Tambourine.
+        {485, std::nullopt, 54},
+        // No key to borrow: Bullroarer, a custom type, and a type Finale does not know.
+        {453, std::nullopt, std::nullopt},
+        {4095, std::nullopt, std::nullopt},
+        {0, std::nullopt, std::nullopt},
+    };
+    for (const auto& expected : cases) {
+        const auto classification = classifyPercussionNote(makePercussionNote(document, expected.noteTypeId));
+        EXPECT_EQ(classification.generalMidiKey, expected.generalMidiKey) << expected.noteTypeId;
+        EXPECT_EQ(classification.parentGeneralMidiKey, expected.parentGeneralMidiKey) << expected.noteTypeId;
+        EXPECT_EQ(classification.calcGeneralMidiKey(), expected.generalMidiKey ? expected.generalMidiKey : expected.parentGeneralMidiKey)
+            << expected.noteTypeId;
+    }
+}
+
 TEST(PercussionNoteClassification, UnknownNoteTypeHasNoName)
 {
     const auto document = loadFixture("drumset.musx");
@@ -232,9 +266,9 @@ TEST(PercussionNoteClassification, DevicePlaysItsOwnKeys)
     EXPECT_EQ(kick.playbackMidiKey, 40);
     EXPECT_FALSE(kick.playbackLookupFailure);
     EXPECT_TRUE(kick.isPlayedByDevice());
-    // The device's key wins over the note type's General MIDI key, 36.
+    // The device's key leaves the General MIDI key as it is.
     EXPECT_EQ(kick.generalMidiKey, 36);
-    EXPECT_EQ(kick.calcMidiKey(), 40);
+    EXPECT_EQ(kick.calcGeneralMidiKey(), 36);
 }
 
 TEST(PercussionNoteClassification, UnlistedNoteTypePlaysItsParentInstrument)
@@ -248,7 +282,7 @@ TEST(PercussionNoteClassification, UnlistedNoteTypePlaysItsParentInstrument)
     EXPECT_EQ(woodblock.playbackMidiKey, 50);
     EXPECT_FALSE(woodblock.playbackLookupFailure);
     EXPECT_TRUE(woodblock.isPlayedByDevice());
-    EXPECT_EQ(woodblock.calcMidiKey(), 50);
+    EXPECT_EQ(woodblock.calcGeneralMidiKey(), 77);
 }
 
 TEST(PercussionNoteClassification, DeviceThatListsNoAncestorDoesNotPlayTheNote)
@@ -263,9 +297,9 @@ TEST(PercussionNoteClassification, DeviceThatListsNoAncestorDoesNotPlayTheNote)
     EXPECT_FALSE(woodblock.isPlayedByDevice());
 }
 
-TEST(PercussionNoteClassification, GeneralMidiStandsInWithoutADeviceList)
+TEST(PercussionNoteClassification, GeneralMidiKeyNeedsNoDeviceList)
 {
-    // Without resources, and with a sound that names no percussion map, the note type's General MIDI key is used.
+    // Without resources, and with a sound that names no percussion map, the note type still has its General MIDI key.
     const auto withoutResources = loadFixture("drumset.musx");
     const auto withoutList =
         loadFixture("drumset.musx", denigma::test::createSyntheticPlaybackResources(denigma::test::DRUMSET_SOUND_UUID, std::nullopt));
@@ -280,6 +314,6 @@ TEST(PercussionNoteClassification, GeneralMidiStandsInWithoutADeviceList)
         EXPECT_FALSE(kick.playbackMidiKey);
         EXPECT_EQ(kick.playbackLookupFailure, failure);
         EXPECT_TRUE(kick.isPlayedByDevice());
-        EXPECT_EQ(kick.calcMidiKey(), 36);
+        EXPECT_EQ(kick.calcGeneralMidiKey(), 36);
     }
 }

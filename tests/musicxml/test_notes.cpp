@@ -1984,7 +1984,7 @@ TEST(MusicXmlNotes, NotesShorterThan1024thExportWithoutType)
     EXPECT_EQ(tupletNotations, 2u);
 }
 
-TEST(MusicXmlNotes, KitPiecesPlayTheirDeviceKeys)
+TEST(MusicXmlNotes, KitPiecesPlayGeneralMidiKeysWhateverTheDevice)
 {
     setupTestDataPaths();
 
@@ -2024,16 +2024,12 @@ TEST(MusicXmlNotes, KitPiecesPlayTheirDeviceKeys)
         EXPECT_EQ(instrumentByNote, expected.instrumentByNote) << label;
     };
 
-    // The device's keys replace General MIDI's (kick 36, low woodblock 77), and the low woodblock, which the
-    // device does not list, plays its parent instrument, the high woodblock (note type 10).
-    check(exportWith({{{2, 40}, {10, 50}}}), {{{"P1-pn2", 41}, {"P1-pn11", 51}, {"P1-M75", 76}}, {{"ev125n1", "P1-pn2"}, {"ev126n1", "P1-pn11"}}},
-        "parent instrument");
-    // A device that lists neither the woodblock nor its parent plays no kit piece for it, so the staff's
-    // instrument stands for it.
-    check(exportWith({{{2, 40}}}), {{{"P1-pn2", 41}, {"P1-M75", 76}}, {{"ev125n1", "P1-pn2"}, {"ev126n1", "P1-I1"}}}, "unlisted");
-    // A sound with no percussion map leaves General MIDI's keys in place.
-    check(exportWith(std::nullopt), {{{"P1-pn2", 37}, {"P1-pn11", 78}, {"P1-M75", 76}}, {{"ev125n1", "P1-pn2"}, {"ev126n1", "P1-pn11"}}},
-        "no percussion map");
+    // The keys are General MIDI's (kick 36, low woodblock 77) plus one, and both pieces are declared, whether the
+    // device lists the woodblock's parent instrument (note type 10), nothing for the woodblock, or no keys at all.
+    const Expected expected{{{"P1-pn2", 37}, {"P1-pn11", 78}, {"P1-M75", 76}}, {{"ev125n1", "P1-pn2"}, {"ev126n1", "P1-pn11"}}};
+    check(exportWith({{{2, 40}, {10, 50}}}), expected, "parent instrument");
+    check(exportWith({{{2, 40}}}), expected, "unlisted");
+    check(exportWith(std::nullopt), expected, "no percussion map");
 }
 
 TEST(MusicXmlNotes, PercussionKitNotesAreUnpitchedKitPieces)

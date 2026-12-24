@@ -919,14 +919,9 @@ std::optional<std::string> ensurePercussionInstrument(MusicXmlMusxMapping& conte
         }
     };
     if (percussionNote.name) {
-        // A playback device that does not list the note type plays no kit piece for it, so Finale
-        // declares none, and the part's own instrument stands for the note.
-        if (!percussionNote.isPlayedByDevice()) {
-            return std::nullopt;
-        }
         auto instrumentId = createPercussionInstrumentId(part.uniqueId, percussionNote.sound);
         if (context.percussionSounds.insert(percussionNote.sound).second) {
-            addInstrument(instrumentId, *percussionNote.name, percussionNote.calcMidiKey());
+            addInstrument(instrumentId, *percussionNote.name, percussionNote.calcGeneralMidiKey());
         }
         return instrumentId;
     }
