@@ -534,9 +534,9 @@ try {
   Module._denigma_mus_resources_destroy(badResources);
 }
 
-// The same resources supply playback data for MUSX input. drumset.musx routes its drum staff to this sound, which a
-// synthetic soundmap gives a device list playing the kick drum (note type 2) on key 40: <midi-unpitched> 41. Without
-// resources the kick drum plays its General MIDI key, 36: <midi-unpitched> 37.
+// The same resources are accepted for MUSX input, but do not change its kit pieces' keys. drumset.musx routes its drum
+// staff to this sound, which a synthetic soundmap gives a device list playing the kick drum (note type 2) on key 40.
+// The kick drum's key is General MIDI's, 36, with or without resources: <midi-unpitched> 37.
 const drumset = await readFile(resolve(import.meta.dirname, '..', 'data', 'inputs', 'drumset.musx'));
 const playbackResources = Module._denigma_mus_resources_create();
 try {
@@ -551,7 +551,7 @@ try {
   assertStatus(Module._denigma_mus_resources_finalize(playbackResources), true, 'Finalize playback resources');
   withInput(drumset, 'drumset.musx', (dataPointer, namePointer) => {
     assertResult(convert(dataPointer, drumset.length, namePointer, FORMAT_MUSICXML, { selection: [0], resources: playbackResources }),
-      'MUSX kit with device keys', '<midi-unpitched>41</midi-unpitched>');
+      'MUSX kit with resources', '<midi-unpitched>37</midi-unpitched>');
     assertResult(convert(dataPointer, drumset.length, namePointer, FORMAT_MUSICXML, { selection: [0] }),
       'MUSX kit without resources', '<midi-unpitched>37</midi-unpitched>');
   });
