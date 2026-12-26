@@ -103,6 +103,36 @@ plays only later. A clef that comes with an instrument change is then written wh
 is where Finale draws it, and a scroll-view staff that draws from several parts shows the same clef from each at
 measure 1. Settings that have a default, such as a staff config's five lines, need no such statement.
 
+### A measure repeat is written only when it applies to every staff of the part
+
+Finale's repeat signs belong to a staff, and MNX has no way to say which staves of a part a measure repeat applies to.
+The exporter collects the staves that have each repeat, a repeat being identified by the measure where it starts and its
+number of measures, and writes only those that every staff of the part has. Two staves whose two-bar signs start one
+measure apart have none in common, even in the measures where both are repeating. If MNX gains a property for the staves,
+every repeat can be written with the staves collected for it.
+
+### Notes behind a repeat sign are written only when the sign is not
+
+Finale keeps the entries that a repeat sign replaces. Where the measure repeat is written, they are omitted, because the
+source does not show them. Where it is not, they are written as ordinary music, since the measure would otherwise lose
+both the sign and the notes. That happens where the staves differ and where the repeat would reach outside the document.
+If the measure has no entries, it is left without sequences rather than given a full-measure rest: the source asks for a
+repeat there, not for silence.
+
+### Notes behind slashes are written
+
+MNX has no slash notation. Finale draws slashes on beats in place of a layer's entries, so the entries are written as
+ordinary music, since the measure would otherwise be lost. They can be placeholders that the source does not show, but an
+empty measure says less than they do. Rhythmic notation restyles the entries, which are written as well. The gap report
+says where both begin and end. The entries of blank notation are omitted, because Finale shows nothing in their place.
+
+### A repeat counter without its measure repeat is written as text
+
+A number that Finale draws over a repeat sign is an ordinary text expression, which Denigma recognizes as a counter and
+writes as the `counter` of the measure repeat. A counter can only go on the measure that declares a repeat. Where the
+repeat is not written, or the measure is the second one of a two-bar repeat, the number is written as general text on
+its own staff, because Finale shows it there.
+
 ### A Finale staff that changes instruments is a performer
 
 The parts of a Finale staff that changes instruments, or of a multi-staff instrument whose staves change together, are

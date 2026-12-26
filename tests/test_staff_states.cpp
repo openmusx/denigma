@@ -21,12 +21,15 @@
  */
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
 
 #include "core/musx_reader.h"
 #include "denigma/classify/staff_states.h"
+#include "formats/enigmaxml/enigmaxml.h"
+#include "test_utils.h"
 
 using namespace denigma::classify;
 using namespace musx::dom;
@@ -86,6 +89,65 @@ std::vector<StaffStateChange> collectChanges(const DocumentPtr& document, StaffC
     return result;
 }
 
+/// Returns the repeat signs of @p staffId.
+std::vector<MeasureRepeat> collectMeasureRepeats(const DocumentPtr& document, StaffCmper staffId)
+{
+    std::vector<MeasureRepeat> result;
+    staff_state::AlternateNotation notation;
+    MusicPoint start;
+    const auto endNotation = [&](const MusicPoint& end) { appendMeasureRepeats(result, notation, start, end, document, SCORE_PARTID, staffId); };
+    for (const auto& change : collectChanges(document, staffId)) {
+        endNotation(change.point);
+        notation = change.current.alternateNotation;
+        start = change.point;
+    }
+    endNotation(MusicPoint(static_cast<MeasCmper>(document->calcEntireDocument().end.measureId + 1), Fraction{}));
+    return result;
+}
+
+constexpr int alternateNotationMeasureCount = 6;
+constexpr int endOfMeasureEdu = 2147483647;
+
+/// Builds a six-measure document whose staff 1 has each of @p styles over the given range of measures. @p staffNotation is
+/// the staff's own alternate notation.
+DocumentPtr makeMeasureRepeatDocument(const std::vector<std::pair<std::string, std::pair<int, int>>>& styles, const std::string& staffNotation = {})
+{
+    std::string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><finale><others>";
+    for (int measure = 1; measure <= alternateNotationMeasureCount; ++measure) {
+        xml += "<measSpec cmper=\"" + std::to_string(measure) + "\"><beats>4</beats><divbeat>1024</divbeat></measSpec>";
+    }
+    xml += "<staffSpec cmper=\"1\"><staffLines>5</staffLines><lineSpace>24</lineSpace><hasStyles/>";
+    if (!staffNotation.empty()) {
+        xml += "<altNotation>" + staffNotation + "</altNotation>";
+    }
+    xml += "</staffSpec>";
+    int index = 0;
+    for (const auto& [style, range] : styles) {
+        const auto styleId = std::to_string(index + 1);
+        xml += "<staffStyle cmper=\"" + styleId + "\"><staffLines>5</staffLines><lineSpace>24</lineSpace><altNotation>" + style
+               + "</altNotation><styleName>" + style + "</styleName><mask><altNotation/></mask></staffStyle>";
+        xml += "<staffStyleAssign cmper=\"1\" inci=\"" + std::to_string(index) + "\"><style>" + styleId + "</style><startMeas>"
+               + std::to_string(range.first) + "</startMeas><startEdu>0</startEdu><endMeas>" + std::to_string(range.second) + "</endMeas><endEdu>"
+               + std::to_string(endOfMeasureEdu) + "</endEdu></staffStyleAssign>";
+        ++index;
+    }
+    xml += "</others></finale>";
+    const std::vector<char> buffer(xml.begin(), xml.end());
+    return musx::factory::DocumentFactory::create<denigma::MusxReader>(buffer);
+}
+
+/// The start measure and length of each repeat sign on staff 1.
+std::vector<std::pair<int, int>> measureRepeatGroups(const DocumentPtr& document)
+{
+    std::vector<std::pair<int, int>> result;
+    for (const auto& repeat : collectMeasureRepeats(document, 1)) {
+        result.emplace_back(repeat.startMeasure, repeat.length);
+    }
+    return result;
+}
+
+using MeasureRepeatGroups = std::vector<std::pair<int, int>>;
+
 } // namespace
 
 TEST(StaffStateClassification, DefaultStaffReportsNothing)
@@ -118,6 +180,44 @@ TEST(StaffStateClassification, ReportsStaffStyleStartsAndEnds)
         EXPECT_EQ(change.current.staffScaling, Fraction(1));
         EXPECT_EQ(change.current.transposition, change.previous.transposition);
     }
+}
+
+TEST(StaffStateClassification, ReportsAlternateNotation)
+{
+    const auto makeDocument = [](const std::string& staffXml, const std::string& styleXml) {
+        const std::string xml = R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<finale>
+  <others>
+    <measSpec cmper="1"><beats>4</beats><divbeat>1024</divbeat></measSpec>
+    <measSpec cmper="2"><beats>4</beats><divbeat>1024</divbeat></measSpec>
+    <staffSpec cmper="1"><staffLines>5</staffLines><lineSpace>24</lineSpace><hasStyles/>)xml"
+                                + staffXml + R"xml(</staffSpec>
+    <staffStyle cmper="1"><staffLines>5</staffLines><lineSpace>24</lineSpace>)xml"
+                                + styleXml + R"xml(<styleName>Alternate</styleName><mask><altNotation/></mask></staffStyle>
+    <staffStyleAssign cmper="1" inci="0">
+      <style>1</style><startMeas>1</startMeas><startEdu>2048</startEdu><endMeas>1</endMeas><endEdu>4095</endEdu>
+    </staffStyleAssign>
+  </others>
+</finale>
+)xml";
+        const std::vector<char> buffer(xml.begin(), xml.end());
+        return musx::factory::DocumentFactory::create<denigma::MusxReader>(buffer);
+    };
+
+    const auto document = makeDocument("", "<altNotation>slashBeats</altNotation><altLayer>1</altLayer><altSlashDots/><altHideOtherNotes/>");
+    const auto changes = collectChanges(document, 1);
+    ASSERT_EQ(changes.size(), 2u);
+    EXPECT_EQ(changes[0].point, MusicPoint(1, Fraction(1, 2)));
+    const auto& slashes = changes[0].current.alternateNotation;
+    EXPECT_EQ(slashes.style, others::Staff::AlternateNotation::SlashBeats);
+    EXPECT_EQ(slashes.layer, LayerIndex(1));
+    EXPECT_TRUE(slashes.hideOtherNotes);
+    EXPECT_TRUE(slashes.slashDots);
+    EXPECT_EQ(changes[1].point.measureId, 2);
+    EXPECT_EQ(changes[1].current.alternateNotation, staff_state::AlternateNotation{});
+
+    // The other settings mean nothing in ordinary notation.
+    EXPECT_TRUE(collectChanges(makeDocument("", "<altLayer>1</altLayer><altSlashDots/><altHideOtherNotes/>"), 1).empty());
 }
 
 TEST(StaffStateClassification, BaselineReplacesDefaults)
@@ -257,4 +357,93 @@ TEST(StaffStateClassification, ReportsForcedClefAndNames)
     EXPECT_EQ(changes[1].current.fullNameTextId, Cmper(7));
     EXPECT_EQ(changes[1].current.abbreviatedNameTextId, Cmper{});
     EXPECT_TRUE(changes[1].current.showNames);
+}
+
+TEST(StaffStateMeasureRepeats, OtherNotationHasNoRepeats)
+{
+    EXPECT_TRUE(collectMeasureRepeats(makeMeasureRepeatDocument({}), 1).empty());
+    for (const char* style : {"slashBeats", "rhythmic", "blank", "blankWithRests"}) {
+        EXPECT_TRUE(collectMeasureRepeats(makeMeasureRepeatDocument({{style, {2, 4}}}), 1).empty()) << style;
+    }
+}
+
+TEST(StaffStateMeasureRepeats, OneBarRepeatsCoverEachMeasure)
+{
+    EXPECT_EQ(measureRepeatGroups(makeMeasureRepeatDocument({{"oneBarRepeat", {2, 4}}})), (MeasureRepeatGroups{{2, 1}, {3, 1}, {4, 1}}));
+}
+
+TEST(StaffStateMeasureRepeats, TwoBarRepeatsPairFromTheFirstMarkedMeasure)
+{
+    const auto repeats = collectMeasureRepeats(makeMeasureRepeatDocument({{"twoBarRepeat", {3, 5}}}), 1);
+    ASSERT_EQ(repeats.size(), 2u);
+    EXPECT_EQ(repeats[0].startMeasure, 3);
+    EXPECT_EQ(repeats[1].startMeasure, 5);
+    for (const auto& repeat : repeats) {
+        EXPECT_EQ(repeat.length, 2);
+        EXPECT_EQ(repeat.conflictingLength, 0);
+        EXPECT_FALSE(repeat.reachesBeforeStart());
+        EXPECT_FALSE(repeat.extendsPastEnd);
+    }
+}
+
+TEST(StaffStateMeasureRepeats, RepeatsOutsideTheDocumentAreReported)
+{
+    const auto repeats = collectMeasureRepeats(makeMeasureRepeatDocument({{"twoBarRepeat", {2, 2}}, {"twoBarRepeat", {6, 6}}}), 1);
+    ASSERT_EQ(repeats.size(), 2u);
+    EXPECT_TRUE(repeats[0].reachesBeforeStart());
+    EXPECT_FALSE(repeats[0].extendsPastEnd);
+    EXPECT_FALSE(repeats[1].reachesBeforeStart());
+    EXPECT_TRUE(repeats[1].extendsPastEnd);
+}
+
+TEST(StaffStateMeasureRepeats, DifferentRepeatInsideAPairIsAConflict)
+{
+    const auto repeats = collectMeasureRepeats(makeMeasureRepeatDocument({{"twoBarRepeat", {3, 3}}, {"oneBarRepeat", {4, 5}}}), 1);
+    ASSERT_EQ(repeats.size(), 2u);
+    EXPECT_EQ(repeats[0].conflictingLength, 1);
+    EXPECT_EQ(repeats[1].startMeasure, 5);
+    EXPECT_EQ(repeats[1].length, 1);
+}
+
+TEST(StaffStateMeasureRepeats, AdjacentStylesContinueThePairs)
+{
+    EXPECT_EQ(
+        measureRepeatGroups(makeMeasureRepeatDocument({{"twoBarRepeat", {3, 3}}, {"twoBarRepeat", {4, 6}}})), (MeasureRepeatGroups{{3, 2}, {5, 2}}));
+}
+
+TEST(StaffStateMeasureRepeats, StyleInterruptsTheStaffsOwnRepeats)
+{
+    EXPECT_EQ(measureRepeatGroups(makeMeasureRepeatDocument({{"slashBeats", {3, 4}}}, "oneBarRepeat")),
+        (MeasureRepeatGroups{{1, 1}, {2, 1}, {5, 1}, {6, 1}}));
+}
+
+TEST(StaffStateMeasureRepeats, ReportsVisibleLayers)
+{
+    setupTestDataPaths();
+    denigma::DenigmaContext context(DENIGMA_NAME);
+    context.inputFilePath = getInputPath() / "measure_repeats.musx";
+    const auto input = denigma::formats::enigmaxml::detail::extractMusxInputData(context.inputFilePath, context);
+    const auto document = musx::factory::DocumentFactory::create<denigma::MusxReader>(input.primaryBuffer);
+    ASSERT_TRUE(document);
+
+    // Measures 7 and 8 have notes in two layers and a style that leaves the second visible. Measures 12 and 13 hide it.
+    bool foundVisible = false;
+    bool foundHidden = false;
+    for (const auto& repeat : collectMeasureRepeats(document, 1)) {
+        if (repeat.startMeasure == 7) {
+            foundVisible = true;
+            EXPECT_TRUE(repeat.showsOtherLayers);
+        } else if (repeat.startMeasure == 12) {
+            foundHidden = true;
+            EXPECT_FALSE(repeat.showsOtherLayers);
+        }
+    }
+    EXPECT_TRUE(foundVisible);
+    EXPECT_TRUE(foundHidden);
+
+    staff_state::AlternateNotation notation;
+    notation.layer = 1;
+    EXPECT_EQ(calcVisibleVoices(document, SCORE_PARTID, 1, 7, notation), (std::vector<staff_state::VisibleVoice>{{LayerIndex(0), 1}}));
+    notation.hideOtherNotes = true;
+    EXPECT_TRUE(calcVisibleVoices(document, SCORE_PARTID, 1, 7, notation).empty());
 }

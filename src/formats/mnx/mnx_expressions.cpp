@@ -438,26 +438,36 @@ void attachCaesura(const MnxMusxMappingPtr& context, const ExpressionAttachmentC
     }
 }
 
-/// @brief Records a measure repeat counter for the measure, to be attached once the repeats are known.
+/// @brief Attaches a measure repeat counter to the measure repeat that @p mnxMeasure declares, or exports it as text if
+/// the measure declares none.
 ///
 /// MNX gives a part measure one measure repeat shared by every staff, so it has one counter as well.
 /// Finale numbers each staff separately, and the staves of a part normally agree; where they do not,
 /// only one count can be kept.
-void recordMeasureRepeatCount(const MnxMusxMappingPtr& context, const MusxInstance<others::MeasureExprAssign>& asgn,
-    const MusxInstance<others::Measure>& musxMeasure, int count, mnxdom::MultiStaffPlacement placement)
+void processMeasureRepeatCount(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxMeasure, std::optional<int> mnxStaffNumber,
+    const MusxInstance<others::MeasureExprAssign>& asgn, const classify::ExpressionClassification& classification, VerticalPlacement placement)
 {
     // The repeat notation that identifies this expression as a counter can also hide it. A counter
     // Finale does not draw is not counting anything the reader can see.
     if (asgn->calcIsHiddenByAlternateNotation()) {
         return;
     }
-    const auto [it, inserted] = context->measureRepeatCounts.emplace(musxMeasure->getCmper(), MnxMusxMapping::MeasureRepeatCount{count, placement});
-    if (!inserted && it->second.count != count) {
-        context->logMessage(LogMsg() << "Measure repeat counter " << count << " disagrees with counter " << it->second.count
-                                     << " on another staff of the same part;"
-                                        " MNX has one counter per part measure, so only the first is exported.",
-            MessageSeverity::Verbose);
+    auto mnxRepeat = mnxMeasure.measureRepeat();
+    if (!mnxRepeat) {
+        appendGeneralText(context, mnxMeasure, mnxStaffNumber, asgn, classification, placement);
+        return;
     }
+    const int count = classification.measureRepeatCount().count;
+    if (const auto counter = mnxRepeat->counter()) {
+        if (counter->count() != count) {
+            context->logMessage(LogMsg() << "Measure repeat counter " << count << " disagrees with counter " << counter->count()
+                                         << " on another staff of the same part;"
+                                            " MNX has one counter per part measure, so only the first is exported.",
+                MessageSeverity::Verbose);
+        }
+        return;
+    }
+    mnxRepeat->ensure_counter(count).set_or_clear_placement(mnxMultiStaffPlacementFromVerticalPlacement(mnxStaffNumber, placement));
 }
 } // namespace
 
@@ -493,8 +503,7 @@ void processExpressions(const MnxMusxMappingPtr& context, const MusxInstance<oth
                 break;
             case classify::ExpressionType::NonArpeggio: appendArpeggioCandidate(context, mnxMeasure, classification.nonArpeggio().candidate); break;
             case classify::ExpressionType::MeasureRepeatCount:
-                recordMeasureRepeatCount(context, asgn, musxMeasure, classification.measureRepeatCount().count,
-                    mnxMultiStaffPlacementFromVerticalPlacement(mnxStaffNumber, placement));
+                processMeasureRepeatCount(context, mnxMeasure, mnxStaffNumber, asgn, classification, placement);
                 break;
             case classify::ExpressionType::PseudoTie: break;
             case classify::ExpressionType::Error: context->logMessage(LogMsg() << classification.error().message, MessageSeverity::Warning); break;

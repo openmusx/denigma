@@ -132,6 +132,10 @@ Version 7 adds the `tablature` payload, the tablature settings of a staff writte
 
 Version 8 adds the `staff-state` payload, the staff settings a target cannot carry, and its optional `from`. It coincides with MNX layout staves carrying ids, which `staff-state` gaps on layout staves name.
 
+### Report schema version 9
+
+Version 9 adds the `alternate-notation` payload, slashes or rhythmic notation and where they end.
+
 ### A staff setting the target cannot carry is a gap
 
 The payload is `classify::StaffState`, the staff state the exporters already walk, with the list of its members the target lost (`classify::StaffStateGap`). Only those members are written, each under its `StaffState` name, and each is written even when it returns to its default, because the return is a change:
@@ -153,6 +157,10 @@ Visibility can change partway through a system, because a staff style can start 
 ### A tablature setting is a gap where it takes effect
 
 The payload is `classify::staff_state::Tablature`, the staff state the exporters already walk. Its `fretInstrument` names the instrument and its number of frets, and lists the open strings from the top string as MIDI pitches, as Finale stores them. Finale's fret spacing is stated as `fretPitchOffsets`, the half steps from the open string to each fret, and only when the frets are not chromatic, since chromatic frets are what a reader assumes. `capo` is the capo's fret, counted from the nut, and `letters` says that frets are shown as letters. Each is written only when it is set.
+
+### Alternate notation is a gap from where it starts to where it ends
+
+The payload is `classify::AlternateNotationGap`. Its `style` is what Finale draws in place of ordinary notation. MNX reports `slash-beats` and `rhythmic`, for which it has no equivalent. `layer` is the Finale layer it is drawn for (1 to 4), `hideOtherNotes` says whether the notes of the other layers are hidden, and `slashDots` whether slashes have dots in compound meters. `end` is an anchor to where the staff's next notation takes effect, and is absent when the notation lasts to the end of the document. A stretch has an end like a smart shape's, so its return to ordinary notation is not a gap of its own.
 
 ### A clef the target cannot write is a gap where it is drawn
 

@@ -108,6 +108,7 @@ BEGIN_ENUM_CONVERSION(classify::ExpressionType, mnxdom::TextType)
     case classify::ExpressionType::AccordionRegistration: return mnxdom::TextType::General;
     case classify::ExpressionType::HarpDiagram: return mnxdom::TextType::General;
     case classify::ExpressionType::KeyboardPedal: return mnxdom::TextType::General;
+    case classify::ExpressionType::MeasureRepeatCount: return mnxdom::TextType::General;
     case classify::ExpressionType::MultimeasureRestNumber: return mnxdom::TextType::General;
     default: break;
 END_ENUM_CONVERSION

@@ -1323,6 +1323,135 @@ TEST(MnxGapReport, StaffLineSettingsAreGapsWhereTheyChange)
     EXPECT_EQ(omittedByMeasure["P1.m12"].size(), 2u);
 }
 
+namespace {
+
+/// Exports slurs_2voices.musx, whose first staff has notes in two layers, with one staff style on that staff. The style
+/// has the alternate notation elements @p notation and covers @p range, the assignment's range elements.
+MnxWithGaps convertAlternateNotationWithGaps(const std::string& notation, const std::string& range)
+{
+    return convertEditedMusxWithGaps("slurs_2voices.musx", [&](std::string& xml) {
+        pugi::xml_document source;
+        ASSERT_TRUE(source.load_string(xml.c_str()));
+        auto staff = source.select_node("//others/staffSpec[@cmper='1']").node();
+        ASSERT_TRUE(staff);
+        staff.append_child("hasStyles");
+        const std::string styles = "<staffStyle cmper=\"900\"><staffLines>5</staffLines><lineSpace>24</lineSpace>" + notation
+                                   + "<styleName>Test</styleName><mask><altNotation/></mask></staffStyle>"
+                                     "<staffStyleAssign cmper=\"1\" inci=\"0\"><style>900</style>"
+                                   + range + "</staffStyleAssign>";
+        ASSERT_TRUE(staff.parent().append_buffer(styles.data(), styles.size()));
+        std::ostringstream edited;
+        source.save(edited);
+        xml = edited.str();
+    });
+}
+
+std::vector<nlohmann::json> alternateNotationGaps(const nlohmann::json& report)
+{
+    std::vector<nlohmann::json> result;
+    for (const auto& gap : report["gaps"]) {
+        if (gap["type"] == "alternate-notation") {
+            result.push_back(gap);
+        }
+    }
+    return result;
+}
+
+/// The number of notes that each measure of the first part has on its first staff.
+std::vector<size_t> firstStaffNoteCounts(const nlohmann::json& mnx)
+{
+    std::vector<size_t> result;
+    for (const auto& measure : mnx["parts"][0]["measures"]) {
+        size_t count = 0;
+        for (const auto& sequence : measure["sequences"]) {
+            if (sequence.value("staff", 1) == 1) {
+                for (const auto& event : sequence["content"]) {
+                    count += event.value("notes", nlohmann::json::array()).size();
+                }
+            }
+        }
+        result.push_back(count);
+    }
+    return result;
+}
+
+} // namespace
+
+TEST(MnxGapReport, SlashesAreGapsOverTheirNotes)
+{
+    setupTestDataPaths();
+    const auto [plainMnx, plainReport] = convertMusxWithGaps("slurs_2voices.musx");
+    const auto plainCounts = firstStaffNoteCounts(plainMnx);
+    ASSERT_EQ(plainCounts.size(), 4u);
+    EXPECT_TRUE(alternateNotationGaps(plainReport).empty());
+
+    {
+        // Slashes over whole measures end where the next measure starts.
+        const auto [mnx, report] = convertAlternateNotationWithGaps("<altNotation>slashBeats</altNotation><altHideOtherNotes/><altSlashDots/>",
+            "<startMeas>2</startMeas><startEdu>0</startEdu><endMeas>3</endMeas><endEdu>2147483647</endEdu>");
+        EXPECT_EQ(firstStaffNoteCounts(mnx), plainCounts);
+        const auto gaps = alternateNotationGaps(report);
+        ASSERT_EQ(gaps.size(), 1u);
+        EXPECT_EQ(gaps[0]["anchor"], "P1.m2");
+        EXPECT_EQ(gaps[0]["staff"], 1);
+        EXPECT_FALSE(gaps[0].contains("position"));
+        const nlohmann::json expected = {
+            {"style", "slash-beats"}, {"layer", 1}, {"hideOtherNotes", true}, {"slashDots", true}, {"end", {{"anchor", "P1.m4"}, {"staff", 1}}}};
+        EXPECT_EQ(gaps[0]["alternateNotation"], expected);
+    }
+    {
+        // Slashes over the first half of a measure leave the rest of it in ordinary notation.
+        const auto [mnx, report] = convertAlternateNotationWithGaps(
+            "<altNotation>slashBeats</altNotation>", "<startMeas>2</startMeas><startEdu>0</startEdu><endMeas>2</endMeas><endEdu>2047</endEdu>");
+        EXPECT_EQ(firstStaffNoteCounts(mnx), plainCounts);
+        const auto gaps = alternateNotationGaps(report);
+        ASSERT_EQ(gaps.size(), 1u);
+        const nlohmann::json expectedEnd = {{"anchor", "P1.m2"}, {"staff", 1}, {"position", fractionJson(1, 2)}};
+        EXPECT_EQ(gaps[0]["alternateNotation"]["end"], expectedEnd);
+    }
+    {
+        // Notation that lasts to the end of the document has no end.
+        const auto [mnx, report] = convertAlternateNotationWithGaps(
+            "<altNotation>rhythmic</altNotation>", "<startMeas>4</startMeas><startEdu>0</startEdu><endMeas>4</endMeas><endEdu>2147483647</endEdu>");
+        EXPECT_EQ(firstStaffNoteCounts(mnx), plainCounts);
+        const auto gaps = alternateNotationGaps(report);
+        ASSERT_EQ(gaps.size(), 1u);
+        EXPECT_EQ(gaps[0]["anchor"], "P1.m4");
+        EXPECT_EQ(gaps[0]["alternateNotation"]["style"], "rhythmic");
+        EXPECT_FALSE(gaps[0]["alternateNotation"].contains("end"));
+    }
+}
+
+TEST(MnxGapReport, InstrumentChangeSlashesAreReportedOnce)
+{
+    setupTestDataPaths();
+    // Staff 1 is written into the part of each instrument it plays, and its slashes last throughout.
+    const auto [mnx, report] = convertEditedMusxWithGaps("instchange.musx", [](std::string& xml) {
+        const std::string staffNeedle = "<staffSpec cmper=\"1\">";
+        const auto staffPos = xml.find(staffNeedle);
+        ASSERT_NE(staffPos, std::string::npos);
+        xml.insert(staffPos + staffNeedle.size(), "<altNotation>slashBeats</altNotation>");
+    });
+    ASSERT_GT(mnx["parts"].size(), 1u);
+    const auto gaps = alternateNotationGaps(report);
+    ASSERT_EQ(gaps.size(), 1u);
+    EXPECT_EQ(gaps[0]["anchor"], "P1.m1");
+}
+
+TEST(MnxGapReport, BlankNotationLeavesOutItsNotesWithoutAGap)
+{
+    setupTestDataPaths();
+    const auto [plainMnx, plainReport] = convertMusxWithGaps("slurs_2voices.musx");
+    auto expected = firstStaffNoteCounts(plainMnx);
+    ASSERT_EQ(expected.size(), 4u);
+    ASSERT_GT(expected[1], 0u);
+    expected[1] = 0;
+    const auto [mnx, report] = convertAlternateNotationWithGaps("<altNotation>blank</altNotation><altHideOtherNotes/>",
+        "<startMeas>2</startMeas><startEdu>0</startEdu><endMeas>2</endMeas><endEdu>2147483647</endEdu>");
+    EXPECT_EQ(firstStaffNoteCounts(mnx), expected);
+    EXPECT_TRUE(alternateNotationGaps(report).empty());
+}
+
 TEST(MnxGapReport, InstrumentChangeStaffSettingsAreReportedOnce)
 {
     setupTestDataPaths();

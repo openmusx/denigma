@@ -129,9 +129,23 @@ void MnxMusxMapping::setCurrentMeasureStaff(const MusxInstance<others::Measure>&
     current.layerVoices = current.staffMeasureContext->calcVoices();
     if (const auto musxStaff = others::StaffComposite::createCurrent(
             musxMeasure->getDocument(), musxMeasure->getRequestedPartId(), staffCmper, musxMeasure->getCmper(), 0)) {
+        // Entries are left out only where the export shows what Finale shows in their place. Without an exported sign, or
+        // where slashes replace them, only the entries show what is played.
+        const bool isReplacementExported = [&]() {
+            switch (musxStaff->altNotation) {
+            case others::Staff::AlternateNotation::OneBarRepeat:
+            case others::Staff::AlternateNotation::TwoBarRepeat: return isInMeasureRepeat(staffCmper, musxMeasure->getCmper());
+            case others::Staff::AlternateNotation::Blank:
+            case others::Staff::AlternateNotation::BlankWithRests: return true;
+            case others::Staff::AlternateNotation::SlashBeats:
+            case others::Staff::AlternateNotation::Rhythmic:
+            case others::Staff::AlternateNotation::Normal: return false;
+            }
+            return false;
+        }();
         for (const auto& [layer, numV2] : current.layerVoices) {
             static_cast<void>(numV2);
-            if (musxStaff->calcAlternateNotationHidesEntries(layer)) {
+            if (isReplacementExported && musxStaff->calcAlternateNotationHidesEntries(layer)) {
                 current.layersHiddenByAltNotation.insert(layer);
             }
         }

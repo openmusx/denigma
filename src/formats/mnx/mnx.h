@@ -21,6 +21,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <filesystem>
 #include <map>
 #include <optional>
@@ -28,6 +29,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "core/cue_plan.h"
@@ -172,16 +174,9 @@ struct MnxMusxMapping
     /// @brief Zero-length tuplets whose entries were omitted; see addEntryToContent.
     size_t discardedZeroLengthTuplets{};
 
-    /// @brief Measure repeat counts found on the current part's staves, keyed by measure.
-    ///
-    /// Collected while the staves are exported and consumed once the measure repeats themselves are
-    /// known, because MNX attaches a counter to the repeat rather than to the measure.
-    struct MeasureRepeatCount
-    {
-        int count{};
-        mnxdom::MultiStaffPlacement placement{mnxdom::MultiStaffPlacement::Auto};
-    };
-    std::map<MeasCmper, MeasureRepeatCount> measureRepeatCounts;
+    /// @brief The staves each of the current part's measure repeats applies to, keyed by the measure that declares the
+    /// repeat and the number of measures it covers. Once the repeats are written, only those remain.
+    std::map<std::pair<MeasCmper, int>, std::vector<StaffCmper>> measureRepeats;
 
     /// @brief A change to the staff settings that layouts report, and which of them changed.
     struct LayoutStaffStateChange
@@ -201,7 +196,9 @@ struct MnxMusxMapping
         std::string voice;
         std::optional<details::GFrameHoldContext> staffMeasureContext;
         std::map<LayerIndex, int> layerVoices;
-        /// @brief Layers whose entries Finale replaces with alternate notation, so they are not exported.
+        /// @brief Layers whose entries are not exported because Finale replaces them with alternate notation that the
+        /// export shows: an exported repeat sign, or blank notation. Entries behind slashes or a repeat sign that is not
+        /// exported are exported, so their layers are not included.
         std::unordered_set<LayerIndex> layersHiddenByAltNotation;
         CueStaffMeasurePlan cuePlan;
         OttavaShapeMap ottavasApplicableInMeasure;
@@ -226,6 +223,15 @@ struct MnxMusxMapping
     std::optional<std::string> partForStaffAt(StaffCmper staff, MeasCmper measure) const;
     /// @brief Whether the part being exported is the one @p staff draws from in @p measure.
     bool isCurrentPartAt(StaffCmper staff, MeasCmper measure) const { return partForStaffAt(staff, measure) == currPartId; }
+    /// @brief Whether one of the current part's measure repeats covers @p measure on @p staff.
+    bool isInMeasureRepeat(StaffCmper staff, MeasCmper measure) const
+    {
+        return std::ranges::any_of(measureRepeats, [&](const auto& measureRepeat) {
+            const auto& [position, staves] = measureRepeat;
+            const auto& [startMeasure, length] = position;
+            return startMeasure <= measure && measure < startMeasure + length && std::ranges::find(staves, staff) != staves.end();
+        });
+    }
 
     void clearCounts()
     {
@@ -233,7 +239,7 @@ struct MnxMusxMapping
         currPartStaves.clear();
         currStringConfigStaves.clear();
         beamedEntries.clear();
-        measureRepeatCounts.clear();
+        measureRepeats.clear();
         current.clear();
     }
 

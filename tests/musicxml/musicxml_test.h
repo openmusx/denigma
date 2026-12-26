@@ -19,6 +19,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -26,6 +27,7 @@
 
 #include "denigma/mus_resources.h"
 #include "mx/api/ScoreData.h"
+#include "pugixml.hpp"
 
 namespace denigma::test::musicxml {
 
@@ -36,6 +38,10 @@ std::optional<mx::api::ScoreData> createScoreDataFromMusicXmlFixture(
 std::optional<mx::api::ScoreData> createScoreDataFromMusxPath(
     const std::filesystem::path& musxPath, const std::shared_ptr<const MusResources>& musResources = nullptr);
 std::optional<mx::api::ScoreData> loadScoreData(const std::filesystem::path& path);
+/// @brief Converts a fixture to MusicXML after changing its Enigma XML.
+/// @param edit Changes the source document before the conversion.
+/// @return The MusicXML text.
+std::string convertEditedMusicXmlFixture(const std::filesystem::path& fixture, const std::function<void(pugi::xml_document&)>& edit);
 
 /// @brief Returns where a direction is drawn after applying its optional MusicXML offset.
 inline int directionDrawnTick(const mx::api::DirectionData& direction)

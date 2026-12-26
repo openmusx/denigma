@@ -30,6 +30,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "mnx.h"
@@ -277,117 +278,102 @@ static void createClefs(const MnxMusxMappingPtr& context, const mnxdom::Part& mn
     }
 }
 
-/// @brief Number of measures repeated by the alternate notation on a staff, or 0 for no repeat.
-static int calcRepeatSpan(others::Staff::AlternateNotation altNotation)
+/// @brief Processes a stretch of a staff's alternate notation. Only repeat signs have an MNX equivalent.
+/// @param measureRepeats Receives the repeat signs. addStaffMeasureRepeats adds them to the part once all of the staff's
+/// are known.
+/// @param start Where @p notation takes effect.
+/// @param end Where the staff's next notation takes effect, or the start of the measure after the last.
+/// @param gaps Receives the notation MNX cannot express. Null when gaps are not collected or another part's walk of the
+/// staff records them.
+static void assignAlternateNotation(const MnxMusxMappingPtr& context, std::vector<classify::MeasureRepeat>& measureRepeats,
+    const classify::staff_state::AlternateNotation& notation, const MusicPoint& start, const MusicPoint& end, StaffCmper staffCmper,
+    classify::GapCollector* gaps)
 {
-    switch (altNotation) {
-    case others::Staff::AlternateNotation::OneBarRepeat: return 1;
-    case others::Staff::AlternateNotation::TwoBarRepeat: return 2;
-    default: return 0;
+    switch (notation.style) {
+    case others::Staff::AlternateNotation::OneBarRepeat:
+    case others::Staff::AlternateNotation::TwoBarRepeat:
+        classify::appendMeasureRepeats(measureRepeats, notation, start, end, context->document, SCORE_PARTID, staffCmper);
+        break;
+    case others::Staff::AlternateNotation::SlashBeats:
+    case others::Staff::AlternateNotation::Rhythmic:
+        /// @todo Export these if MNX gains a way to encode them. Until then the notes are exported in their place.
+        if (gaps) {
+            if (auto anchor = staffPointAnchor(context, staffCmper, start)) {
+                const bool endsInDocument = bool(context->document->getOthers()->get<others::Measure>(SCORE_PARTID, end.measureId));
+                gaps->add(std::move(*anchor),
+                    classify::AlternateNotationGap{notation, endsInDocument ? staffPointAnchor(context, staffCmper, end) : std::nullopt});
+            }
+        }
+        break;
+    case others::Staff::AlternateNotation::Normal:
+    case others::Staff::AlternateNotation::Blank:
+    case others::Staff::AlternateNotation::BlankWithRests:
+        // These have nothing to mark on the measure. Entries that blank notation hides are omitted with the notes.
+        break;
     }
 }
 
-/// @brief Returns the measure repeat span that applies to an entire part at a measure, or 0 for none.
-///
-/// MNX gives a part measure a single measure repeat shared by every staff, so a repeat that applies
-/// to only some of a part's staves cannot be expressed and is skipped.
-static int calcPartRepeatSpan(const MnxMusxMappingPtr& context, mnxdom::Part& part, const MusxInstance<others::Measure>& musxMeasure)
+/// @brief Adds a staff to the part's measure repeats that its repeat signs ask for.
+static void addStaffMeasureRepeats(
+    const MnxMusxMappingPtr& context, const mnxdom::Part& part, StaffCmper staffCmper, const std::vector<classify::MeasureRepeat>& repeats)
 {
-    std::optional<int> partSpan;
-    for (const StaffCmper staffCmper : context->currPartStaves) {
+    for (const auto& repeat : repeats) {
         // A measure repeat goes only to the part whose instrument the staff plays there.
-        if (!context->isCurrentPartAt(staffCmper, musxMeasure->getCmper())) {
-            return 0;
-        }
-        const auto musxStaff =
-            others::StaffComposite::createCurrent(context->document, musxMeasure->getRequestedPartId(), staffCmper, musxMeasure->getCmper(), 0);
-        const int staffSpan = musxStaff ? calcRepeatSpan(musxStaff->altNotation) : 0;
-        if (partSpan && partSpan.value() != staffSpan) {
-            context->logMessage(LogMsg() << mnxPartDisplayName(context, part) << " has a measure repeat in measure " << musxMeasure->getCmper()
-                                         << " that does not apply to every staff of the part;"
-                                            " MNX has no per-staff measure repeat, so it is not exported.",
-                MessageSeverity::Verbose);
-            return 0;
-        }
-        partSpan = staffSpan;
-    }
-    return partSpan.value_or(0);
-}
-
-/// @brief Exports Finale's one- and two-bar repeat alternate notation as MNX measure repeats.
-///
-/// A measure repeat occupies the `number` measures beginning with the one that declares it, and
-/// repeats the `number` measures before that, so only the first measure of a group carries the
-/// marking. Finale instead flags every measure the notation covers, and when a two-bar region spans
-/// an odd number of measures its last group still occupies two measures, the second of which falls
-/// outside the region and carries no flag. Pairing therefore advances from the first flagged measure
-/// of a region rather than following the flags measure by measure.
-///
-/// Sequence content is left in place. The measure repeat object permits a marking and notation in
-/// the same bar, and Finale's alternate notation likewise hides the content without removing it.
-static void createMeasureRepeats(const MnxMusxMappingPtr& context, mnxdom::Part& part, mnxdom::Array<mnxdom::part::Measure>& mnxMeasures,
-    const MusxInstanceList<others::Measure>& musxMeasures)
-{
-    // Measure repeats are a property of the part rather than of any one measure and staff, so the
-    // current measure and staff no longer apply to messages logged from here.
-    context->current.clear();
-    const size_t measureCount = musxMeasures.size();
-    for (size_t index = 0; index < measureCount;) {
-        const int span = calcPartRepeatSpan(context, part, musxMeasures[index]);
-        if (span <= 0) {
-            index++;
+        if (!context->isCurrentPartAt(staffCmper, repeat.startMeasure)) {
             continue;
+        }
+        const auto logRepeat = [&](MeasCmper measureId, int length, const std::string& outcome) {
+            context->logMessage(LogMsg() << "Staff " << staffCmper << " of " << mnxPartDisplayName(context, part) << " has a " << length
+                                         << "-bar repeat in measure " << measureId << " " << outcome,
+                MessageSeverity::Info);
+        };
+        // MNX allows only the first measure of a group to declare a repeat, so a different repeat
+        // inside the group is lost.
+        if (repeat.conflictingLength != 0) {
+            logRepeat(MeasCmper(repeat.startMeasure + 1), repeat.conflictingLength,
+                "that falls inside the " + std::to_string(repeat.length) + "-bar repeat beginning in measure " + std::to_string(repeat.startMeasure)
+                    + "; it is not exported.");
         }
         // Skip repeats that would reach back before the first measure or past the last one. Both are
         // semantic violations in MNX, and neither can be represented by a shorter repeat.
-        const bool reachesBackTooFar = static_cast<size_t>(span) > index;
-        const bool extendsPastEnd = index + static_cast<size_t>(span) > measureCount;
-        if (reachesBackTooFar || extendsPastEnd) {
-            context->logMessage(LogMsg() << mnxPartDisplayName(context, part) << " has a " << span << "-bar repeat in measure "
-                                         << musxMeasures[index]->getCmper() << " that would "
-                                         << (reachesBackTooFar ? "reach back before the first measure" : "extend past the last measure")
-                                         << "; it is not exported.",
-                MessageSeverity::Warning);
-        } else {
-            auto mnxRepeat = mnxMeasures.at(index).ensure_measureRepeat(span);
-            // A counter belongs to the repeat, so only one found on the measure that declares the
-            // repeat can be attached. Counters on the measures a group covers are reported below.
-            if (const auto counter = context->measureRepeatCounts.extract(musxMeasures[index]->getCmper())) {
-                auto mnxCounter = mnxRepeat.ensure_counter(counter.mapped().count);
-                mnxCounter.set_or_clear_placement(counter.mapped().placement);
-            }
+        if (repeat.reachesBeforeStart() || repeat.extendsPastEnd) {
+            logRepeat(repeat.startMeasure, repeat.length,
+                std::string("that would ") + (repeat.reachesBeforeStart() ? "reach back before the first measure" : "extend past the last measure")
+                    + "; it is not exported.");
+            continue;
         }
-        // Finale flags every measure a repeat region covers, so a covered measure repeating the same
-        // number of bars is the continuation of this group and needs no comment. A covered measure
-        // asking for a different number of bars is a conflict, and MNX can only keep one of them,
-        // because it allows only the first measure of a group to declare a repeat.
-        for (size_t covered = index + 1; covered < index + static_cast<size_t>(span) && covered < measureCount; covered++) {
-            const int coveredSpan = calcPartRepeatSpan(context, part, musxMeasures[covered]);
-            if (coveredSpan > 0 && coveredSpan != span) {
-                context->logMessage(LogMsg() << mnxPartDisplayName(context, part) << " has a " << coveredSpan << "-bar repeat in measure "
-                                             << musxMeasures[covered]->getCmper() << " that falls inside the " << span
-                                             << "-bar repeat beginning in measure " << musxMeasures[index]->getCmper()
-                                             << "; only the repeat that begins the group is exported.",
-                    MessageSeverity::Warning);
-            }
+        context->measureRepeats[{repeat.startMeasure, repeat.length}].push_back(staffCmper);
+    }
+}
+
+/// @brief Writes the part's measure repeats, and forgets those that MNX cannot express.
+///
+/// A measure repeat occupies the `number` measures beginning with the one that declares it, and
+/// repeats the `number` measures before that, so only the first measure of a group carries the
+/// marking.
+///
+/// This must come before the notes and expressions are exported. The notes a repeat sign replaces are omitted
+/// only in the measures of a measure repeat that is written, and a repeat counter is attached to one.
+static void createMeasureRepeats(const MnxMusxMappingPtr& context, const mnxdom::Part& part, mnxdom::Array<mnxdom::part::Measure>& mnxMeasures)
+{
+    std::erase_if(context->measureRepeats, [&](const auto& measureRepeat) {
+        const auto& [position, staves] = measureRepeat;
+        const auto& [startMeasure, length] = position;
+        /// @todo Write the staves of every measure repeat if MNX gains a property for them.
+        if (staves.size() != context->currPartStaves.size()) {
+            context->logMessage(LogMsg() << mnxPartDisplayName(context, part) << " has a " << length << "-bar repeat in measure " << startMeasure
+                                         << " that does not apply to every staff of the part;"
+                                            " MNX has no per-staff measure repeat, so it is not exported.",
+                MessageSeverity::Verbose);
+            return true;
         }
-        index += static_cast<size_t>(span);
-    }
-    // Whatever is left counts a repeat that was not exported, or a measure that a repeat covers
-    // rather than declares. MNX has nowhere to put either, and the count is no longer available to
-    // the expression export that would otherwise have carried its text.
-    for (const auto& [measureId, counter] : context->measureRepeatCounts) {
-        context->logMessage(LogMsg() << mnxPartDisplayName(context, part) << " has measure repeat counter " << counter.count << " in measure "
-                                     << measureId
-                                     << ", which does not begin an exported measure repeat;"
-                                        " the counter is not exported.",
-            MessageSeverity::Warning);
-    }
-    context->measureRepeatCounts.clear();
+        mnxMeasures.at(size_t(startMeasure - 1)).ensure_measureRepeat(length);
+        return false;
+    });
 }
 
 /// @brief Exports, in one walk of each staff's state changes, the settings MNX carries for a staff: its staff configs
-/// and the tuning of the part's tablature strings.
+/// and the tuning of the part's tablature strings. The walk also collects the staff's measure repeats.
 ///
 /// Each staff config is a complete description of the staff, so every exported setting is written even when only one
 /// of them changed.
@@ -515,6 +501,12 @@ static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnx
             stringConfigTunings[change.point] = tuning;
         };
 
+        std::vector<classify::MeasureRepeat> measureRepeats;
+        auto alternateNotation = baseline.alternateNotation;
+        MusicPoint alternateNotationStart;
+        const auto endAlternateNotation = [&](const MusicPoint& end) {
+            assignAlternateNotation(context, measureRepeats, alternateNotation, alternateNotationStart, end, staffCmper, staffGaps);
+        };
         classify::iterateStaffStateChanges(context->document, SCORE_PARTID, staffCmper, baseline, [&](const classify::StaffStateChange& change) {
             // A staff config goes only to the part whose instrument the staff plays there.
             if (change.current.numberOfLines != change.previous.numberOfLines && context->isCurrentPartAt(staffCmper, change.point.measureId)) {
@@ -522,6 +514,11 @@ static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnx
             }
             if (change.current.tablature != change.previous.tablature) {
                 processTablature(change);
+            }
+            if (change.current.alternateNotation != change.previous.alternateNotation) {
+                endAlternateNotation(change.point);
+                alternateNotation = change.current.alternateNotation;
+                alternateNotationStart = change.point;
             }
             if (auto* gaps = staffGaps) {
                 auto lost = calcLostStaffStateMembers(change.previous, change.current, /*layoutMembers*/ false);
@@ -535,6 +532,8 @@ static void processStaffStateChanges(const MnxMusxMappingPtr& context, const mnx
             }
             return true;
         });
+        endAlternateNotation(MusicPoint(MeasCmper(mnxMeasures.size() + 1), Fraction{}));
+        addStaffMeasureRepeats(context, part, staffCmper, measureRepeats);
         // A string config that takes effect while this staff is tablature must match it too, even where this staff
         // does not change.
         if (hasTablature && staffCmper != *tuningStaff) {
@@ -577,6 +576,7 @@ static void createMeasures(const MnxMusxMappingPtr& context, mnxdom::Part& part)
     }
     // Staff state comes first, because notes carry strings only on the staves the string configs describe.
     processStaffStateChanges(context, part, mnxMeasures);
+    createMeasureRepeats(context, part, mnxMeasures);
     size_t measureIndex = 0;
     for (const auto& musxMeasure : musxMeasures) {
         auto mnxMeasure = mnxMeasures.at(measureIndex++);
@@ -609,7 +609,6 @@ static void createMeasures(const MnxMusxMappingPtr& context, mnxdom::Part& part)
             processSmartShapes(context, musxMeasure, mnxMeasure, staffNumber);
         }
     }
-    createMeasureRepeats(context, part, mnxMeasures, musxMeasures);
     context->clearCounts();
 }
 
