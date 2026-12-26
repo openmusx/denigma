@@ -175,9 +175,25 @@ struct AlternateNotationGap
     std::optional<GapAnchor> end;
 };
 
+/// @struct PageFormatGap
+/// @brief The size, margins and scaling of a page the target wrote without them.
+struct PageFormatGap
+{
+    /// @brief The source page. Never null.
+    musx::dom::MusxInstance<musx::dom::others::Page> page;
+};
+
+/// @struct SystemFormatGap
+/// @brief The horizontal margins and staff size of a system the target wrote without them.
+struct SystemFormatGap
+{
+    /// @brief The source system. Never null.
+    musx::dom::MusxInstance<musx::dom::others::StaffSystem> system;
+};
+
 using GapPayload = std::variant<ChordSymbolClassification, NoteheadClassification, ExpressionGap, FormattedText, PlaybackOnly, SmartShapeGap,
     TextFormatting, TextInsert, MeasureTextClassification, PageTextGap, ArticulationClassification, staff_state::Tablature, ClefClassification,
-    StaffStateGap, AlternateNotationGap>;
+    StaffStateGap, AlternateNotationGap, PageFormatGap, SystemFormatGap>;
 
 /// @struct Gap
 /// @brief One classified feature omitted, in whole or in part, from a conversion target.

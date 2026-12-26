@@ -192,6 +192,12 @@ json gapJson(const classify::Gap& gap, gap_report::ReportTables& tables)
             } else if constexpr (std::is_same_v<Payload, classify::ClefClassification>) {
                 result["type"] = "clef";
                 result["clef"] = gap_report::clefJson(payload);
+            } else if constexpr (std::is_same_v<Payload, classify::PageFormatGap>) {
+                result["type"] = "page-format";
+                result["pageFormat"] = gap_report::pageFormatJson(*payload.page);
+            } else if constexpr (std::is_same_v<Payload, classify::SystemFormatGap>) {
+                result["type"] = "system-format";
+                result["systemFormat"] = gap_report::systemFormatJson(*payload.system);
             } else if constexpr (std::is_same_v<Payload, classify::PageTextGap>) {
                 result["type"] = "page-text";
                 result["pageText"] = gap_report::pageTextJson(payload.classification, tables.fonts);
@@ -223,6 +229,7 @@ std::string serializeGapReport(const classify::GapCollector& collector, const Ga
     json result{
         {"schemaVersion", GAP_REPORT_SCHEMA_VERSION},
         {"producer", {{"name", producer.name}, {"version", producer.version}, {"commit", producer.commit}}},
+        {"textReference", {{"unit", "evpu"}, {"staffSpace", musx::dom::EVPU_PER_SPACE}}},
         {"gaps", std::move(gaps)},
     };
     if (leadingBlankPageSlots != 0) {

@@ -272,6 +272,8 @@ TEST(GapReport, SerializesTextFormattingAndInsertRanges)
         GapExtent::Partial);
     const auto report = nlohmann::json::parse(denigma::serializeGapReport(collector, {{"denigma", "TEST", "abc123"}, {}}));
     EXPECT_EQ(report["schemaVersion"], denigma::GAP_REPORT_SCHEMA_VERSION);
+    EXPECT_EQ(report["textReference"]["unit"], "evpu");
+    EXPECT_EQ(report["textReference"]["staffSpace"], 24);
     const auto& style = report["gaps"][0];
     EXPECT_EQ(style["type"], "text-formatting");
     EXPECT_EQ(style["formatting"]["sourceText"], "p");

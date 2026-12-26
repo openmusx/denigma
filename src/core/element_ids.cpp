@@ -89,6 +89,11 @@ std::string calcPageId(musx::dom::Cmper linkedPartCmper, musx::dom::PageCmper pa
     return calcScoreId(linkedPartCmper) + ".page" + std::to_string(pageNumber);
 }
 
+std::string calcSystemId(musx::dom::Cmper linkedPartCmper, musx::dom::SystemCmper systemNumber)
+{
+    return calcScoreId(linkedPartCmper) + ".system" + std::to_string(systemNumber);
+}
+
 std::string calcTupletId(const musx::dom::EntryInfoPtr& firstEntryInfo, const musx::dom::MusxInstance<musx::dom::details::TupletDef>& tupletDef)
 {
     return calcEventId(firstEntryInfo) + ".inci" + std::to_string(tupletDef->getInci().value_or(0));

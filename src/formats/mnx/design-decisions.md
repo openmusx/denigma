@@ -164,9 +164,9 @@ to the first instrument's part.
 
 ## Scores and pages
 
-### Every score and page carries a provenance id
+### Every score, page and system carries a provenance id
 
-A score is `score<cmper>` for the linked part it comes from, the full score being linked part 0, and a page is `score<cmper>.page<number>`, using the part's own page number. They are written whether or not a gap report was requested, for the reason every tempo carries one: page-text gaps anchor to them, and an output whose shape depended on whether a report was wanted would make the report describe a different document from the one the user has.
+A score is `score<cmper>` for the linked part it comes from, the full score being linked part 0, a page is `score<cmper>.page<number>`, using the part's own page number, and a system is `score<cmper>.system<number>`, using the part's own system number, which counts through all its pages. They are written whether or not a gap report was requested, for the reason every tempo carries one: the gap report names pages in page-text placements and anchors page and system formats to these ids, and an output whose shape depended on whether a report was wanted would make the report describe a different document from the one the user has.
 
 ## Jumps
 

@@ -72,6 +72,10 @@ std::string calcScoreId(musx::dom::Cmper linkedPartCmper);
 /// where @p pageNumber is the part's own page number, counting from 1.
 std::string calcPageId(musx::dom::Cmper linkedPartCmper, musx::dom::PageCmper pageNumber);
 
+/// @brief Computes a stable id for one system of a linked part's score, as `score<cmper>.system<number>`,
+/// where @p systemNumber is the part's own system number, counting from 1 across all its pages.
+std::string calcSystemId(musx::dom::Cmper linkedPartCmper, musx::dom::SystemCmper systemNumber);
+
 /// @brief Computes a stable id for a tuplet definition from its entry and incidence.
 std::string calcTupletId(const musx::dom::EntryInfoPtr& firstEntryInfo, const musx::dom::MusxInstance<musx::dom::details::TupletDef>& tupletDef);
 

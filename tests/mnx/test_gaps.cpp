@@ -160,7 +160,19 @@ TEST(MnxGapReport, CliWritesReferenceGapReports)
 {
     setupTestDataPaths();
 
-    const auto checkFixture = [](const std::string& fileName) {
+    // Every page and system has a format gap, so the longer fixtures would hold thousands of lines of them. One
+    // fixture compares them, and the others leave them out.
+    const auto withoutFormats = [](nlohmann::json report) {
+        auto kept = nlohmann::json::array();
+        for (const auto& gap : report["gaps"]) {
+            if (gap["type"] != "page-format" && gap["type"] != "system-format") {
+                kept.push_back(gap);
+            }
+        }
+        report["gaps"] = std::move(kept);
+        return report;
+    };
+    const auto checkFixture = [&](const std::string& fileName, bool compareFormats = false) {
         const auto inputPath = getInputPath() / fileName;
         auto outputPath = getOutputPath() / std::filesystem::path(fileName).replace_extension(".mnx");
         ArgList args = {DENIGMA_NAME, "export", pathString(inputPath), "--mnx", pathString(outputPath), "--gap-report", "--force"};
@@ -174,7 +186,7 @@ TEST(MnxGapReport, CliWritesReferenceGapReports)
         auto referencePath = getInputPath() / "reference" / std::filesystem::path(fileName).replace_extension(".mnx.gaps.json");
         nlohmann::json expected;
         openJson(referencePath, expected);
-        EXPECT_EQ(actual, expected);
+        EXPECT_EQ(compareFormats ? actual : withoutFormats(actual), expected);
     };
 
     checkFixture("chords.musx");
@@ -186,7 +198,7 @@ TEST(MnxGapReport, CliWritesReferenceGapReports)
     checkFixture("glissando.musx");
     checkFixture("smartshape_lines.musx");
     checkFixture("measure_text.musx");
-    checkFixture("page_text.musx");
+    checkFixture("page_text.musx", /*compareFormats*/ true);
     checkFixture("tablature.musx");
 }
 
@@ -1553,4 +1565,173 @@ TEST(MnxOttavas, HiddenOttavaOverNoWrittenNotesIsDropped)
     ASSERT_TRUE(staff2Measure.contains("ottavas")) << staff2Measure.dump(4);
     EXPECT_EQ(staff2Measure["ottavas"].size(), 1u) << "only the visible ottava over the cues";
     EXPECT_FALSE(mnx["parts"][0]["measures"][0].contains("ottavas")) << "MNX writes hidden notes as spaces";
+}
+
+namespace {
+
+constexpr double kFormatTolerance = 1e-6;
+
+/// @brief The payload of the one format gap anchored to @p anchor, or an empty object with a test failure.
+nlohmann::json formatPayload(const nlohmann::json& report, const std::string& anchor, const std::string& type, const std::string& key)
+{
+    const auto* gap = findGap(report, anchor, type);
+    EXPECT_NE(gap, nullptr) << anchor;
+    if (!gap) {
+        return nlohmann::json::object();
+    }
+    EXPECT_EQ((*gap)["extent"], "complete");
+    EXPECT_FALSE(gap->contains("staff"));
+    EXPECT_FALSE(gap->contains("position"));
+    EXPECT_EQ((*gap)[key]["unit"], "evpu");
+    return (*gap)[key];
+}
+
+struct ExpectedPageMargins
+{
+    double top;
+    double left;
+    double bottom;
+    double right;
+};
+
+void expectPageFormat(
+    const nlohmann::json& report, const std::string& pageId, double width, double height, const ExpectedPageMargins& margins, double scaling)
+{
+    SCOPED_TRACE(pageId);
+    const auto format = formatPayload(report, pageId, "page-format", "pageFormat");
+    ASSERT_FALSE(format.empty());
+    EXPECT_NEAR(format["width"].get<double>(), width, kFormatTolerance);
+    EXPECT_NEAR(format["height"].get<double>(), height, kFormatTolerance);
+    EXPECT_NEAR(format["margins"]["top"].get<double>(), margins.top, kFormatTolerance);
+    EXPECT_NEAR(format["margins"]["left"].get<double>(), margins.left, kFormatTolerance);
+    EXPECT_NEAR(format["margins"]["bottom"].get<double>(), margins.bottom, kFormatTolerance);
+    EXPECT_NEAR(format["margins"]["right"].get<double>(), margins.right, kFormatTolerance);
+    EXPECT_NEAR(format["scaling"].get<double>(), scaling, kFormatTolerance);
+}
+
+void expectSystemFormat(const nlohmann::json& report, const std::string& systemId, double left, double right, double staffSpace)
+{
+    SCOPED_TRACE(systemId);
+    const auto format = formatPayload(report, systemId, "system-format", "systemFormat");
+    ASSERT_FALSE(format.empty());
+    EXPECT_NEAR(format["margins"]["left"].get<double>(), left, kFormatTolerance);
+    EXPECT_NEAR(format["margins"]["right"].get<double>(), right, kFormatTolerance);
+    EXPECT_NEAR(format["staffSpace"].get<double>(), staffSpace, kFormatTolerance);
+    EXPECT_NEAR(format["scaling"].get<double>(), staffSpace / musx::dom::EVPU_PER_SPACE, kFormatTolerance);
+}
+
+} // namespace
+
+TEST(MnxGapReport, PageFormatWithHoldMargins)
+{
+    setupTestDataPaths();
+    const auto [mnx, report] = convertMusxWithGaps("musicxml/page70-staff82ev.musx");
+
+    // Facing pages: the wider margin changes sides.
+    expectPageFormat(report, "score0.page1", 2448, 3168, {180, 180, 180, 144}, 0.7);
+    expectPageFormat(report, "score0.page2", 2448, 3168, {180, 144, 180, 180}, 0.7);
+    expectSystemFormat(report, "score0.system1", 100.8, 12.6, 14.35);
+    expectSystemFormat(report, "score0.system2", 16.8, 12.6, 14.35);
+}
+
+TEST(MnxGapReport, PageFormatWithoutHoldMargins)
+{
+    setupTestDataPaths();
+    const auto [mnx, report] = convertMusxWithGaps("musicxml/page70nohold-staff82ev.musx");
+
+    expectPageFormat(report, "score0.page1", 1713.6, 2217.6, {126, 100.8, 126, 100.8}, 0.7);
+    expectSystemFormat(report, "score0.system1", 100.8, 0, 14.35);
+
+    // The second page is at 100%.
+    const auto page2 = formatPayload(report, "score0.page2", "page-format", "pageFormat");
+    EXPECT_NEAR(page2["width"].get<double>(), 2448, kFormatTolerance);
+    EXPECT_NEAR(page2["scaling"].get<double>(), 1, kFormatTolerance);
+    const auto systemId = mnx["scores"][0]["pages"][1]["systems"][0]["id"].get<std::string>();
+    const auto system = formatPayload(report, systemId, "system-format", "systemFormat");
+    EXPECT_NEAR(system["staffSpace"].get<double>(), 20.5, kFormatTolerance);
+}
+
+TEST(MnxGapReport, SystemFormatStatesMarginsAndStaffSpace)
+{
+    setupTestDataPaths();
+    const auto held = convertMusxWithGaps("pageDiffThanOpts.musx").report;
+    expectSystemFormat(held, "score0.system1", 576, 0, 20.25);
+    expectSystemFormat(held, "score0.system2", 24, 0, 20.25);
+
+    const auto notHeld = convertEditedMusxWithGaps("pageDiffThanOpts.musx", [](std::string& xml) {
+        const auto start = xml.find("<staffSystemSpec cmper=\"2\"");
+        ASSERT_NE(start, std::string::npos);
+        const std::string flag = "<scaleContentOnly/>";
+        const auto position = xml.find(flag, start);
+        ASSERT_LT(position, xml.find("</staffSystemSpec>", start));
+        xml.erase(position, flag.size());
+    }).report;
+    expectSystemFormat(notHeld, "score0.system1", 576, 0, 20.25);
+    // 2448 - 216 = 2232, and 2232 - 2232 * 27/32 = 348.75.
+    expectSystemFormat(notHeld, "score0.system2", 24, 348.75, 20.25);
+}
+
+TEST(MnxGapReport, SystemStaffSpaceExcludesStaffScaling)
+{
+    setupTestDataPaths();
+    const auto [mnx, report] = convertMusxWithGaps("piano3staff.musx");
+
+    expectSystemFormat(report, "score0.system1", 360, 0, 20.4);
+    const auto* staffGap = findGap(report, "S0-Sys1.s1", "staff-state");
+    ASSERT_NE(staffGap, nullptr);
+    EXPECT_EQ((*staffGap)["staffState"]["staffScaling"], fractionJson(4, 5));
+}
+
+TEST(MnxGapReport, EveryPageAndSystemHasOneFormatGap)
+{
+    setupTestDataPaths();
+    // The first fixture has blank pages, and the second has linked parts.
+    for (const std::string fileName : {"totpages.musx", "piano3staff.musx"}) {
+        SCOPED_TRACE(fileName);
+        const auto [mnx, report] = convertMusxWithGaps(fileName);
+        std::vector<std::string> expected;
+        for (const auto& score : mnx["scores"]) {
+            for (const auto& page : score.value("pages", nlohmann::json::array())) {
+                expected.push_back(page["id"].get<std::string>());
+                for (const auto& system : page["systems"]) {
+                    expected.push_back(system["id"].get<std::string>());
+                }
+            }
+        }
+        std::vector<std::string> actual;
+        for (const auto& gap : report["gaps"]) {
+            if (gap["type"] == "page-format" || gap["type"] == "system-format") {
+                actual.push_back(gap["anchor"].get<std::string>());
+            }
+        }
+        EXPECT_FALSE(expected.empty());
+        EXPECT_EQ(actual, expected);
+    }
+}
+
+TEST(MnxGapReport, UncalculatedLayoutHasNoFormatGaps)
+{
+    setupTestDataPaths();
+    const auto [mnx, report] = convertEditedMusxWithGaps("piano3staff.musx", [](std::string& xml) {
+        const auto start = xml.find("<partDef cmper=\"1\"");
+        ASSERT_NE(start, std::string::npos);
+        const auto end = xml.find("</partDef>", start);
+        ASSERT_NE(end, std::string::npos);
+        xml.insert(end, "<needsRecalc/>");
+        // An uncalculated layout has no measures assigned to its systems.
+        for (auto system = xml.find("<staffSystemSpec "); system != std::string::npos; system = xml.find("<staffSystemSpec ", system + 1)) {
+            const auto tagEnd = xml.find('>', system);
+            if (xml.substr(system, tagEnd - system).find("part=\"1\"") == std::string::npos) {
+                continue;
+            }
+            for (const std::string element : {"startMeas", "endMeas"}) {
+                const auto valueStart = xml.find("<" + element + ">", tagEnd) + element.size() + 2;
+                xml.replace(valueStart, xml.find('<', valueStart) - valueStart, "0");
+            }
+        }
+    });
+    EXPECT_NE(findGap(report, "score0.page1", "page-format"), nullptr);
+    for (const auto& gap : report["gaps"]) {
+        EXPECT_NE(gap.value("anchor", "").rfind("score1.", 0), 0u) << gap.dump();
+    }
 }

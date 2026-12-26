@@ -110,6 +110,26 @@ entry describes the fretboard as Finale stores it: `strings`, `frets`, `fretboar
 `endString`. A `font` entry is a fretboard Finale draws from its fretboard font. It has no structured
 data.
 
+Every MNX page has a `page-format` gap and every MNX system a `system-format` gap, anchored to their
+IDs. They give the page size and margins, the system's left and right margins, and `staffSpace`, the
+distance between staff lines. These lengths are as drawn, in EVPU (288 per inch), with every reduction
+applied. Each gap also gives its `scaling` as a number, 1 being 100%; a system's includes its page's.
+A staff reduced within its system has a `staff-state` gap with its `staffScaling`.
+
+Font sizes in the report are in points before any reduction, for the staff space that the report-level
+`textReference` states: 24 EVPU, or 6 points. How to convert one depends on whether the consumer scales
+text with the staff itself. In this table, *ratio* is the consumer's own unreduced staff space divided by
+the `textReference` staff space, and `staffScaling` is 1 for a staff without that gap.
+
+| Text | Size as drawn | Size for a consumer that scales text with the staff |
+| --- | --- | --- |
+| On a staff or measure | `size` × system `scaling` × `staffScaling` | `size` × ratio |
+| On a page | `size` × page `scaling` | `size` × ratio × page `scaling` / system `scaling` |
+| Any font marked `absolute` | `size` | `size` × ratio / (system `scaling` × `staffScaling`) |
+
+The last column assumes that the consumer applies the system's reduction to page text too, with a
+`staffScaling` of 1. A consumer that stores text sizes in staff spaces uses 1 / 6 as the ratio.
+
 Serialized reports use these compatibility rules:
 
 - Consumers should dispatch on `type` and ignore unknown fields and gap types.
