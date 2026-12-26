@@ -40,6 +40,8 @@
 #include "musicxml_test.h"
 #include "test_utils.h"
 
+using denigma::test::musicxml::convertEditedMusicXmlFixture;
+
 TEST(ConverterApi, EnigmaXmlToMusicXmlWritesToStream)
 {
     setupTestDataPaths();
@@ -600,36 +602,6 @@ TEST(ConverterApi, MusicXmlWrittenOverridePreservesSoundingPitch)
         EXPECT_EQ(semitones(writtenNotes[index].node()) - 5, semitones(concertNotes[index].node()));
     }
 }
-
-namespace {
-
-std::string convertEditedMusicXmlFixture(const std::filesystem::path& fixture, const std::function<void(pugi::xml_document&)>& edit)
-{
-    denigma::DenigmaContext context(DENIGMA_NAME);
-    context.inputFilePath = getInputPath() / fixture;
-    pugi::xml_document source;
-    if (fixture.extension() == ".enigmaxml") {
-        std::vector<char> input;
-        readFile(context.inputFilePath, input);
-        EXPECT_TRUE(source.load_buffer(input.data(), input.size()));
-    } else {
-        const auto input = denigma::formats::enigmaxml::detail::extractMusxInputData(context.inputFilePath, context);
-        EXPECT_TRUE(source.load_buffer(input.primaryBuffer.data(), input.primaryBuffer.size()));
-    }
-    edit(source);
-    std::ostringstream stream;
-    source.save(stream);
-    const auto xml = stream.str();
-    std::string output;
-    const auto result = denigma::formats::musicxml::EnigmaXmlToMusicXmlMultiOutputConverter{}.convert(
-        std::as_bytes(std::span(xml)),
-        [&](std::string_view, std::span<const std::byte> bytes) { output.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size()); },
-        denigma::formats::musicxml::Options{});
-    EXPECT_FALSE(result.hasError());
-    return output;
-}
-
-} // namespace
 
 TEST(MusicXmlMetadata, CreditsPreserveVisibleFontRuns)
 {

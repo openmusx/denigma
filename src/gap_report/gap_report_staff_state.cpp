@@ -36,6 +36,21 @@ std::string_view staffVisibilityName(musx::dom::StaffVisibility visibility)
     return "unknown";
 }
 
+std::string_view staffAlternateNotationName(musx::dom::others::Staff::AlternateNotation style)
+{
+    using AlternateNotation = musx::dom::others::Staff::AlternateNotation;
+    switch (style) {
+    case AlternateNotation::Normal: return "normal";
+    case AlternateNotation::SlashBeats: return "slash-beats";
+    case AlternateNotation::Rhythmic: return "rhythmic";
+    case AlternateNotation::OneBarRepeat: return "one-bar-repeat";
+    case AlternateNotation::TwoBarRepeat: return "two-bar-repeat";
+    case AlternateNotation::BlankWithRests: return "blank-with-rests";
+    case AlternateNotation::Blank: return "blank";
+    }
+    return "unknown";
+}
+
 } // namespace
 
 json staffStateJson(const classify::StaffStateGap& gap)
@@ -59,6 +74,16 @@ json staffStateJson(const classify::StaffStateGap& gap)
         }
     }
     return result;
+}
+
+json alternateNotationJson(const classify::staff_state::AlternateNotation& notation)
+{
+    return {
+        {"style", staffAlternateNotationName(notation.style)},
+        {"layer", notation.layer + 1},
+        {"hideOtherNotes", notation.hideOtherNotes},
+        {"slashDots", notation.slashDots},
+    };
 }
 
 } // namespace gap_report

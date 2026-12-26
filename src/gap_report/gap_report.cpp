@@ -183,6 +183,12 @@ json gapJson(const classify::Gap& gap, gap_report::ReportTables& tables)
                 if (payload.from) {
                     result["staffState"]["from"] = anchorJson(*payload.from);
                 }
+            } else if constexpr (std::is_same_v<Payload, classify::AlternateNotationGap>) {
+                result["type"] = "alternate-notation";
+                result["alternateNotation"] = gap_report::alternateNotationJson(payload.notation);
+                if (payload.end) {
+                    result["alternateNotation"]["end"] = anchorJson(*payload.end);
+                }
             } else if constexpr (std::is_same_v<Payload, classify::ClefClassification>) {
                 result["type"] = "clef";
                 result["clef"] = gap_report::clefJson(payload);

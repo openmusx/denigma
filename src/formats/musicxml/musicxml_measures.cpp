@@ -43,7 +43,9 @@
 #include "mx/api/InstrumentChangeData.h"
 #include "mx/api/KeyData.h"
 #include "mx/api/MeasureData.h"
+#include "mx/api/MeasureRepeatData.h"
 #include "mx/api/PartData.h"
+#include "mx/api/SlashNotation.h"
 #include "mx/api/SoundData.h"
 #include "mx/api/StaffData.h"
 
@@ -824,6 +826,113 @@ static void assignStaffVisibility(mx::api::StaffDetailsData& staffDetails, Staff
     }
 }
 
+/// @brief Returns the keys in @p staff's voices of those among @p visibleVoices that were exported.
+///
+/// A visible voice is not exported when it is a cue that the requested part does not show.
+std::vector<int> musicXmlVoiceKeysForVisibleVoices(
+    const mx::api::StaffData& staff, const std::vector<classify::staff_state::VisibleVoice>& visibleVoices, size_t staffIndex)
+{
+    std::vector<int> result;
+    for (const auto& [layer, voice] : visibleVoices) {
+        const int voiceKey = musicXmlVoiceNumber(staffIndex, layer, voice) - 1;
+        const auto voiceIt = staff.voices.find(voiceKey);
+        if (voiceIt != staff.voices.end() && !voiceIt->second.notes.empty()) {
+            result.push_back(voiceKey);
+        }
+    }
+    return result;
+}
+
+/// @brief Writes the one- and two-bar repeat signs of a staff, except where they would hide notes that Finale shows.
+/// (See design-decisions.md.)
+void assignMeasureRepeats(const MusicXmlMusxMapping& context, mx::api::PartData& part, const std::vector<classify::MeasureRepeat>& repeats,
+    StaffCmper staffId, size_t staffIndex)
+{
+    const auto logRepeat = [&](MeasCmper measureId, int length, const std::string& outcome) {
+        context.logMessage(LogMsg() << "Staff " << staffId << " has a " << length << "-bar repeat in measure " << measureId << " " << outcome,
+            MessageSeverity::Info);
+    };
+    for (const auto& repeat : repeats) {
+        if (repeat.reachesBeforeStart()) {
+            logRepeat(repeat.startMeasure, repeat.length, "that would reach back before the first measure; it is not exported.");
+        } else if (repeat.extendsPastEnd) {
+            logRepeat(repeat.startMeasure, repeat.length, "that would extend past the last measure; it is not exported.");
+        } else if (repeat.showsOtherLayers) {
+            logRepeat(
+                repeat.startMeasure, repeat.length, "that leaves the notes of other layers visible; its notes are exported without the repeat sign.");
+        } else {
+            for (int offset = 0; offset < repeat.length; ++offset) {
+                auto& staff = part.measures[size_t(repeat.startMeasure - 1 + offset)].staves[staffIndex];
+                staff.measureRepeat.emplace().measures = repeat.length;
+                // A two-bar repeat sign can cover a measure that has slashes of its own.
+                staff.slashNotation.clear();
+            }
+        }
+        if (repeat.conflictingLength != 0) {
+            logRepeat(MeasCmper(repeat.startMeasure + 1), repeat.conflictingLength,
+                "that falls inside the " + std::to_string(repeat.length) + "-bar repeat beginning in measure " + std::to_string(repeat.startMeasure)
+                    + "; it is not exported.");
+        }
+    }
+}
+
+/// @brief Writes a stretch of a staff's slashes or rhythmic notation as measure styles.
+/// @param start Where @p notation takes effect.
+/// @param end Where the staff's next notation takes effect, or the start of the measure after the last.
+void assignSlashNotation(const MusicXmlMusxMapping& context, mx::api::PartData& part, const MusxInstanceList<others::Measure>& musxMeasures,
+    const classify::staff_state::AlternateNotation& notation, const MusicPoint& start, const MusicPoint& end, StaffCmper staffId, size_t staffIndex)
+{
+    const bool isRhythmic = notation.style == others::Staff::AlternateNotation::Rhythmic;
+    for (MusicPoint point = start; point < end; point = MusicPoint(MeasCmper(point.measureId + 1), Fraction{})) {
+        const auto measureIndex = size_t(point.measureId - 1);
+        auto& staff = part.measures[measureIndex].staves[staffIndex];
+        const auto calcTick = [&](const Fraction& position) {
+            return position ? context.timing.calcNearestMusicXmlDivisionsForStaff(musxMeasures[measureIndex], staffId, position) : 0;
+        };
+        mx::api::SlashData slash;
+        slash.useStems = isRhythmic ? mx::api::Bool::yes : mx::api::Bool::no;
+        mx::api::SlashNotationChoice choice{slash};
+        choice.tickTimePosition = calcTick(point.position);
+        if (point.measureId == end.measureId) {
+            choice.stopTickTimePosition = calcTick(end.position);
+            if (*choice.stopTickTimePosition <= choice.tickTimePosition) {
+                continue;
+            }
+        }
+        if (!isRhythmic && notation.slashDots) {
+            choice.useDots = mx::api::Bool::yes;
+        }
+        choice.exceptVoices = musicXmlVoiceKeysForVisibleVoices(
+            staff, classify::calcVisibleVoices(context.document, context.forPartId, staffId, point.measureId, notation), staffIndex);
+        staff.slashNotation.push_back(std::move(choice));
+    }
+}
+
+/// @brief Writes a stretch of a staff's alternate notation as measure styles, except for repeat signs.
+/// @param measureRepeats Receives the repeat signs. assignMeasureRepeats writes them once all of the staff's are known.
+/// @param start Where @p notation takes effect.
+/// @param end Where the staff's next notation takes effect, or the start of the measure after the last.
+void assignAlternateNotation(const MusicXmlMusxMapping& context, mx::api::PartData& part, const MusxInstanceList<others::Measure>& musxMeasures,
+    std::vector<classify::MeasureRepeat>& measureRepeats, const classify::staff_state::AlternateNotation& notation, const MusicPoint& start,
+    const MusicPoint& end, StaffCmper staffId, size_t staffIndex)
+{
+    switch (notation.style) {
+    case others::Staff::AlternateNotation::SlashBeats:
+    case others::Staff::AlternateNotation::Rhythmic:
+        assignSlashNotation(context, part, musxMeasures, notation, start, end, staffId, staffIndex);
+        break;
+    case others::Staff::AlternateNotation::OneBarRepeat:
+    case others::Staff::AlternateNotation::TwoBarRepeat:
+        classify::appendMeasureRepeats(measureRepeats, notation, start, end, context.document, context.forPartId, staffId);
+        break;
+    case others::Staff::AlternateNotation::Normal:
+    case others::Staff::AlternateNotation::Blank:
+    case others::Staff::AlternateNotation::BlankWithRests:
+        // MusicXML has no measure style for these.
+        break;
+    }
+}
+
 void assignStaffAttributes(MusicXmlMusxMapping& context, mx::api::PartData& part, const MusxInstanceList<others::Measure>& musxMeasures,
     const std::vector<StaffCmper>& staves)
 {
@@ -872,7 +981,18 @@ void assignStaffAttributes(MusicXmlMusxMapping& context, mx::api::PartData& part
         };
         classify::StaffState written;
         MusicXmlStaffLines writtenLines;
+        std::vector<classify::MeasureRepeat> measureRepeats;
+        auto alternateNotation = written.alternateNotation;
+        MusicPoint alternateNotationStart;
+        const auto endAlternateNotation = [&](const MusicPoint& end) {
+            assignAlternateNotation(context, part, musxMeasures, measureRepeats, alternateNotation, alternateNotationStart, end, staffId, staffIndex);
+        };
         classify::iterateStaffStateChanges(context.document, context.forPartId, staffId, {}, [&](const classify::StaffStateChange& change) {
+            if (change.current.alternateNotation != change.previous.alternateNotation) {
+                endAlternateNotation(change.point);
+                alternateNotation = change.current.alternateNotation;
+                alternateNotationStart = change.point;
+            }
             const bool transpositionChanged = change.current.transposition != change.previous.transposition;
             // The part's names are those of its top staff, and they apply to the whole part.
             const bool namesChanged = staffIndex == 0
@@ -940,6 +1060,8 @@ void assignStaffAttributes(MusicXmlMusxMapping& context, mx::api::PartData& part
             writtenLines = lines;
             return true;
         });
+        endAlternateNotation(MusicPoint(MeasCmper(musxMeasures.size() + 1), Fraction{}));
+        assignMeasureRepeats(context, part, measureRepeats, staffId, staffIndex);
     }
 }
 
@@ -1154,8 +1276,6 @@ void createMeasuresForPart(MusicXmlMusxMapping& context, mx::api::PartData& part
                 }
             }
         }
-        /// @todo Export effective staff alternate-notation starts/stops here once mx::api exposes
-        /// staff-scoped measure styles for measure repeats and slash notation.
         addMeasureNumber(context, measure, musxMeasure, stavesIt->second, scoreStaves);
         assignKeySignatures(context, measure, musxMeasure, stavesIt->second, prevKeyData);
         assignTimeSignature(context, measure, musxMeasure, stavesIt->second, prevTimeSigs);

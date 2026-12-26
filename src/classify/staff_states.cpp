@@ -83,6 +83,10 @@ public:
         if (staff->notationStyle == others::Staff::NotationStyle::Tablature) {
             state.tablature = staff_state::Tablature{staff->getFretInstrument(), staff->capoPos, staff->useTabLetters};
         }
+        state.alternateNotation = {};
+        if (staff->altNotation != others::Staff::AlternateNotation::Normal) {
+            state.alternateNotation = {staff->altNotation, staff->altLayer, staff->altHideOtherNotes, staff->altSlashDots};
+        }
         state.visibility = staff->calcVisibility();
         state.staffScaling = Fraction{1};
         if (m_systems) {
@@ -99,6 +103,18 @@ private:
     std::optional<MusxInstanceList<others::StaffSystem>> m_systems;
     MeasCmper m_lastMeasure{};
 };
+
+/// Returns the number of measures in the repeat sign @p notation draws, or 0 if it draws none.
+int calcMeasureRepeatLength(const staff_state::AlternateNotation& notation)
+{
+    constexpr int oneBarRepeatLength = 1;
+    constexpr int twoBarRepeatLength = 2;
+    switch (notation.style) {
+    case others::Staff::AlternateNotation::OneBarRepeat: return oneBarRepeatLength;
+    case others::Staff::AlternateNotation::TwoBarRepeat: return twoBarRepeatLength;
+    default: return 0;
+    }
+}
 
 } // namespace
 
@@ -202,6 +218,68 @@ bool calcKeyPrefersFlats(const MusxInstance<others::Measure>& measure, StaffCmpe
 {
     const auto key = measure->createKeySignature(staffId);
     return key && key->isLinear() && key->getAlteration(KeySignature::KeyContext::Concert) < 0;
+}
+
+std::vector<staff_state::VisibleVoice> calcVisibleVoices(
+    const DocumentPtr& document, Cmper partId, StaffCmper staffId, MeasCmper measureId, const staff_state::AlternateNotation& notation)
+{
+    std::vector<staff_state::VisibleVoice> result;
+    if (notation.hideOtherNotes) {
+        return result;
+    }
+    const details::GFrameHoldContext staffMeasureContext(document, partId, staffId, measureId);
+    if (!staffMeasureContext) {
+        return result;
+    }
+    for (const auto& [layer, numVoice2Entries] : staffMeasureContext.calcVoices()) {
+        if (layer == notation.layer) {
+            continue;
+        }
+        const auto entryFrame = staffMeasureContext.createEntryFrame(layer);
+        if (!entryFrame) {
+            continue;
+        }
+        const int maxVoice = numVoice2Entries ? 2 : 1;
+        for (int voice = 1; voice <= maxVoice; ++voice) {
+            for (auto entryIt = entryFrame->getFirstInterpretedIterator(voice); entryIt; entryIt = entryIt.getNext()) {
+                if (!entryIt.getEntryInfo()->getEntry()->isHidden) {
+                    result.push_back({layer, voice});
+                    break;
+                }
+            }
+        }
+    }
+    return result;
+}
+
+void appendMeasureRepeats(std::vector<MeasureRepeat>& repeats, const staff_state::AlternateNotation& notation, const MusicPoint& start,
+    const MusicPoint& end, const DocumentPtr& document, Cmper partId, StaffCmper staffId)
+{
+    const int length = calcMeasureRepeatLength(notation);
+    if (length == 0) {
+        return;
+    }
+
+    const auto documentEnd = static_cast<MeasCmper>(document->getOthers()->getArray<others::Measure>(partId).size());
+    int startMeasure = start.measureId;
+    if (!repeats.empty() && repeats.back().startMeasure + repeats.back().length > startMeasure) {
+        auto& overlapping = repeats.back();
+        if (overlapping.length != length) {
+            overlapping.conflictingLength = length;
+        }
+        startMeasure = overlapping.startMeasure + overlapping.length;
+    }
+    for (; startMeasure < end.measureId; startMeasure += length) {
+        auto& repeat = repeats.emplace_back();
+        repeat.startMeasure = static_cast<MeasCmper>(startMeasure);
+        repeat.length = length;
+        repeat.extendsPastEnd = startMeasure + length - 1 > documentEnd;
+        for (int measureId = startMeasure; measureId < startMeasure + length && measureId <= documentEnd; ++measureId) {
+            if (!calcVisibleVoices(document, partId, staffId, static_cast<MeasCmper>(measureId), notation).empty()) {
+                repeat.showsOtherLayers = true;
+            }
+        }
+    }
 }
 
 } // namespace classify

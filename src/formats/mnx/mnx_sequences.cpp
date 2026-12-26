@@ -796,11 +796,7 @@ static void createEntrySequences(const MnxMusxMappingPtr& context, mnxdom::part:
         if (context->current.cuePlan.isCueLayer(layer)) {
             continue;
         }
-        // Finale's alternate notation draws something else in place of these entries, so exporting them
-        // would duplicate music that the source does not show.
-        /// @todo Measure repeats are exported in place of the omitted entries, and blank notation shows
-        /// nothing, but slash notation has no MNX representation, so those measures lose their music
-        /// entirely. Export the slashes here if MNX gains a way to encode them.
+        // Finale draws a repeat sign in place of these entries, or nothing, and so does the export.
         if (context->current.layersHiddenByAltNotation.contains(layer)) {
             continue;
         }

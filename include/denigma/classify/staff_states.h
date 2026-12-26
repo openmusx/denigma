@@ -76,6 +76,34 @@ struct Tablature
     std::vector<music_theory::Pitch> calcStringPitches(bool includeCapo, bool preferFlats) const;
 };
 
+/// @struct AlternateNotation
+/// @brief What Finale draws in place of a staff's ordinary notation, and the layers it applies to.
+struct AlternateNotation
+{
+    /// The notation drawn. The other members keep their defaults when it is `Normal`.
+    musx::dom::others::Staff::AlternateNotation style{};
+    /// The layer the notation is drawn for.
+    musx::dom::LayerIndex layer{};
+    /// Whether the notes of every layer other than #layer are hidden.
+    bool hideOtherNotes{};
+    /// Whether slashes on beats show dots in compound meters.
+    bool slashDots{};
+
+    bool operator==(const AlternateNotation&) const = default;
+};
+
+/// @struct VisibleVoice
+/// @brief A voice that stays in ordinary notation on a staff with alternate notation.
+struct VisibleVoice
+{
+    /// The layer the voice is in.
+    musx::dom::LayerIndex layer{};
+    /// 1 for the layer's v1 entries, 2 for its v2 entries.
+    int voice{1};
+
+    bool operator==(const VisibleVoice&) const = default;
+};
+
 } // namespace staff_state
 
 /// @struct StaffState
@@ -106,6 +134,8 @@ struct StaffState
     bool showNames{true};
     /// Tablature settings, present when the staff is drawn as tablature.
     std::optional<staff_state::Tablature> tablature;
+    /// Alternate notation in effect.
+    staff_state::AlternateNotation alternateNotation;
     /// How Force Hide Staff shows or hides the staff in the part, as `others::Staff::calcVisibility` reports.
     musx::dom::StaffVisibility visibility{musx::dom::StaffVisibility::Show};
 
@@ -154,6 +184,57 @@ StaffState calcStaffState(
 /// @throws std::invalid_argument if @p partId has no staff @p staffId.
 bool iterateStaffStateChanges(const musx::dom::DocumentPtr& document, musx::dom::Cmper partId, musx::dom::StaffCmper staffId,
     const StaffState& baseline, const std::function<bool(const StaffStateChange&)>& callback);
+
+/// @struct MeasureRepeat
+/// @brief A one- or two-bar repeat sign on one staff.
+struct MeasureRepeat
+{
+    /// The first measure the sign covers.
+    musx::dom::MeasCmper startMeasure{};
+    /// The number of measures the sign covers: 1 or 2. The sign repeats the same number of measures from just before it.
+    int length{};
+    /// Whether another layer shows entries in a measure the sign covers. The sign replaces only one layer unless the
+    /// staff hides the others.
+    bool showsOtherLayers{};
+    /// Nonzero when a staff style with a different repeat sign begins in the second measure of this two-bar sign. The
+    /// value is the length of that other sign, which is not reported for the measure they share.
+    int conflictingLength{};
+    /// Whether the sign covers measures past the end of the document.
+    bool extendsPastEnd{};
+
+    /// Returns true if fewer than #length measures come before the sign, so there is not enough music for it to repeat.
+    /// For example, a two-bar sign in measure 2 has only measure 1 before it.
+    bool reachesBeforeStart() const { return startMeasure <= length; }
+};
+
+/// @brief Finds the voices that alternate notation leaves in ordinary notation in one measure of a staff.
+/// @param document The source document.
+/// @param partId The part whose view of the staff applies.
+/// @param staffId The staff.
+/// @param measureId The measure.
+/// @param notation The alternate notation in effect. Its style is not consulted.
+/// @return The voices of the layers it does not apply to that have an entry that is not hidden. Empty when the staff
+/// hides those layers.
+std::vector<staff_state::VisibleVoice> calcVisibleVoices(const musx::dom::DocumentPtr& document, musx::dom::Cmper partId,
+    musx::dom::StaffCmper staffId, musx::dom::MeasCmper measureId, const staff_state::AlternateNotation& notation);
+
+/// @brief Adds the one- and two-bar repeat signs of a stretch of a staff's alternate notation to those before it.
+///
+/// Call this for each stretch of the staff's notation, in order. Notation without repeat signs adds nothing.
+///
+/// A two-bar sign covers a pair of measures, counted from the one that contains @p start, so the last pair of an odd
+/// number of measures covers a measure beyond them.
+/// @param repeats The signs of the staff so far, in measure order. No two cover the same measure. They include signs that
+/// reach outside the document.
+/// @param notation The notation in effect.
+/// @param start Where @p notation takes effect.
+/// @param end Where the staff's next notation takes effect, or the start of the measure after the last. No sign begins in
+/// a measure that contains or follows it.
+/// @param document The source document.
+/// @param partId The part whose staff styles apply.
+/// @param staffId The staff.
+void appendMeasureRepeats(std::vector<MeasureRepeat>& repeats, const staff_state::AlternateNotation& notation, const musx::dom::MusicPoint& start,
+    const musx::dom::MusicPoint& end, const musx::dom::DocumentPtr& document, musx::dom::Cmper partId, musx::dom::StaffCmper staffId);
 
 } // namespace classify
 } // namespace denigma

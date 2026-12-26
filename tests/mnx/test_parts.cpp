@@ -20,6 +20,7 @@
  * THE SOFTWARE.
  */
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -28,6 +29,7 @@
 #include <span>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/denigma.h"
@@ -37,6 +39,7 @@
 #include "formats/enigmaxml/enigmaxml.h"
 #include "formats/mnx/mnx.h"
 #include "mnxdom.h"
+#include "pugixml.hpp"
 #include "test_utils.h"
 #include "gtest/gtest.h"
 
@@ -324,16 +327,133 @@ TEST(MnxParts, MeasureRepeats)
     }
 
     // Alternate notation replaces the entries of the layers it hides, so those layers are not
-    // exported. The fixture applies repeat styles both with and without "hide other layers", so a
-    // measure is either emptied entirely or keeps the layers the style leaves alone. Measures 1
-    // through 3 hold no entries in the source at all; only measure 1, which has no alternate
-    // notation, gets a full-measure rest.
-    const std::array<size_t, 14> expectedSequenceCounts = {1, 0, 0, 0, 1, 2, 1, 1, 0, 1, 1, 0, 0, 0};
+    // exported in the measures of an exported repeat. The fixture applies repeat styles both with and
+    // without "hide other layers", so such a measure is either emptied entirely or keeps the layers
+    // the style leaves alone. The repeat in measure 14 is dropped, so its layers are all exported.
+    // Measures 1 through 3 hold no entries in the source at all; only measure 1, which has no
+    // alternate notation, gets a full-measure rest.
+    const std::array<size_t, 14> expectedSequenceCounts = {1, 0, 0, 0, 1, 2, 1, 1, 0, 1, 1, 0, 0, 2};
     for (size_t x = 0; x < expectedSequenceCounts.size(); x++) {
         EXPECT_EQ(measures[x].sequences().size(), expectedSequenceCounts[x]) << "measure " << (x + 1) << " sequence count";
     }
     ASSERT_EQ(measures[0].sequences().size(), 1);
     EXPECT_TRUE(measures[0].sequences()[0].fullMeasure().has_value()) << "measure 1 should be a full-measure rest";
+}
+
+namespace {
+
+/// Exports slurs_2voices.musx, lengthened to eight measures, with two-bar repeats on the given measures of each of its
+/// two staves, which form one part. A staff whose range is {0, 0} has none.
+mnx::Document exportTwoStaffMeasureRepeats(const std::string& outputName, const std::array<std::pair<int, int>, 2>& ranges)
+{
+    constexpr int measureCount = 8;
+    denigma::DenigmaContext context(DENIGMA_NAME);
+    context.inputFilePath = getInputPath() / "slurs_2voices.musx";
+    const auto input = denigma::formats::enigmaxml::detail::extractMusxInputData(context.inputFilePath, context);
+    pugi::xml_document source;
+    EXPECT_TRUE(source.load_buffer(input.primaryBuffer.data(), input.primaryBuffer.size()));
+    auto lastMeasure = source.select_node("//others/measSpec[@cmper='4' and not(@part)]").node();
+    EXPECT_TRUE(lastMeasure);
+    auto others = lastMeasure.parent();
+    for (int measure = 5; measure <= measureCount; ++measure) {
+        lastMeasure = others.insert_copy_after(lastMeasure, lastMeasure);
+        lastMeasure.attribute("cmper").set_value(measure);
+    }
+    std::string stylesXml = "<staffStyle cmper=\"900\"><staffLines>5</staffLines><lineSpace>24</lineSpace><altNotation>twoBarRepeat</altNotation>"
+                            "<altHideOtherNotes/><styleName>Test</styleName><mask><altNotation/></mask></staffStyle>";
+    for (size_t index = 0; index < ranges.size(); ++index) {
+        if (ranges[index].first == 0) {
+            continue;
+        }
+        const auto staffId = std::to_string(index + 1);
+        others.select_node(("staffSpec[@cmper='" + staffId + "']").c_str()).node().append_child("hasStyles");
+        stylesXml += "<staffStyleAssign cmper=\"" + staffId + "\" inci=\"0\"><style>900</style><startMeas>" + std::to_string(ranges[index].first)
+                     + "</startMeas><startEdu>0</startEdu><endMeas>" + std::to_string(ranges[index].second)
+                     + "</endMeas><endEdu>2147483647</endEdu></staffStyleAssign>";
+    }
+    EXPECT_TRUE(others.append_buffer(stylesXml.data(), stylesXml.size()));
+    const auto path = getOutputPath() / (outputName + ".enigmaxml");
+    std::filesystem::create_directories(path.parent_path());
+    EXPECT_TRUE(source.save_file(path.c_str()));
+
+    ArgList args = {DENIGMA_NAME, "export", pathString(path), "--mnx"};
+    checkStderr(std::vector<std::string>{"!validation error"}, [&]() { EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0); });
+    return mnx::Document::create(getOutputPath() / (outputName + ".mnx"));
+}
+
+/// Returns the number of measures in the repeat that each measure of the only part declares, or 0 for none.
+std::vector<int> measureRepeatLengths(const mnx::Document& doc)
+{
+    std::vector<int> result;
+    EXPECT_EQ(doc.parts().size(), 1u);
+    for (const auto measure : doc.parts()[0].measures()) {
+        const auto repeat = measure.measureRepeat();
+        result.push_back(repeat ? repeat->number() : 0);
+    }
+    return result;
+}
+
+} // namespace
+
+TEST(MnxParts, MeasureRepeatsNeedTheSameSignOnEveryStaff)
+{
+    setupTestDataPaths();
+    EXPECT_EQ(
+        measureRepeatLengths(exportTwoStaffMeasureRepeats("measure_repeats_same", {{{4, 7}, {4, 7}}})), (std::vector<int>{0, 0, 0, 2, 0, 2, 0, 0}));
+    // The second pair covers measure 7 on both staves, though only one marks it.
+    EXPECT_EQ(
+        measureRepeatLengths(exportTwoStaffMeasureRepeats("measure_repeats_odd", {{{4, 6}, {4, 7}}})), (std::vector<int>{0, 0, 0, 2, 0, 2, 0, 0}));
+    // Both staves mark measures 5 to 7, but no sign on one covers the same measures as a sign on the other.
+    EXPECT_EQ(measureRepeatLengths(exportTwoStaffMeasureRepeats("measure_repeats_offset", {{{4, 7}, {5, 8}}})), (std::vector<int>(8, 0)));
+}
+
+TEST(MnxParts, NotesAreExportedWhereTheirMeasureRepeatIsNot)
+{
+    setupTestDataPaths();
+    // Finale lets a layer's stem direction depend on whether other layers show, so the stems and slurs of a measure can
+    // face differently behind a repeat sign.
+    const auto measuresJson = [](const mnx::Document& doc) {
+        auto measures = doc.root().at("parts").at(0).at("measures");
+        const auto removeDirections = [](auto& value, auto&& self) -> void {
+            if (value.is_object()) {
+                value.erase("directionHint");
+                value.erase("side");
+            }
+            if (value.is_structured()) {
+                for (auto& child : value) {
+                    self(child, self);
+                }
+            }
+        };
+        removeDirections(measures, removeDirections);
+        return measures;
+    };
+    const auto plain = measuresJson(exportTwoStaffMeasureRepeats("measure_repeats_none", {{{0, 0}, {0, 0}}}));
+    for (size_t index = 0; index < 4; ++index) {
+        ASSERT_FALSE(plain.at(index).at("sequences").empty()) << "measure " << index + 1;
+    }
+
+    // Measures 3 and 4 have a repeat on both staves, so the notes it replaces are left out.
+    const auto same = measuresJson(exportTwoStaffMeasureRepeats("measure_repeats_notes_same", {{{3, 4}, {3, 4}}}));
+    EXPECT_TRUE(same.at(2).at("sequences").empty());
+    EXPECT_TRUE(same.at(3).at("sequences").empty());
+
+    // None of these repeats can be exported: only one staff has it, the staves are a measure apart, or it reaches back
+    // before the first measure.
+    const std::array<std::array<std::pair<int, int>, 2>, 3> notExported = {{
+        {{{3, 4}, {0, 0}}},
+        {{{3, 4}, {4, 5}}},
+        {{{1, 2}, {1, 2}}},
+    }};
+    for (size_t test = 0; test < notExported.size(); ++test) {
+        const auto measures = measuresJson(exportTwoStaffMeasureRepeats("measure_repeats_notes_" + std::to_string(test), notExported[test]));
+        for (size_t index = 0; index < 4; ++index) {
+            SCOPED_TRACE("case " + std::to_string(test) + ", measure " + std::to_string(index + 1));
+            EXPECT_FALSE(measures.at(index).contains("measureRepeat"));
+            EXPECT_EQ(measures.at(index).at("sequences"), plain.at(index).at("sequences"));
+            EXPECT_EQ(measures.at(index).value("beams", nlohmann::ordered_json()), plain.at(index).value("beams", nlohmann::ordered_json()));
+        }
+    }
 }
 
 TEST(MnxParts, MeasureRepeatCounters)
@@ -347,8 +467,7 @@ TEST(MnxParts, MeasureRepeatCounters)
             "Processing",
             pathString(inputPath.filename()),
             "!validation error",
-        // Every counter in the fixture belongs to a measure that declares a repeat, so none is dropped.
-            "!measure repeat counter",
+            "!counter ",
         },
         [&]() { EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0) << "export to mnx: " << pathString(inputPath); });
 
@@ -386,6 +505,44 @@ TEST(MnxParts, MeasureRepeatCounters)
         EXPECT_EQ(counter->count(), expected.value()) << label;
         // The fixture's counters sit above the staff.
         EXPECT_EQ(counter->placement(), mnx::MultiStaffPlacement::Above) << label;
+    }
+}
+
+TEST(MnxParts, CountersWithoutTheirRepeatAreText)
+{
+    setupTestDataPaths();
+    denigma::DenigmaContext context(DENIGMA_NAME);
+    context.inputFilePath = getInputPath() / "measure_repeat_counters.musx";
+    const auto input = denigma::formats::enigmaxml::detail::extractMusxInputData(context.inputFilePath, context);
+    pugi::xml_document source;
+    ASSERT_TRUE(source.load_buffer(input.primaryBuffer.data(), input.primaryBuffer.size()));
+    // As two-bar repeats, the signs start in measures 2, 4, 6, 8 and 10. The first would reach back before measure 1.
+    int styleCount = 0;
+    for (const auto& selected : source.select_nodes("//staffStyle/altNotation[text()='oneBarRepeat']")) {
+        selected.node().text().set("twoBarRepeat");
+        ++styleCount;
+    }
+    ASSERT_GT(styleCount, 0);
+    const auto path = getOutputPath() / "measure_repeat_counters_as_text.enigmaxml";
+    std::filesystem::create_directories(path.parent_path());
+    ASSERT_TRUE(source.save_file(path.c_str()));
+    ArgList args = {DENIGMA_NAME, "export", pathString(path), "--mnx"};
+    checkStderr(std::vector<std::string>{"!validation error", "!counter "}, [&]() { EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0); });
+    const auto doc = mnx::Document::create(getOutputPath() / "measure_repeat_counters_as_text.mnx");
+
+    const auto measures = doc.root().at("parts").at(0).at("measures");
+    for (int measureNumber = 2; measureNumber <= 11; ++measureNumber) {
+        SCOPED_TRACE("measure " + std::to_string(measureNumber));
+        const auto& measure = measures.at(size_t(measureNumber - 1));
+        const bool declaresRepeat = measureNumber >= 4 && measureNumber % 2 == 0;
+        ASSERT_EQ(measure.contains("measureRepeat"), declaresRepeat);
+        EXPECT_EQ(measure.contains("text"), !declaresRepeat);
+        if (declaresRepeat) {
+            EXPECT_EQ(measure.at("measureRepeat").at("counter").at("count"), measureNumber);
+        } else {
+            ASSERT_EQ(measure.at("text").size(), 1u);
+            EXPECT_NE(measure.at("text").at(0).dump().find(std::to_string(measureNumber)), std::string::npos) << measure.at("text").dump();
+        }
     }
 }
 

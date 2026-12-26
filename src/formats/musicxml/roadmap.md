@@ -14,7 +14,7 @@ Extend the nontraditional key-signature mapping to microtonal signatures by conv
 
 ## Instruments
 
-Instrument sound coverage is partial in a way that hides itself. `musicXmlInstrumentSoundFromUuid` maps a fixed table of Finale instrument uuids, several entries are commented out, and an unrecognized uuid simply yields no `<instrument-sound>` with no diagnostic. Decide whether an unmapped instrument deserves a Verbose log, and extend the table.
+An instrument uuid that `musicXmlInstrumentSoundFromUuid` does not recognize yields no `<instrument-sound>` and no diagnostic. Decide whether an unmapped instrument deserves a Verbose log. The table's commented-out entries are blank or unknown staves and instruments that Finale leaves unmapped as well.
 
 Finale's own export writes `<virtual-instrument>` on most staff instruments (105 of the staff instruments in its exports of the 66 installed repertoire files that have drum kits), though every one seen so far is empty: `<virtual-instrument/>`. Denigma writes none. mx models the element through `MidiData::virtualLibrary` and `virtualName`, and writes the empty element when `writeEmptyVirtualInstrument` is set. Come back to this to find out whether Finale ever fills it, and from what, before deciding whether Denigma should write it. Finale writes it only on staff instruments, never on drum-kit pieces.
 
@@ -24,7 +24,7 @@ Two neighbouring items overlap this one and should stay separate. MIDI channels 
 
 Export each part's MIDI playback assignment — channel, and with it program and bank where available — as MusicXML `<midi-instrument>` data. `mx::api::PartData::midiData` already models channel, program, bank, volume, and pan, so no MX API work is needed.
 
-The source data requires musxdom effort first: Finale's channel assignments live in its playback system (instrument definitions and their staff/layer routing), which musxdom does not yet model. Once musxdom exposes that to some degree, this becomes a Denigma mapping task.
+The source data is in musxdom: `others::StaffPlayData` routes each layer's playback stream to an `others::PlaybackRoute`, which holds a zero-based virtual channel, a patch, and a patch type that says how bank and patch values are encoded. What remains is Denigma's mapping: turning virtual channels into MusicXML channels, decoding the bank from the patch type, and deciding what a part with several routes writes.
 
 ## Percussion
 
@@ -41,28 +41,29 @@ its new line where the line changes.
 ## Notehead brackets
 
 MusicXML 4.0 has no notehead brackets, so brackets around a note are written as `<level bracket="yes"/>` (see
-design-decisions.md). w3c-cg/musicxml#736, still open as of 2026-12-01, adds `bracket` to `<notehead>` in MusicXML 4.1 and says that
+design-decisions.md). w3c-cg/musicxml#736, merged on 2026-12-02, adds `bracket` to `<notehead>` in MusicXML 4.1 and says that
 notehead parentheses and brackets enclose any displayed accidentals and augmentation dots, as the MNX bracket enclosure
-does. Once it merges and `mx::api` can write the attribute, write brackets around a note as `<notehead bracket="yes">`.
+does. Once `mx::api` can write the attribute, write brackets around a note as `<notehead bracket="yes">`.
 An enclosed rest keeps `<level>`, because a rest has no notehead.
 
 ## Notehead fill on crossed shapes
 
 The `filled` attribute changes the appearance of enclosed shapes, so it says nothing about an X notehead. The classifier still gives X glyphs a fill for their duration variant, which writes `filled` where one disagrees with the note value, such as `noteheadXBlack` on a half note. Omit `filled` for `x` once the effect on other readers is checked.
 
-## Alternate notation: measure repeats and slash notation
+## Blank alternate notation and hidden attachments
 
-Export effective staff alternate notation as MusicXML measure styles: one- and two-bar repeats, slash notation on beats, and rhythmic notation. This requires start/stop ranges per staff and, for slash notation, dots, stems, and where possible voice exclusions. It also needs a new public MX measure-style API and writer path.
+Measure repeats and slash notation are exported as measure styles. Finale's blank notation, with or without rests, has no
+measure style, so its entries are exported as ordinary notation. Exporting it means hiding the affected layer's entries
+with `print-object="no"`, and the entries of other layers where Finale hides those too.
 
-Layer-only behavior, blank notation, and Finale's independent hiding of articulations, lyrics, expressions, and smart shapes are separate fidelity work. See [mx-api-gaps.md](mx-api-gaps.md) for the detailed limitation analysis.
+Alternate notation can also hide articulations, lyrics, expressions, and smart shapes, separately for the layer it applies
+to and for the others. The exporter ignores these settings in every mode, and honoring them needs the same selective
+`print-object`. The fonts of slashes and repeat numbers, their glyph offsets, and the two-bar repeat's number offset are
+Finale layout data with no MusicXML equivalent.
 
-## Fretboard diagrams
+## Fretboard diagram appearance
 
-Export Finale fretboard diagrams through MusicXML `<frame>` data on their associated `<harmony>` elements. This does not refer to simultaneous note chords.
-
-MUSX DOM exposes the fretboard groups, styles, and diagrams referenced by `details::ChordAssign`. `mx::api::ChordData::frameData` can represent the basic string/fret grid, first fret, barre, and fingering data.
-
-First export the basic diagram and its note/fingering/barre details, then assess specialized frame appearance, diagram placement, and capo behavior.
+Assess what remains of Finale's fretboard diagrams beyond the `<frame>` the exporter writes: specialized frame appearance, diagram placement, and capo behavior. This does not refer to simultaneous note chords.
 
 ## Accordion registration: combining glyph sequences and legacy fonts
 
@@ -131,8 +132,6 @@ Apply the shared `allFontsAvailable` export option (`--all-fonts-available`), wh
 The assertion may eventually inform other portability choices too. Generic font-family fallbacks are the obvious neighbor because they exist for the same missing-font case, but changing them should be decided separately rather than folded into formatted-text preservation.
 
 ## Text and custom-line fidelity
-
-Convert eligible music-font characters in expression text to `SymbolData` within the ordered `DirectionChoice::wordsRun` model, particularly for legacy symbol fonts that may not be installed on the receiving system. Preserve unknown or intentionally font-specific characters as `WordsData`.
 
 Use page-specific `PageData` layout overrides when computing absolute credit anchors. The exporter currently uses the score's default odd/even page size and margins, so credits on pages with Finale layout overrides may be misplaced.
 

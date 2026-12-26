@@ -166,9 +166,18 @@ struct StaffStateGap
     std::optional<GapAnchor> from;
 };
 
-using GapPayload =
-    std::variant<ChordSymbolClassification, NoteheadClassification, ExpressionGap, FormattedText, PlaybackOnly, SmartShapeGap, TextFormatting,
-        TextInsert, MeasureTextClassification, PageTextGap, ArticulationClassification, staff_state::Tablature, ClefClassification, StaffStateGap>;
+/// @struct AlternateNotationGap
+/// @brief Alternate notation of a staff, from the gap's place to its end.
+struct AlternateNotationGap
+{
+    staff_state::AlternateNotation notation;
+    /// @brief Where the staff's next notation takes effect. Empty when this one lasts to the end of the document.
+    std::optional<GapAnchor> end;
+};
+
+using GapPayload = std::variant<ChordSymbolClassification, NoteheadClassification, ExpressionGap, FormattedText, PlaybackOnly, SmartShapeGap,
+    TextFormatting, TextInsert, MeasureTextClassification, PageTextGap, ArticulationClassification, staff_state::Tablature, ClefClassification,
+    StaffStateGap, AlternateNotationGap>;
 
 /// @struct Gap
 /// @brief One classified feature omitted, in whole or in part, from a conversion target.

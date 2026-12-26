@@ -36,7 +36,7 @@ The shared symbolic `size` attribute belongs to the cross-element gap below. The
 
 MusicXML uses the shared `symbol-size` values `full`, `cue`, `grace-cue`, and `large` on several elements, including note `<type>`, `<accidental>`, `<accidental-mark>`, `<clef>`, and `<level>`. This visual sizing is distinct from the semantic meaning of the element.
 
-`mx::api::SymbolSize` is available for standalone and ornament accidental marks, but the API does not expose this attribute consistently across other elements. In particular, `mx::api::DurationData` carries the note type but not its `size`, while `mx::api::NoteData::isCue` only requests the semantic `<cue/>` element. The writer therefore cannot emit an explicit `<type size="cue">` or `<type size="grace-cue">`.
+`mx::api::SymbolSize` is available for accidental marks and `<level>`, but the API does not expose this attribute consistently across other elements. In particular, `mx::api::DurationData` carries the note type but not its `size`, while `mx::api::NoteData::isCue` only requests the semantic `<cue/>` element. The writer therefore cannot emit an explicit `<type size="cue">` or `<type size="grace-cue">`.
 
 MusicXML defines an implicit cue size for a note containing `<cue/>`, and an implicit grace-cue size when `<grace>` and `<cue/>` are both present. However, importers do not all honor those defaults consistently. Denigma should retain `<cue/>` for cue semantics and also explicitly set `<type size="cue">` on ordinary cue notes and rests and `<type size="grace-cue">` on cue grace notes. The size must remain independently controllable so that the API can also represent visually cue-sized notes that are not semantic cues.
 
@@ -80,17 +80,11 @@ Needed API shape: an optional notehead-text field on `NoteData` holding a sequen
 
 It also exposes the enclosing `measure-style` `number` (staff) attribute as `staffIndex`, and the rest's font and color. Denigma sets none of them: a Finale multimeasure rest covers every staff of the part, and Finale's own export writes no font or color for it. Finale/MUSX additionally records symbol spacing, a custom multimeasure-rest shape and dimensions, and number visibility and placement. Those layout details have no direct MusicXML equivalent.
 
-### Alternate notation: measure repeats and slash notation
+### Mid-measure measure-style positions
 
-Finale's effective staff setting `others::Staff::AlternateNotation` can request one-bar repeats, two-bar repeats, slash notation on beats, or rhythmic notation. It can be changed by a staff style over a measure range and can apply to one Finale layer. MUSX supplies the effective notation, target layer, compound-meter slash-dot setting, rhythmic stem direction, and several options for hiding the affected or other layers' content.
+A slash style can start or end anywhere in a measure, and `mx::api::SlashNotationChoice` holds an exact tick for each. The writer does not move to that tick. It writes the element before the first note, in the first voice it reaches, that starts at or after the tick, or after that voice if there is none, so a style that starts or ends partway through a note is written late. A mid-measure clef or `<staff-details>` does not have this problem (webern/mx#578).
 
-MusicXML has direct measure-style vocabulary for the principal display modes: `<measure-repeat type="start">1</measure-repeat>` and `2` for one- and two-bar repeats, and `<slash type="start" use-stems="no|yes">` for slash-on-beats and rhythmic notation. These styles require a corresponding `type="stop"` at the first measure after the effective range. The actual music must remain in every MusicXML measure; measure-style controls its display rather than replacing the musical content.
-
-MX's generated core layer models all three elements, but `mx::api` has no public data model for `measure-repeat`, `beat-repeat`, or `slash`, and its reader and writer do not handle them. Denigma consequently exports the underlying entries as ordinary notation and loses the alternate display mode.
-
-Needed API shape: a staff-scoped, positionable measure-style collection on `MeasureData`. It should model start/stop state; measure-repeat pattern length and optional slash count; slash or beat-repeat `useStems`, `useDots`, display beat, and excluded voices; and the optional MusicXML staff number. This should supersede `MultiMeasureRestData` with a common measure-style data object, or coexist with it while sharing the same writer path.
-
-Full Finale fidelity is not possible through measure style alone. `altLayer` has no general equivalent for measure repeats, while slash/beat-repeat can only exclude other MusicXML voices. `Blank` and `BlankWithRests`, and Finale's independent hide-articulation, lyrics, expressions, and smart-shape settings, require selective `print-object="no"` handling in addition to any measure style. The alternate-notation slash and number fonts, glyph-position options, and two-bar-repeat number offset are likewise Finale-specific layout data with no direct standard MusicXML mapping.
+Needed API work: place measure styles at their exact tick the way the writer places mid-measure clefs and staff details.
 
 ## Instruments and Sound
 
