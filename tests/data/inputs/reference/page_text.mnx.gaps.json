@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 9,
+  "schemaVersion": 10,
   "producer": {
     "name": "denigma",
     "version": "TEST",
@@ -59,6 +59,250 @@
             "placement": "above"
           }
         ]
+      }
+    },
+    {
+      "anchor": "score0.page1",
+      "extent": "complete",
+      "type": "page-format",
+      "pageFormat": {
+        "unit": "evpu",
+        "width": 2880.0,
+        "height": 3744.0,
+        "margins": {
+          "top": 288.0,
+          "left": 288.0,
+          "bottom": 288.0,
+          "right": 288.0
+        },
+        "scaling": 1.0
+      }
+    },
+    {
+      "anchor": "score0.system1",
+      "extent": "complete",
+      "type": "system-format",
+      "systemFormat": {
+        "unit": "evpu",
+        "margins": {
+          "left": 576.0,
+          "right": 0.0
+        },
+        "scaling": 0.7,
+        "staffSpace": 16.8
+      }
+    },
+    {
+      "anchor": "score0.system2",
+      "extent": "complete",
+      "type": "system-format",
+      "systemFormat": {
+        "unit": "evpu",
+        "margins": {
+          "left": 24.0,
+          "right": 0.0
+        },
+        "scaling": 0.7,
+        "staffSpace": 16.8
+      }
+    },
+    {
+      "anchor": "score0.system3",
+      "extent": "complete",
+      "type": "system-format",
+      "systemFormat": {
+        "unit": "evpu",
+        "margins": {
+          "left": 24.0,
+          "right": 0.0
+        },
+        "scaling": 0.7,
+        "staffSpace": 16.8
+      }
+    },
+    {
+      "anchor": "score0.system4",
+      "extent": "complete",
+      "type": "system-format",
+      "systemFormat": {
+        "unit": "evpu",
+        "margins": {
+          "left": 24.0,
+          "right": 0.0
+        },
+        "scaling": 0.7,
+        "staffSpace": 16.8
+      }
+    },
+    {
+      "anchor": "score0.system5",
+      "extent": "complete",
+      "type": "system-format",
+      "systemFormat": {
+        "unit": "evpu",
+        "margins": {
+          "left": 24.0,
+          "right": 0.0
+        },
+        "scaling": 0.7,
+        "staffSpace": 16.8
+      }
+    },
+    {
+      "anchor": "score0.system6",
+      "extent": "complete",
+      "type": "system-format",
+      "systemFormat": {
+        "unit": "evpu",
+        "margins": {
+          "left": 24.0,
+          "right": 0.0
+        },
+        "scaling": 0.7,
+        "staffSpace": 16.8
+      }
+    },
+    {
+      "anchor": "score0.system7",
+      "extent": "complete",
+      "type": "system-format",
+      "systemFormat": {
+        "unit": "evpu",
+        "margins": {
+          "left": 24.0,
+          "right": 0.0
+        },
+        "scaling": 0.7,
+        "staffSpace": 16.8
+      }
+    },
+    {
+      "anchor": "score1.page1",
+      "extent": "complete",
+      "type": "page-format",
+      "pageFormat": {
+        "unit": "evpu",
+        "width": 2448.0,
+        "height": 3168.0,
+        "margins": {
+          "top": 180.0,
+          "left": 144.0,
+          "bottom": 180.0,
+          "right": 144.0
+        },
+        "scaling": 1.0
+      }
+    },
+    {
+      "anchor": "score1.system1",
+      "extent": "complete",
+      "type": "system-format",
+      "systemFormat": {
+        "unit": "evpu",
+        "margins": {
+          "left": 144.0,
+          "right": 0.0
+        },
+        "scaling": 0.8541666666666666,
+        "staffSpace": 20.5
+      }
+    },
+    {
+      "anchor": "score1.system2",
+      "extent": "complete",
+      "type": "system-format",
+      "systemFormat": {
+        "unit": "evpu",
+        "margins": {
+          "left": 0.0,
+          "right": 0.0
+        },
+        "scaling": 0.8541666666666666,
+        "staffSpace": 20.5
+      }
+    },
+    {
+      "anchor": "score1.system3",
+      "extent": "complete",
+      "type": "system-format",
+      "systemFormat": {
+        "unit": "evpu",
+        "margins": {
+          "left": 0.0,
+          "right": 0.0
+        },
+        "scaling": 0.8541666666666666,
+        "staffSpace": 20.5
+      }
+    },
+    {
+      "anchor": "score1.system4",
+      "extent": "complete",
+      "type": "system-format",
+      "systemFormat": {
+        "unit": "evpu",
+        "margins": {
+          "left": 0.0,
+          "right": 0.0
+        },
+        "scaling": 0.8541666666666666,
+        "staffSpace": 20.5
+      }
+    },
+    {
+      "anchor": "score1.system5",
+      "extent": "complete",
+      "type": "system-format",
+      "systemFormat": {
+        "unit": "evpu",
+        "margins": {
+          "left": 0.0,
+          "right": 0.0
+        },
+        "scaling": 0.8541666666666666,
+        "staffSpace": 20.5
+      }
+    },
+    {
+      "anchor": "score1.system6",
+      "extent": "complete",
+      "type": "system-format",
+      "systemFormat": {
+        "unit": "evpu",
+        "margins": {
+          "left": 0.0,
+          "right": 0.0
+        },
+        "scaling": 0.8541666666666666,
+        "staffSpace": 20.5
+      }
+    },
+    {
+      "anchor": "score1.system7",
+      "extent": "complete",
+      "type": "system-format",
+      "systemFormat": {
+        "unit": "evpu",
+        "margins": {
+          "left": 0.0,
+          "right": 0.0
+        },
+        "scaling": 0.8541666666666666,
+        "staffSpace": 20.5
+      }
+    },
+    {
+      "anchor": "score1.system8",
+      "extent": "complete",
+      "type": "system-format",
+      "systemFormat": {
+        "unit": "evpu",
+        "margins": {
+          "left": 0.0,
+          "right": 0.0
+        },
+        "scaling": 0.8541666666666666,
+        "staffSpace": 20.5
       }
     },
     {
@@ -567,5 +811,9 @@
       "isSymbolFont": false,
       "isSmufl": false
     }
+  },
+  "textReference": {
+    "unit": "evpu",
+    "staffSpace": 24.0
   }
 }

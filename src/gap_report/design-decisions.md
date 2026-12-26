@@ -136,6 +136,10 @@ Version 8 adds the `staff-state` payload, the staff settings a target cannot car
 
 Version 9 adds the `alternate-notation` payload, slashes or rhythmic notation and where they end.
 
+### Report schema version 10
+
+Version 10 adds the `page-format` payload, the size and margins of a page, and the `system-format` payload, the horizontal margins and staff size of a system. It also adds the report-level `textReference`, the staff space that text sizes are relative to. It coincides with MNX systems carrying ids, which `system-format` gaps name.
+
 ### A staff setting the target cannot carry is a gap
 
 The payload is `classify::StaffState`, the staff state the exporters already walk, with the list of its members the target lost (`classify::StaffStateGap`). Only those members are written, each under its `StaffState` name, and each is written even when it returns to its default, because the return is a change:
@@ -153,6 +157,21 @@ Which members a target lost, and where each is reported, is the exporter's decis
 Staff scaling and Force Hide visibility belong to the layout: Finale sets scaling for each staff of each system, and a linked part has its own systems and staff styles. An MNX layout inherits nothing from the system before it, so a layout feature is reported on each layout staff it applies to, not only where it changes from the previous system. A staff drawn at 80% on every system has a gap on every system layout. One at 100% and shown has none. The gap is anchored to the layout staff's id, and it states the setting in effect where the system starts.
 
 Visibility can change partway through a system, because a staff style can start or end anywhere in a measure. Each such change is a further gap on the same layout staff, whose `from` is an anchor to the global measure, with the position in the measure's time, saying where in the system the change takes effect. It names no part, because a layout staff can draw more than one part, and which one it draws can change within the system; a position in measure time means the same moment in every part. A return to `show` is reported too, because it ends what came before. A staff a system leaves out of its staff list has no layout staff and nothing to report.
+
+### Page and system formats are stated as drawn
+
+A `page-format` gap is recorded for every exported page, blank ones included, and a `system-format` gap for every exported system. As with layout features, each states its values in full, whether or not they repeat those of the page or system before it.
+
+Unlike text-block lengths, these lengths are as drawn on paper, still in EVPU (288 per inch). They come from `musxdom` (`Page::calcDrawnFormat` and `StaffSystem::calcDrawnHorizontalMargins`), so a consumer converts one unit and interprets no source settings. Every margin is positive inward: a page's from the edges of the page, and a system's from the page margins, so the indentation of a first system is that system's `left`.
+
+- `pageFormat` holds `width`, `height`, `margins` (`top`, `left`, `bottom`, `right`) and `scaling`, the page percent as a number, 1 being 100%. Every length already accounts for it, and it is stated because page text needs it.
+- `systemFormat` holds `margins` (`left`, `right`), `scaling`, the page and system reductions combined, and `staffSpace`, the distance between staff lines on a staff that the system's staff list leaves at 100%. `staffSpace` is always 24 times `scaling`, and is stated so that a consumer has the drawn size directly. A staff with a `staffScaling` gap is drawn at that fraction of it. The `lineSpace` of a `staff-state` gap is a setting of the staff at 100% scaling, not a drawn length.
+
+### Text sizes state the staff space they are relative to
+
+Every font size in the report, and every text-block and page-text length, is stated before any reduction, for a staff space of 24 EVPU. The report says so once, as `textReference` (`unit`, `staffSpace`), rather than leaving a consumer to know it.
+
+A consumer that places text at its final size multiplies by the reductions: the page's `scaling` for page text, and the system's `scaling` and the staff's `staffScaling` for text on a staff or measure. A consumer that scales text with the staff itself must not, or the reduction would apply twice. It needs only the ratio of its own unreduced staff space to the reference one. The reductions still matter to it for page text and for fonts marked `absolute`, which do not follow the staff. The README tabulates both cases.
 
 ### A tablature setting is a gap where it takes effect
 

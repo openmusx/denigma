@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 9,
+  "schemaVersion": 10,
   "producer": {
     "name": "denigma",
     "version": "TEST",
@@ -410,5 +410,9 @@
       "origin": "handle",
       "svg": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">\n<!-- Generator: MusxDom -->\n<svg version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0.0416667 -1.25 0.792 1.37533\" width=\"0.792\" height=\"1.37533\" xml:space=\"preserve\">\n    <g id=\"MusxDom\">\n        <ellipse cx=\"0.437667\" cy=\"-0.270667\" rx=\"0.396\" ry=\"0.396\" fill=\"none\" stroke=\"rgb(0,0,0)\" stroke-width=\"0.0833333\"/>\n        <path d=\"M 0.416667 -0.375 L 0.416667 -1.25\" fill=\"none\" stroke=\"rgb(0,0,0)\" stroke-width=\"0.0833333\"/>\n    </g>\n</svg>\n"
     }
+  },
+  "textReference": {
+    "unit": "evpu",
+    "staffSpace": 24.0
   }
 }

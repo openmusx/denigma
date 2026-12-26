@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 9,
+  "schemaVersion": 10,
   "producer": {
     "name": "denigma",
     "version": "TEST",
@@ -764,5 +764,9 @@
       "isSymbolFont": false,
       "isSmufl": false
     }
+  },
+  "textReference": {
+    "unit": "evpu",
+    "staffSpace": 24.0
   }
 }

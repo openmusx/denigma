@@ -32,6 +32,7 @@
 #include "core/element_ids.h"
 #include "core/musx_reader.h"
 #include "mnx.h"
+#include "mnx_gaps.h"
 #include "mnx_smartshapes.h"
 #include "mnx_text_blocks.h"
 #include "utils/stringutils.h"
@@ -243,6 +244,7 @@ static void createMnx(const MnxMusxMappingPtr& context)
 static void createScores(const MnxMusxMappingPtr& context)
 {
     auto& mnxDocument = context->mnxDocument;
+    auto* const gapCollector = gapCollectorFor(context);
     std::vector<size_t> pageCounts;
     for (const auto& linkedPart : context->musxParts) {
         auto partGlobals = context->document->getOthers()->get<others::PartGlobals>(linkedPart->getCmper(), MUSX_GLOBALS_CMPER);
@@ -276,7 +278,11 @@ static void createScores(const MnxMusxMappingPtr& context)
         for (size_t x = 0; x < pages.size(); x++) {
             auto mnxPage = mnxScore.ensure_pages().append();
             auto page = pages[x];
-            mnxDocument->assignId(mnxPage, core::calcPageId(linkedPart->getCmper(), page->getCmper()));
+            const auto pageId = core::calcPageId(linkedPart->getCmper(), page->getCmper());
+            mnxDocument->assignId(mnxPage, pageId);
+            if (gapCollector) {
+                gapCollector->add({pageId, std::nullopt, std::nullopt}, classify::PageFormatGap{page});
+            }
             auto mnxSystems = mnxPage.systems();
             if (!page->isBlank() && page->lastSystemId.has_value()) {
                 for (SystemCmper sysId = page->firstSystemId; sysId <= page->lastSystemId.value(); sysId++) {
@@ -286,6 +292,11 @@ static void createScores(const MnxMusxMappingPtr& context)
                                                + linkedPart->getName() + " does not exist.");
                     }
                     auto mnxSystem = mnxSystems.append(core::calcGlobalMeasureId(system->startMeas));
+                    const auto systemId = core::calcSystemId(linkedPart->getCmper(), sysId);
+                    mnxDocument->assignId(mnxSystem, systemId);
+                    if (gapCollector) {
+                        gapCollector->add({systemId, std::nullopt, std::nullopt}, classify::SystemFormatGap{system});
+                    }
                     mnxSystem.set_layout(calcSystemLayoutId(linkedPart, sysId));
                     createSystemStaffChanges(context, mnxSystem, linkedPart, system, calcMnxSystemEndMeas(context, system, sysId == lastSystemId));
                 }

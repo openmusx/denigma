@@ -64,12 +64,14 @@ TEST(ElementIdsTest, CalcTempoDefId)
     EXPECT_EQ(core::calcTempoDefId(12, 4), "m12.tempoDef.inci4");
 }
 
-TEST(ElementIdsTest, CalcScoreAndPageIds)
+TEST(ElementIdsTest, CalcScorePageAndSystemIds)
 {
     EXPECT_EQ(core::calcScoreId(0), "score0");
     EXPECT_EQ(core::calcScoreId(3), "score3");
     EXPECT_EQ(core::calcPageId(0, 1), "score0.page1");
     EXPECT_EQ(core::calcPageId(3, 12), "score3.page12");
+    EXPECT_EQ(core::calcSystemId(0, 1), "score0.system1");
+    EXPECT_EQ(core::calcSystemId(3, 12), "score3.system12");
 }
 
 TEST(ElementIdsTest, CalcMeasureTextId)

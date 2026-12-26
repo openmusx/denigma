@@ -1,9 +1,13 @@
 {
-  "schemaVersion": 9,
+  "schemaVersion": 10,
   "producer": {
     "name": "denigma",
     "version": "TEST",
     "commit": "<commit>"
   },
-  "gaps": []
+  "gaps": [],
+  "textReference": {
+    "unit": "evpu",
+    "staffSpace": 24.0
+  }
 }

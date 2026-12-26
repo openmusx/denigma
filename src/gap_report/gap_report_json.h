@@ -150,6 +150,8 @@ json textBlockFrameJson(const classify::TextBlockFrame& frame);
 json measureTextJson(const classify::MeasureTextClassification& text);
 json pageTextJson(const classify::PageTextClassification& text, FontTable& fonts);
 json pageTextPositionJson(const musx::dom::others::PageTextAssign& assignment);
+json pageFormatJson(const musx::dom::others::Page& page);
+json systemFormatJson(const musx::dom::others::StaffSystem& system);
 json tablatureJson(const classify::staff_state::Tablature& tablature);
 json staffStateJson(const classify::StaffStateGap& gap);
 json alternateNotationJson(const classify::staff_state::AlternateNotation& notation);
