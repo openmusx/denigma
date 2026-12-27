@@ -22,6 +22,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -31,6 +32,7 @@
 
 #include "core/denigma.h"
 #include "core/musx_reader.h"
+#include "denigma/formats/musicxml.h"
 #include "formats/enigmaxml/enigmaxml.h"
 #include "formats/musicxml/musicxml.h"
 #include "musicxml_test.h"
@@ -1849,4 +1851,41 @@ TEST(MusicXmlParts, StaffThatIgnoresKeySignaturesIsInCMajor)
     const auto [hornFifths, hornPitches] = firstMeasure(1);
     EXPECT_EQ(hornFifths, 1);
     EXPECT_EQ(hornPitches, (std::vector<std::string>{pitch(Step::c, 0, 5), pitch(Step::b, 0, 4), pitch(Step::a, 0, 4), pitch(Step::g, 0, 4)}));
+}
+
+TEST(MusicXmlParts, RepeatedStaffIsOnePart)
+{
+    setupTestDataPaths();
+    const auto unedited = convertEditedMusicXmlFixture("multistaff_inst.musx", [](pugi::xml_document&) {});
+    const auto edited = convertEditedMusicXmlFixture("multistaff_inst.musx", [](pugi::xml_document& source) {
+        auto others = source.child("finale").child("others");
+        auto staffUsed = others.append_child("instUsed");
+        staffUsed.append_attribute("cmper").set_value(0);
+        staffUsed.append_attribute("inci").set_value(int(others.select_nodes("instUsed[@cmper='0' and not(@part)]").size()) - 1);
+        staffUsed.append_child("inst").text().set(4); // the upper staff of a two-staff instrument
+    });
+    EXPECT_NE(edited.find("<score-part "), std::string::npos);
+    EXPECT_EQ(edited, unedited);
+}
+
+TEST(MusicXmlParts, RepeatedStaffIsReported)
+{
+    setupTestDataPaths();
+    DenigmaContext context(DENIGMA_NAME);
+    context.inputFilePath = getInputPath() / "voiced_parts.musx";
+    const auto input = formats::enigmaxml::detail::extractMusxInputData(context.inputFilePath, context);
+    std::string xml(input.primaryBuffer.begin(), input.primaryBuffer.end());
+    const auto othersEnd = xml.find("</others>");
+    ASSERT_NE(othersEnd, std::string::npos);
+    xml.insert(othersEnd, "<instUsed cmper=\"0\" inci=\"1\"><inst>1</inst></instUsed>");
+
+    std::vector<Diagnostic> diagnostics;
+    formats::musicxml::Options options;
+    options.common.logCallback = [&](MessageSeverity severity, std::string_view message) { diagnostics.push_back({severity, std::string(message)}); };
+    const auto result = formats::musicxml::EnigmaXmlToMusicXmlMultiOutputConverter{}.convert(
+        std::as_bytes(std::span(xml)), [](std::string_view, std::span<const std::byte>) {}, options);
+    EXPECT_FALSE(result.hasError());
+    const auto isReport = [](const Diagnostic& diagnostic) { return diagnostic.message.find("Staff 1 appears 2 times") != std::string::npos; };
+    ASSERT_EQ(std::count_if(diagnostics.begin(), diagnostics.end(), isReport), 1);
+    EXPECT_EQ(std::find_if(diagnostics.begin(), diagnostics.end(), isReport)->severity, MessageSeverity::Info);
 }

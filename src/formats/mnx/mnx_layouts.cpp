@@ -151,7 +151,7 @@ static void buildMnxStaff(mnxdom::layout::Staff&& mnxStaff, const MnxMusxMapping
     const MusxInstance<others::StaffUsed>& staffSlot, mnxdom::LabelRefType nameRef, const std::string& layoutId,
     const MusxInstance<others::StaffSystem>& system, MeasCmper systemEndMeas)
 {
-    const auto layoutStaffId = calcLayoutStaffId(layoutId, staffSlot->staffId);
+    const auto layoutStaffId = calcLayoutStaffId(layoutId, staffSlot->getInci().value());
     context->mnxDocument->assignId(mnxStaff, layoutStaffId);
     if (system) {
         if (auto* gaps = gapCollectorFor(context)) {
@@ -263,29 +263,6 @@ static void buildOrderedContent(mnxdom::layout::LayoutContent&& content, const M
     }
 }
 
-static void sortGroups(std::vector<details::StaffGroupInfo>& groups)
-{
-    std::sort(groups.begin(), groups.end(), [](const details::StaffGroupInfo& lhs, const details::StaffGroupInfo& rhs) {
-        if (lhs.startSlot < rhs.startSlot) {
-            return true; // Earlier start slot comes first
-        }
-        if (lhs.startSlot > rhs.startSlot) {
-            return false;
-        }
-        if (lhs.endSlot > rhs.endSlot) {
-            return true;    // Wider span comes first
-        }
-        if (lhs.endSlot < rhs.endSlot) {
-            return false;
-        }
-        // Same span: prioritize by leftmost bracket
-        if (lhs.group->bracket && rhs.group->bracket) {
-            return lhs.group->bracket->horzAdjLeft < rhs.group->bracket->horzAdjLeft;
-        }
-        return false;
-    });
-}
-
 /// @brief Builds one layout for @p linkedPart from the staff list identified by @p staffListCmper,
 /// with staff groups as they stand at @p forMeas.
 /// @param system The Finale system the layout belongs to, or null for the scroll-view layout, which leaves the choice of
@@ -304,8 +281,7 @@ static void createLayout(const MnxMusxMappingPtr& context, const MusxInstance<ot
 
     // Retrieve staff groups and staves in staff-list order.
     const auto systemStaves = context->document->getOthers()->getArray<others::StaffUsed>(linkedPart->getCmper(), staffListCmper);
-    std::vector<details::StaffGroupInfo> groups = details::StaffGroupInfo::getGroupsAtMeasure(forMeas, linkedPart->getCmper(), systemStaves);
-    sortGroups(groups);
+    const auto groups = details::StaffGroupInfo::getGroupsAtMeasure(forMeas, linkedPart->getCmper(), systemStaves);
     // Create a sequential content array.
     auto meas = context->document->getOthers()->get<others::Measure>(linkedPart->getCmper(), forMeas);
     if (!meas) {
@@ -335,7 +311,7 @@ void createSystemStaffChanges(const MnxMusxMappingPtr& context, mnxdom::score::S
             if (!staff) {
                 continue;
             }
-            auto staffChange = mnxSystem.ensure_staffChanges().append(calcLayoutStaffId(layoutId, staffId),
+            auto staffChange = mnxSystem.ensure_staffChanges().append(calcLayoutStaffId(layoutId, staffSlot->getInci().value()),
                 mnxdom::MeasureRhythmicPosition::make(core::calcGlobalMeasureId(measure), mnxFractionFromEdu(0)));
             appendStaffSource(staffChange.sources(), context, partId, staffId, staff);
             if (const auto next = std::next(it); next != timeline.end() && next->first < endMeas) {
@@ -363,7 +339,7 @@ void createLayouts(const MnxMusxMappingPtr& context)
         // The score's staff settings were recorded by the walk that exports its staves. A linked part has its own
         // systems and staff styles, so its layouts need a walk of their own, which only a gap report uses.
         if (linkedPart->getCmper() != SCORE_PARTID && gapCollectorFor(context)) {
-            for (const auto& staffSlot : context->document->getScrollViewStaves(linkedPart->getCmper())) {
+            for (const auto& staffSlot : context->document->calcUniqueScrollViewStaves(linkedPart->getCmper())) {
                 const StaffCmper staffId = staffSlot->staffId;
                 classify::iterateStaffStateChanges(
                     context->document, linkedPart->getCmper(), staffId, {}, [&](const classify::StaffStateChange& change) {

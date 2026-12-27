@@ -23,6 +23,7 @@
 #include "musicxml.h"
 
 #include <algorithm>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -163,28 +164,6 @@ void populatePartMetadata(
     startingNames.isVisible = part.namePrintObject != mx::api::Bool::no;
 }
 
-void sortGroups(std::vector<details::StaffGroupInfo>& groups)
-{
-    std::sort(groups.begin(), groups.end(), [](const details::StaffGroupInfo& lhs, const details::StaffGroupInfo& rhs) {
-        if (lhs.startSlot < rhs.startSlot) {
-            return true;
-        }
-        if (lhs.startSlot > rhs.startSlot) {
-            return false;
-        }
-        if (lhs.endSlot > rhs.endSlot) {
-            return true;
-        }
-        if (lhs.endSlot < rhs.endSlot) {
-            return false;
-        }
-        if (lhs.group->bracket && rhs.group->bracket) {
-            return lhs.group->bracket->horzAdjLeft < rhs.group->bracket->horzAdjLeft;
-        }
-        return false;
-    });
-}
-
 std::unordered_map<StaffCmper, int> createStaffToPartIndex(const MusicXmlMusxMapping& context)
 {
     std::unordered_map<StaffCmper, int> result;
@@ -237,9 +216,8 @@ void createPartGroups(MusicXmlMusxMapping& context)
     score.partGroups.clear();
     context.partIdToPartSymbol.clear();
 
-    const auto scrollView = context.document->getScrollViewStaves(context.forPartId);
-    auto groups = details::StaffGroupInfo::getGroupsAtMeasure(1, context.forPartId, scrollView);
-    sortGroups(groups);
+    const auto scrollView = context.document->calcUniqueScrollViewStaves(context.forPartId);
+    const auto groups = details::StaffGroupInfo::getGroupsAtMeasure(1, context.forPartId, scrollView);
 
     const auto staffToPartIndex = createStaffToPartIndex(context);
     const auto staffToLocalStaffNumber = createStaffToLocalStaffNumber(context);
@@ -319,7 +297,7 @@ void createParts(MusicXmlMusxMapping& context)
     context.partIdToStaves.clear();
     context.partIdToStartingNames.clear();
 
-    const auto scrollView = context.document->getScrollViewStaves(context.forPartId);
+    const auto scrollView = context.document->calcUniqueScrollViewStaves(context.forPartId);
     const std::string scorePartGroup = context.forPartId == SCORE_PARTID ? "score" : "part";
     int partNumber = 0;
     for (const auto& item : scrollView) {
@@ -336,6 +314,17 @@ void createParts(MusicXmlMusxMapping& context)
         populatePartMetadata(context, part, id, staff);
         part.groups.emplace_back(scorePartGroup);
         mapPartToInstrumentStaves(context, id, instInfo);
+    }
+
+    std::map<StaffCmper, int> appearances;
+    for (const auto& item : context.document->getScrollViewStaves(context.forPartId)) {
+        ++appearances[item->staffId];
+    }
+    for (const auto& [staffId, count] : appearances) {
+        if (count > 1) {
+            context.logMessage(
+                LogMsg() << "Staff " << staffId << " appears " << count << " times in Scroll View, but it is exported once.", MessageSeverity::Info);
+        }
     }
 
     createPartGroups(context);

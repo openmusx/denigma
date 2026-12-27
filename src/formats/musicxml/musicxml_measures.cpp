@@ -1254,7 +1254,7 @@ void createMeasuresForPart(MusicXmlMusxMapping& context, mx::api::PartData& part
 
     const auto musxMeasures = context.document->getOthers()->getArray<others::Measure>(context.forPartId);
     auto scoreStaves = std::vector<StaffCmper>{};
-    for (const auto& item : context.document->getScrollViewStaves(context.forPartId)) {
+    for (const auto& item : context.document->calcUniqueScrollViewStaves(context.forPartId)) {
         scoreStaves.emplace_back(item->staffId);
     }
     part.measures.reserve(musxMeasures.size());

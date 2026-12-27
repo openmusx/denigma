@@ -22,12 +22,19 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <span>
+#include <sstream>
 #include <string>
+#include <vector>
 
 #include "core/denigma.h"
+#include "denigma/formats/mnx.h"
+#include "formats/enigmaxml/enigmaxml.h"
 #include "formats/mnx/mnx.h"
 #include "mnxdom.h"
+#include "pugixml.hpp"
 #include "test_utils.h"
 #include "gtest/gtest.h"
 
@@ -437,4 +444,147 @@ TEST(MnxLayouts, GroupKeepsRemainingStavesWhenSystemHidesItsFirstStaff)
     EXPECT_EQ(members.front()["content"][0]["sources"][0]["part"], "P5");
     ASSERT_EQ(members.back()["type"], "staff");
     EXPECT_EQ(members.back()["sources"][0]["part"], "P14");
+}
+
+namespace {
+
+/// Repeats the first staff of a Finale staff list at the end of the list.
+/// @param staffListId The cmper of the staff list. Scroll View is zero.
+/// @param partId The linked part whose own staff list is changed, or zero for the score.
+void repeatFirstLayoutStaff(pugi::xml_document& source, int staffListId, int partId = 0)
+{
+    pugi::xml_node first;
+    pugi::xml_node last;
+    int count = 0;
+    for (auto staffUsed : source.child("finale").child("others").children("instUsed")) {
+        if (staffUsed.attribute("cmper").as_int() == staffListId && staffUsed.attribute("part").as_int() == partId) {
+            if (!first) {
+                first = staffUsed;
+            }
+            last = staffUsed;
+            ++count;
+        }
+    }
+    ASSERT_TRUE(first);
+    auto repeated = source.child("finale").child("others").insert_copy_after(first, last);
+    repeated.attribute("inci").set_value(count);
+}
+
+/// Converts a fixture to MNX, with validation, after changing its Enigma XML.
+nlohmann::json convertEditedLayoutFixture(const std::string& fileName, const std::function<void(pugi::xml_document&)>& edit)
+{
+    DenigmaContext context(DENIGMA_NAME);
+    context.inputFilePath = getInputPath() / fileName;
+    const auto input = formats::enigmaxml::detail::extractMusxInputData(context.inputFilePath, context);
+    pugi::xml_document source;
+    EXPECT_TRUE(source.load_buffer(input.primaryBuffer.data(), input.primaryBuffer.size()));
+    edit(source);
+    std::ostringstream stream;
+    source.save(stream);
+    const auto xml = stream.str();
+
+    ConverterRegistry registry;
+    formats::mnx::registerConverters(registry);
+    const auto* converter = registry.find(FormatId::EnigmaXml, FormatId::MnxJson);
+    EXPECT_NE(converter, nullptr);
+    std::ostringstream output;
+    formats::mnx::Options options;
+    options.common.sourceName = fileName;
+    const auto result = converter->convert(std::as_bytes(std::span<const char>(xml.data(), xml.size())), output, ConversionRequest{&options});
+    EXPECT_FALSE(result.hasError());
+    for (const auto& diagnostic : result.diagnostics()) {
+        ADD_FAILURE() << diagnostic.message;
+    }
+    return nlohmann::json::parse(output.str());
+}
+
+nlohmann::json findLayoutById(const nlohmann::json& mnx, const std::string& layoutId)
+{
+    for (const auto& layout : mnx["layouts"]) {
+        if (layout["id"] == layoutId) {
+            return layout;
+        }
+    }
+    ADD_FAILURE() << "no layout " << layoutId;
+    return {};
+}
+
+} // namespace
+
+TEST(MnxLayouts, RepeatedStaffIsOnePartDrawnTwice)
+{
+    setupTestDataPaths();
+    const auto unedited = convertEditedLayoutFixture("voiced_parts.musx", [](pugi::xml_document&) {});
+    const auto mnx = convertEditedLayoutFixture("voiced_parts.musx", [](pugi::xml_document& source) {
+        repeatFirstLayoutStaff(source, 0);
+        repeatFirstLayoutStaff(source, 1);
+        repeatFirstLayoutStaff(source, 0, 1);
+    });
+    ASSERT_EQ(mnx["parts"].size(), 1u);
+    EXPECT_EQ(mnx["parts"], unedited["parts"]);
+
+    for (const std::string layoutId : {"S0-ScrVw", "S0-Sys1", "S1-ScrVw"}) {
+        const auto content = findLayoutById(mnx, layoutId)["content"];
+        ASSERT_EQ(content.size(), 2u) << layoutId;
+        EXPECT_EQ(content[0]["id"], layoutId + ".slot1");
+        EXPECT_EQ(content[1]["id"], layoutId + ".slot2");
+        EXPECT_EQ(content[0]["sources"][0]["part"], "P1");
+        EXPECT_EQ(content[1]["sources"], content[0]["sources"]);
+    }
+}
+
+TEST(MnxLayouts, RepeatedStaffChangesInstrumentAtEachAppearance)
+{
+    setupTestDataPaths();
+    // The piano's upper staff is repeated below its lower staff. The piano changes instrument at measure 5, inside the system.
+    const auto mnx = convertEditedLayoutFixture("meas1_midmeasureclef.musx", [](pugi::xml_document& source) {
+        repeatFirstLayoutStaff(source, 0);
+        repeatFirstLayoutStaff(source, 2);
+    });
+    nlohmann::json staffChanges;
+    for (const auto& page : mnx["scores"][0]["pages"]) {
+        for (const auto& system : page["systems"]) {
+            if (system["layout"] == "S0-Sys2") {
+                staffChanges = system["staffChanges"];
+            }
+        }
+    }
+    EXPECT_EQ(staffChanges, nlohmann::json::parse(R"([
+        {"sources": [{"part": "P2", "staff": 1}], "staff": "S0-Sys2.slot1", "start": {"measure": "m5", "position": {"fraction": [0, 1]}}},
+        {"sources": [{"part": "P2", "staff": 2}], "staff": "S0-Sys2.slot2", "start": {"measure": "m5", "position": {"fraction": [0, 1]}}},
+        {"sources": [{"part": "P2", "staff": 1}], "staff": "S0-Sys2.slot3", "start": {"measure": "m5", "position": {"fraction": [0, 1]}}}
+    ])"));
+}
+
+TEST(MnxLayouts, RepeatedLowerStaffAboveItsInstrumentHasValidStaffNumbers)
+{
+    setupTestDataPaths();
+    // Staves 4 and 5 are one instrument. Staff 5 is repeated above all the other staves.
+    const auto mnx = convertEditedLayoutFixture("multistaff_inst.musx", [](pugi::xml_document& source) {
+        auto others = source.child("finale").child("others");
+        pugi::xml_node first;
+        pugi::xml_node lowerStaff;
+        for (auto staffUsed : others.children("instUsed")) {
+            if (staffUsed.attribute("cmper").as_int() != 0 || staffUsed.attribute("part")) {
+                continue;
+            }
+            if (!first) {
+                first = staffUsed;
+            }
+            if (staffUsed.child("inst").text().as_int() == 5) {
+                lowerStaff = staffUsed;
+            }
+            staffUsed.attribute("inci").set_value(staffUsed.attribute("inci").as_int() + 1);
+        }
+        ASSERT_TRUE(lowerStaff);
+        others.insert_copy_before(lowerStaff, first).attribute("inci").set_value(0);
+    });
+    const auto topStaff = findLayoutById(mnx, "S0-ScrVw")["content"][0];
+    const auto partId = topStaff["sources"][0]["part"];
+    EXPECT_EQ(topStaff["sources"][0]["staff"], 1);
+    for (const auto& part : mnx["parts"]) {
+        if (part["id"] == partId) {
+            EXPECT_EQ(part["staves"], 2);
+        }
+    }
 }

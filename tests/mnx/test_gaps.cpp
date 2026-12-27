@@ -1213,7 +1213,7 @@ TEST(MnxGapReport, StaffScalingIsAGapOnEveryScaledLayoutStaff)
         scaledAnchors.push_back(gap["anchor"].get<std::string>());
         EXPECT_NE(std::find(layoutStaffIds.begin(), layoutStaffIds.end(), gap["anchor"].get<std::string>()), layoutStaffIds.end()) << gap["anchor"];
     }
-    EXPECT_EQ(scaledAnchors, (std::vector<std::string>{"S0-Sys1.s1", "S0-Sys1.s2"}));
+    EXPECT_EQ(scaledAnchors, (std::vector<std::string>{"S0-Sys1.slot1", "S0-Sys1.slot2"}));
 }
 
 TEST(MnxGapReport, ForceHideVisibilityIsAGapOnLayoutStaves)
@@ -1231,13 +1231,13 @@ TEST(MnxGapReport, ForceHideVisibilityIsAGapOnLayoutStaves)
         std::optional<nlohmann::json> fromPosition;
     };
     const std::vector<ExpectedVisibility> expected = {
-        {"S0-Sys1.s1", "cutaway", std::nullopt, std::nullopt},
-        {"S0-Sys1.s1", "show", "m1", fractionJson(1, 2)},
-        {"S0-Sys1.s1", "cutaway", "m2", fractionJson(1, 4)},
-        {"S0-Sys1.s1", "show", "m2", fractionJson(1, 2)},
-        {"S0-Sys1.s1", "cutaway", "m3", std::nullopt},
-        {"S0-Sys1.s3", "hide", std::nullopt, std::nullopt},
-        {"S0-Sys1.s3", "show", "m2", fractionJson(5, 8)},
+        {"S0-Sys1.slot1", "cutaway", std::nullopt, std::nullopt},
+        {"S0-Sys1.slot1", "show", "m1", fractionJson(1, 2)},
+        {"S0-Sys1.slot1", "cutaway", "m2", fractionJson(1, 4)},
+        {"S0-Sys1.slot1", "show", "m2", fractionJson(1, 2)},
+        {"S0-Sys1.slot1", "cutaway", "m3", std::nullopt},
+        {"S0-Sys1.slot3", "hide", std::nullopt, std::nullopt},
+        {"S0-Sys1.slot3", "show", "m2", fractionJson(5, 8)},
     };
     std::vector<nlohmann::json> visibilityGaps;
     for (const auto& gap : staffStateGaps(report)) {
@@ -1277,7 +1277,7 @@ TEST(MnxGapReport, LinkedPartLayoutsReportTheirOwnStaffSettings)
     for (const auto& layout : mnx["layouts"]) {
         const std::string layoutId = layout["id"];
         if (layoutId.find("-Sys") != std::string::npos) {
-            expectedAnchors.push_back(layoutId + ".s1");
+            expectedAnchors.push_back(layoutId + ".slot1");
         }
     }
     std::vector<std::string> anchors;
@@ -1288,7 +1288,7 @@ TEST(MnxGapReport, LinkedPartLayoutsReportTheirOwnStaffSettings)
             anchors.push_back(gap["anchor"].get<std::string>());
         }
     }
-    EXPECT_NE(std::find(expectedAnchors.begin(), expectedAnchors.end(), "S1-Sys1.s1"), expectedAnchors.end());
+    EXPECT_NE(std::find(expectedAnchors.begin(), expectedAnchors.end(), "S1-Sys1.slot1"), expectedAnchors.end());
     EXPECT_EQ(anchors, expectedAnchors);
 }
 
@@ -1677,7 +1677,7 @@ TEST(MnxGapReport, SystemStaffSpaceExcludesStaffScaling)
     const auto [mnx, report] = convertMusxWithGaps("piano3staff.musx");
 
     expectSystemFormat(report, "score0.system1", 360, 0, 20.4);
-    const auto* staffGap = findGap(report, "S0-Sys1.s1", "staff-state");
+    const auto* staffGap = findGap(report, "S0-Sys1.slot1", "staff-state");
     ASSERT_NE(staffGap, nullptr);
     EXPECT_EQ((*staffGap)["staffState"]["staffScaling"], fractionJson(4, 5));
 }
