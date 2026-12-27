@@ -274,10 +274,12 @@ inline MeasCmper calcMnxSystemEndMeas(const MnxMusxMappingPtr& context, const Mu
     return isLastSystem ? MeasCmper(context->mnxDocument->global().measures().size() + 1) : system->endMeas;
 }
 
-/// @brief Computes the id of a layout's staff, from the layout's id and the staff it draws, as `<layout>.s<staff>`.
-inline std::string calcLayoutStaffId(const std::string& layoutId, StaffCmper staffId)
+/// @brief Computes the id of a layout's staff, from the layout's id and the staff's position in its Finale staff list, as
+/// `<layout>.slot<n>`. The top staff is slot 1.
+/// @param inci The inci of the staff's @ref others::StaffUsed record.
+inline std::string calcLayoutStaffId(const std::string& layoutId, Inci inci)
 {
-    return layoutId + ".s" + std::to_string(staffId);
+    return layoutId + ".slot" + std::to_string(inci + 1);
 }
 
 /// @brief Computes the id of the performer of a Finale staff that changes instruments, from the top staff of its

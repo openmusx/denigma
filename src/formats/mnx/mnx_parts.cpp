@@ -790,7 +790,7 @@ void createPerformers(const MnxMusxMappingPtr& context)
 
 void createParts(const MnxMusxMappingPtr& context)
 {
-    const auto scrollView = context->document->getScrollViewStaves(SCORE_PARTID);
+    const auto scrollView = context->document->calcUniqueScrollViewStaves(SCORE_PARTID);
     int partNumber = 0;
     auto parts = context->mnxDocument->parts();
     for (const auto& item : scrollView) {

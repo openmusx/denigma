@@ -145,12 +145,12 @@ TEST(MnxParts, Measure1MidMeasureClefs)
     }
     ASSERT_EQ(staffChangesByLayout.size(), 2u) << mnx["scores"][0].dump(4);
     EXPECT_EQ(staffChangesByLayout["S0-Sys2"], nlohmann::json::parse(R"([
-        {"sources": [{"part": "P2", "staff": 1}], "staff": "S0-Sys2.s1", "start": {"measure": "m5", "position": {"fraction": [0, 1]}}},
-        {"sources": [{"part": "P2", "staff": 2}], "staff": "S0-Sys2.s2", "start": {"measure": "m5", "position": {"fraction": [0, 1]}}}
+        {"sources": [{"part": "P2", "staff": 1}], "staff": "S0-Sys2.slot1", "start": {"measure": "m5", "position": {"fraction": [0, 1]}}},
+        {"sources": [{"part": "P2", "staff": 2}], "staff": "S0-Sys2.slot2", "start": {"measure": "m5", "position": {"fraction": [0, 1]}}}
     ])"));
     EXPECT_EQ(staffChangesByLayout["S0-Sys3"], nlohmann::json::parse(R"([
-        {"sources": [{"part": "P1", "staff": 1}], "staff": "S0-Sys3.s1", "start": {"measure": "m9", "position": {"fraction": [0, 1]}}},
-        {"sources": [{"part": "P1", "staff": 2}], "staff": "S0-Sys3.s2", "start": {"measure": "m9", "position": {"fraction": [0, 1]}}}
+        {"sources": [{"part": "P1", "staff": 1}], "staff": "S0-Sys3.slot1", "start": {"measure": "m9", "position": {"fraction": [0, 1]}}},
+        {"sources": [{"part": "P1", "staff": 2}], "staff": "S0-Sys3.slot2", "start": {"measure": "m9", "position": {"fraction": [0, 1]}}}
     ])"));
 }
 
@@ -847,7 +847,7 @@ TEST(MnxParts, PercussionClef)
     const auto& systems = partScore["pages"][0]["systems"];
     ASSERT_EQ(systems.size(), 1u) << partScore.dump(4);
     EXPECT_EQ(systems[0]["staffChanges"], nlohmann::json::parse(R"([
-        {"staff": "S1-Sys1.s1", "start": {"measure": "m2", "position": {"fraction": [0, 1]}}, "sources": [{"part": "P2"}]}
+        {"staff": "S1-Sys1.slot1", "start": {"measure": "m2", "position": {"fraction": [0, 1]}}, "sources": [{"part": "P2"}]}
     ])"))
         << systems[0].dump(4);
 }
@@ -1058,7 +1058,7 @@ TEST(MnxParts, MidMeasureInstrumentChangeStartsAtTheBarline)
     // The score's second system starts at measure 4, so it draws from the viola's part from its start.
     const nlohmann::json* layoutStaff = nullptr;
     std::function<void(const nlohmann::json&)> findStaff = [&](const nlohmann::json& node) {
-        if (node.is_object() && node.value("type", "") == "staff" && node.value("id", "") == "S0-Sys2.s1") {
+        if (node.is_object() && node.value("type", "") == "staff" && node.value("id", "") == "S0-Sys2.slot1") {
             layoutStaff = &node;
         } else if (node.is_object() || node.is_array()) {
             for (const auto& child : node) {

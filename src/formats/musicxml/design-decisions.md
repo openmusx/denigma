@@ -434,6 +434,10 @@ Finale key changes occur at measure boundaries. The exporter uses musxdom's `Mea
 
 A Finale transposition that forces a clef (`setToClef`) replaces every clef change on the staff at written pitch. When a concert score displays the staff at sounding pitch, that clef is written as the for-part's `<part-clef>` even when it matches the score's clef where the for-part begins, because without it a later clef change in the score would carry over into the part. When octave retention selects written pitch, the forced clef applies to the score itself. This includes unison: enabling octave retention activates a forced written clef even at a zero interval.
 
+### A staff Finale lists twice is one part
+
+A Finale staff list can name the same staff more than once. Finale's own export writes a part for each appearance and divides some of the staff's markings between them. Denigma writes one part with all of the content, because the staff is one instrument and a second part would make it play twice. MusicXML cannot say that a part is drawn in two places, so the other appearance is lost, and an Info message names the staff. The part is placed at the staff's first appearance.
+
 ### A part's names follow its top staff, and its sound follows its instrument
 
 A staff style can change a staff's full or abbreviated name, or whether its names are shown, with or without changing its instrument. Names are therefore tracked as staff state. Each change of the top staff's names or their visibility writes `<part-name-display>` and `<part-abbreviation-display>` in that measure, with `print-object="no"` when the names are hidden. The two are always written together, even when only one of them changed, so a reader never pairs a new name with a stale abbreviation. A change that leaves the texts and their visibility the same, through different text blocks holding the same names, writes neither.

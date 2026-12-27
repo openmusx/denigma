@@ -341,9 +341,13 @@ Each system layout belongs to one Finale system, which shows either full or abbr
 
 A system that hides all but one staff of a group still draws the group's name and, when the bracket shows on a single staff, its bracket. The layout writes a group around that staff rather than a staff carrying the group's name. Finale positions group names separately from staff names, so whether the two coincide depends on the document's settings. MNX layouts carry no label positions, so where a group's label goes is the reader's choice. A staff could not hold both names when the remaining staff shows its own, nor a group's barline style.
 
+### A staff Finale lists twice is one part drawn twice
+
+A Finale staff list can name the same staff more than once. The staff is still one instrument, so it is one part with all of the staff's content. The layouts keep Finale's staff lists as they are: each appearance is a layout staff in its own place, and all of them draw from the same part. Nothing is lost, so nothing is logged. A staff group runs from the first appearance of its top staff to the next appearance of its bottom staff.
+
 ### Every layout staff has an id
 
-A layout staff's id is its layout's id followed by `.s<staff>`, the Finale staff it draws, so it records the staff's provenance as other ids do. Every layout staff gets one, in the scroll view too, whether or not a gap report is requested, so a gap can be anchored to the staff whose scaling or visibility MNX cannot carry.
+A layout staff's id is its layout's id followed by `.slot<n>`, the staff's position in the Finale staff list, where the top staff is slot 1. The position identifies the Finale record the layout staff came from. The Finale staff number would not, because a list can name a staff more than once. The staff's sources say what it draws. Every layout staff gets one, in the scroll view too, whether or not a gap report is requested, so a gap can be anchored to the staff whose scaling or visibility MNX cannot carry.
 
 ## Schema items not exported
 

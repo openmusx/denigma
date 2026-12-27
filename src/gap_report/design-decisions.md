@@ -56,7 +56,7 @@ A consumer of the report has the converted document and nothing else. A Finale r
 
 The ids the exporters write (`ev<entry>`, `ev<entry>n<note>`, `<part>.m<cmper>`) derive from Finale identity, so they are stable across runs and across unrelated exporter changes, and the same id names the same entity in every target format. A JSON pointer was rejected as an anchor: it breaks as soon as a consumer inserts into the document, and it makes reference fixtures shift whenever the exporter emits a new element kind. Any object that needs an id for anchoring gets one derived the same way, added to `element_ids`, not minted in an exporter.
 
-MNX layout ids are the exception: `calcSystemLayoutId` and `calcLayoutStaffId` live in the MNX exporter (`mnx.h`). They derive from Finale identity like the others (the linked part, the system or scroll view, and the staff), but they name objects only MNX has, so no other target shares them.
+MNX layout ids are the exception: `calcSystemLayoutId` and `calcLayoutStaffId` live in the MNX exporter (`mnx.h`). They derive from Finale identity like the others (the linked part, the system or scroll view, and the staff's slot in its staff list), but they name objects only MNX has, so no other target shares them.
 
 An id records Finale provenance, not target semantics; the semantics are already in the target document. An object derived from a measure-expression assignment is therefore `m<cmper>.textExp<def>.inci<n>` (or `shapeExp`), whatever the target made of it, and one derived from a Tempo Tool record is `m<cmper>.tempoDef.inci<n>`. A staff-list group, which is several assignments for one marking, takes the inci of the member that names the group (see `classify::ExpressionAssignmentGroup`).
 
