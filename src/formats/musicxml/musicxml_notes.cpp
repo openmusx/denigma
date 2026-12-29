@@ -630,7 +630,7 @@ std::vector<mx::api::BeamData> createBeamData(const MusicXmlMusxMapping& context
 
 mx::api::NoteData createRestData(MusicXmlMusxMapping& context, mx::api::StaffData& staff, const EntryInfoPtr::InterpretedIterator& entryIt,
     const MusxInstance<others::Measure>& musxMeasure, const MusxInstance<others::StaffComposite>& measureStartStaff, int userVoiceNumber, bool isCue,
-    bool isStaffValueSpecified)
+    bool isStaffValueSpecified, bool floatFullMeasureRest)
 {
     const auto& entryInfo = entryIt.getEntryInfo();
 
@@ -660,7 +660,9 @@ mx::api::NoteData createRestData(MusicXmlMusxMapping& context, mx::api::StaffDat
     if (entryInfo) {
         rest.beams = createBeamData(context, entryInfo);
         applyTupletData(rest, entryInfo);
-        applyRestPositionIfNeeded(context, rest, entryInfo);
+        if (!isFullMeasureRest || !floatFullMeasureRest) {
+            applyRestPositionIfNeeded(context, rest, entryInfo);
+        }
         processArticulations(context, staff, std::span(&rest, 1), entryInfo, isStaffValueSpecified);
         if (entryIt.getEffectiveHidden() || (effectiveStaff && effectiveStaff->hideRests)) {
             rest.printData.printObject = mx::api::Bool::no;
@@ -676,7 +678,8 @@ void addSyntheticFullMeasureRest(MusicXmlMusxMapping& context, mx::api::StaffDat
     StaffCmper staffId, int userVoiceNumber)
 {
     const auto measureStartStaff = others::StaffComposite::createCurrent(context.document, context.forPartId, staffId, musxMeasure->getCmper(), 0);
-    auto rest = createRestData(context, staff, EntryInfoPtr::InterpretedIterator{}, musxMeasure, measureStartStaff, userVoiceNumber, false, false);
+    auto rest =
+        createRestData(context, staff, EntryInfoPtr::InterpretedIterator{}, musxMeasure, measureStartStaff, userVoiceNumber, false, false, true);
 
     auto& voice = staff.voices[userVoiceNumber - 1];
     voice.notes.emplace_back(std::move(rest));
@@ -726,7 +729,7 @@ void applyTablatureData(
 
 void appendEntryNotes(MusicXmlMusxMapping& context, mx::api::StaffData& staff, mx::api::VoiceData& voice,
     const EntryInfoPtr::InterpretedIterator& entryIt, const MusxInstance<others::Measure>& musxMeasure, int userVoiceNumber, size_t measureIndex,
-    size_t staffIndex, bool hasMultipleLayers, bool hasVoice1Voice2, bool isCue, bool isStaffValueSpecified)
+    size_t staffIndex, bool hasMultipleLayers, bool hasVoice1Voice2, bool isCue, bool isStaffValueSpecified, bool floatFullMeasureRest)
 {
     const auto& entryInfo = entryIt.getEntryInfo();
     const auto entry = entryInfo->getEntry();
@@ -753,7 +756,8 @@ void appendEntryNotes(MusicXmlMusxMapping& context, mx::api::StaffData& staff, m
         return;
     }
     if (isZeroNoteEntry || entryInfo.calcIsFullMeasureRest() || entryInfo.calcDisplaysAsRest()) {
-        auto rest = createRestData(context, staff, entryIt, musxMeasure, nullptr, userVoiceNumber, isCue, isStaffValueSpecified);
+        auto rest =
+            createRestData(context, staff, entryIt, musxMeasure, nullptr, userVoiceNumber, isCue, isStaffValueSpecified, floatFullMeasureRest);
         if (isZeroNoteEntry) {
             rest.printData.printObject = mx::api::Bool::no;
         }
@@ -946,6 +950,8 @@ void createNotesForMeasureStaff(MusicXmlMusxMapping& context, mx::api::MeasureDa
     /// their attachments with print-object once its layer semantics have been mapped to MusicXML.
     const auto cuePlan = createCueStaffMeasurePlan(staffMeasureContext, context.denigmaContext->cueLayer);
     context.cuePlansByMeasureStaff.emplace(musicXmlMeasureStaffKey(musxMeasure->getCmper(), staffId), cuePlan);
+    // An authored full-measure rest is moved to clear the cue, so without the cue it belongs at its default position.
+    const bool floatFullMeasureRest = cuePlan.content == CueMeasureContent::CuesOnly && cuePlan.visibleCueLayers.empty();
     const auto layerVoices = staffMeasureContext.calcVoices();
     const bool hasMultipleLayers = layerVoices.size() > 1;
     for (const auto& [layer, numVoice2Entries] : layerVoices) {
@@ -967,7 +973,7 @@ void createNotesForMeasureStaff(MusicXmlMusxMapping& context, mx::api::MeasureDa
                     continue;
                 }
                 appendEntryNotes(context, staff, voice, entryIt, musxMeasure, userVoiceNumber, measureIndex, staffIndex, hasMultipleLayers, usesV1V2,
-                    isCue, measure.staves.size() > 1);
+                    isCue, measure.staves.size() > 1, floatFullMeasureRest);
             }
         }
     }

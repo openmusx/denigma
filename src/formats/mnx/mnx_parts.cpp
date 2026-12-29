@@ -57,7 +57,7 @@ static void createBeams(const MnxMusxMappingPtr& context, mnxdom::part::Measure 
     const auto mnxMeasures = mnxMeasure.parent<mnxdom::Array<mnxdom::part::Measure>>();
     const auto partId = musxMeasure->getRequestedPartId();
     if (context->current.staffMeasureContext) {
-        if (context->current.cuePlan.isDetectedCueOnly) {
+        if (context->current.cuePlan.content == CueMeasureContent::CuesOnly) {
             return; // skip cues until MNX spec includes them
         }
         auto processEntry = [&](const EntryInfoPtr& entryInfo) -> bool {

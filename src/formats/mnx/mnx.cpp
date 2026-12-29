@@ -154,9 +154,6 @@ void MnxMusxMapping::setCurrentMeasureStaff(const MusxInstance<others::Measure>&
     current.cuePlan = createCueStaffMeasurePlan(*current.staffMeasureContext, denigmaContext->cueLayer);
     if (!current.cuePlan.detectedCueLayers.empty()) {
         logDiscardedHeuristicCueStaffMeasure();
-        if (current.cuePlan.isDetectedCueOnly) {
-            return;
-        }
     }
     if (current.cuePlan.forcedCueLayer && !current.cuePlan.detectedCueLayers.contains(*current.cuePlan.forcedCueLayer)) {
         logDiscardedCueLayerFrame(*current.cuePlan.forcedCueLayer);

@@ -19,6 +19,7 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -27,6 +28,7 @@
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 #include "core/element_ids.h"
 #include "denigma/classify/lyrics.h"
@@ -750,8 +752,6 @@ static EntryInfoPtr::InterpretedIterator addEntryToContent(const MnxMusxMappingP
     return next;
 }
 
-/// @brief Appends the full-measure rest an empty staff measure displays, if the staff displays one.
-/// See "An empty staff measure is written as a full-measure rest" in design-decisions.md.
 /// Appends the invisible tuplet that fits a staff's own time signature into the measure's time.
 /// MNX gives every part the measure's time signature, so the entries of a staff with an independent
 /// time signature are written inside it. See design-decisions.md.
@@ -766,19 +766,62 @@ static mnxdom::sequence::Tuplet appendMeasureTimeTuplet(const MnxMusxMappingPtr&
     return tuplet;
 }
 
+/// @brief Collects the full-measure rests entered beside the cues of a staff measure that otherwise holds only cues.
+static std::vector<EntryInfoPtr> collectFullMeasureRestsBesideCues(const MnxMusxMappingPtr& context)
+{
+    std::vector<EntryInfoPtr> result;
+    if (context->current.cuePlan.content != CueMeasureContent::CuesOnly) {
+        return result;
+    }
+    for (const auto& [layer, numV2] : context->current.layerVoices) {
+        static_cast<void>(numV2);
+        if (context->current.cuePlan.isCueLayer(layer)) {
+            continue;
+        }
+        const auto entryFrame = context->current.staffMeasureContext->createEntryFrame(layer);
+        if (entryFrame && !entryFrame->getEntries().empty()) {
+            result.emplace_back(entryFrame, 0);
+        }
+    }
+    return result;
+}
+
+/// @brief Appends the full-measure rest of a staff measure that exports no entries, if it should have one.
+/// See "An empty staff measure is written as a full-measure rest" in design-decisions.md.
 static void appendEmptyMeasureRest(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxMeasure, std::optional<int> mnxStaffNumber,
     const MusxInstance<others::Measure>& musxMeasure)
 {
     const auto musxStaff = others::StaffComposite::createCurrent(
         musxMeasure->getDocument(), musxMeasure->getRequestedPartId(), context->current.staff, musxMeasure->getCmper(), 0);
+    if (!musxStaff) {
+        return;
+    }
+    const bool isCuesOnly = context->current.cuePlan.content == CueMeasureContent::CuesOnly;
+    const bool isBlankNotation = musxStaff->altNotation == others::Staff::AlternateNotation::Blank
+                                 || musxStaff->altNotation == others::Staff::AlternateNotation::BlankWithRests;
+    // Blank notation does not apply to a measure that is empty only because its cues are not exported.
+    const bool ignoresBlankNotation = isCuesOnly && isBlankNotation;
+    const auto enteredRests = collectFullMeasureRestsBesideCues(context);
+    const bool exportsEnteredRest = std::ranges::any_of(enteredRests, [&](const EntryInfoPtr& rest) {
+        return !rest->getEntry()->isHidden && (ignoresBlankNotation || !context->current.layersHiddenByAltNotation.contains(rest.getLayerIndex()));
+    });
+    // The staff's settings govern only a rest that was not entered.
     // Asking about the alternate notation's own layer reduces the question to whether that notation
     // replaces entries at all.
-    if (!musxStaff || musxStaff->blankMeasure || musxStaff->calcAlternateNotationHidesEntries(musxStaff->altLayer)) {
+    if (!exportsEnteredRest
+        && (musxStaff->blankMeasure || (!ignoresBlankNotation && musxStaff->calcAlternateNotationHidesEntries(musxStaff->altLayer)))) {
         return;
     }
     auto sequence = mnxMeasure.sequences().append();
     sequence.set_or_clear_staff(mnxStaffNumber.value_or(1));
-    sequence.ensure_fullMeasure();
+    auto fullMeasure = sequence.ensure_fullMeasure();
+    for (const auto& restInfo : enteredRests) {
+        const auto rest = restInfo->getEntry();
+        context->entryTargetByNumber.insert_or_assign(rest->getEntryNumber(), EntryTarget{EntryTargetKind::FullMeasureRest, fullMeasure.pointer()});
+        if (!rest->isHidden && !context->current.layersHiddenByAltNotation.contains(restInfo.getLayerIndex())) {
+            processArticulations(context, fullMeasure, restInfo);
+        }
+    }
 }
 
 static void createEntrySequences(const MnxMusxMappingPtr& context, mnxdom::part::Measure& mnxMeasure, std::optional<int> mnxStaffNumber,
@@ -787,7 +830,7 @@ static void createEntrySequences(const MnxMusxMappingPtr& context, mnxdom::part:
     if (!context->current.staffMeasureContext || !*context->current.staffMeasureContext) {
         return; // nothing to do
     }
-    if (context->current.cuePlan.isDetectedCueOnly) {
+    if (context->current.cuePlan.content == CueMeasureContent::CuesOnly) {
         return;
     }
     const auto staffDuration = musxMeasure->calcDuration(context->current.staff);

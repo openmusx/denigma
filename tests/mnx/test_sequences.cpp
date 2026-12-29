@@ -24,14 +24,20 @@
 #include <functional>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <set>
+#include <span>
+#include <sstream>
 #include <string>
 
 #include "core/denigma.h"
 #include "denigma/classify/articulations.h"
 #include "denigma/classify/noteheads.h"
+#include "denigma/formats/mnx.h"
+#include "formats/enigmaxml/enigmaxml.h"
 #include "formats/mnx/mnx.h"
 #include "formats/mnx/mnx_noteheads.h"
+#include "pugixml.hpp"
 #include "test_utils.h"
 #include "gtest/gtest.h"
 
@@ -344,6 +350,165 @@ TEST(MnxSequences, EmptyMeasureRestOmitsStaffOnSingleStaffPart)
         EXPECT_FALSE(sequences[0].contains("voice")) << sequences[0].dump(4);
         EXPECT_TRUE(sequences[0].contains("fullMeasure")) << sequences[0].dump(4);
         EXPECT_TRUE(sequences[0]["content"].empty()) << sequences[0].dump(4);
+    }
+}
+
+namespace {
+
+/// @brief Converts multimeas_cue.musx to MNX after @p edit changes its EnigmaXML. Every measure of its second staff holds
+/// a full-measure rest in layer 1, moved to clear a cue in layer 4.
+/// @return The measures of the second staff's part.
+nlohmann::json convertEditedCueStaff(const std::function<void(pugi::xml_node)>& edit, std::optional<int> cueLayer = std::nullopt)
+{
+    setupTestDataPaths();
+    const auto inputPath = getInputPath() / "multimeas_cue.musx";
+    DenigmaContext context(DENIGMA_NAME);
+    context.inputFilePath = inputPath;
+    const auto inputData = formats::enigmaxml::detail::extractMusxInputData(inputPath, context);
+    pugi::xml_document source;
+    EXPECT_TRUE(source.load_buffer(inputData.primaryBuffer.data(), inputData.primaryBuffer.size()));
+    edit(source.document_element());
+    std::ostringstream xml;
+    source.save(xml);
+    const auto bytes = xml.str();
+
+    formats::mnx::Options options;
+    options.cueLayer = cueLayer;
+    std::ostringstream output;
+    const auto result = formats::mnx::EnigmaXmlToMnxJsonConverter{}.convert(std::as_bytes(std::span(bytes.data(), bytes.size())), output, options);
+    EXPECT_TRUE(result);
+    return nlohmann::json::parse(output.str())["parts"][1]["measures"];
+}
+
+void expectFloatingRestInEveryCueMeasure(const nlohmann::json& measures)
+{
+    ASSERT_EQ(measures.size(), 3u);
+    for (const auto& measure : measures) {
+        ASSERT_EQ(measure["sequences"].size(), 1u) << measure.dump(4);
+        const auto& sequence = measure["sequences"][0];
+        EXPECT_TRUE(sequence["content"].empty()) << sequence.dump(4);
+        ASSERT_TRUE(sequence.contains("fullMeasure")) << sequence.dump(4);
+        EXPECT_FALSE(sequence["fullMeasure"].contains("staffPosition")) << sequence.dump(4);
+    }
+}
+
+} // namespace
+
+TEST(MnxSequences, SkippedCueLeavesFloatingFullMeasureRest)
+{
+    // Measures 2 and 3 hide the cue in the score with a blank notation that shows rests.
+    expectFloatingRestInEveryCueMeasure(convertEditedCueStaff([](pugi::xml_node) {}));
+}
+
+TEST(MnxSequences, SkippedCueLeavesRestUnderBlankNotation)
+{
+    expectFloatingRestInEveryCueMeasure(convertEditedCueStaff([](pugi::xml_node root) {
+        auto style = root.child("others").find_child_by_attribute("staffStyle", "cmper", "1");
+        ASSERT_TRUE(style.child("altNotation").text().set("blank"));
+    }));
+}
+
+TEST(MnxSequences, SkippedCueFollowsEmptyMeasureSettingUnlessRestWasEntered)
+{
+    const auto turnOffEmptyMeasureRests = [](pugi::xml_node root) {
+        auto staff = root.child("others").find_child_by_attribute("staffSpec", "cmper", "2");
+        ASSERT_TRUE(staff);
+        staff.append_child("blankMeasure");
+    };
+    expectFloatingRestInEveryCueMeasure(convertEditedCueStaff(turnOffEmptyMeasureRests));
+
+    const auto removeEnteredRests = [](pugi::xml_node root) {
+        for (const auto measure : {"1", "2", "3"}) {
+            auto hold = root.child("details").find_child([&](pugi::xml_node node) {
+                return std::string(node.name()) == "gfhold" && std::string(node.attribute("cmper1").value()) == "2"
+                       && std::string(node.attribute("cmper2").value()) == measure;
+            });
+            ASSERT_TRUE(hold.remove_child("frame1"));
+        }
+    };
+    expectFloatingRestInEveryCueMeasure(convertEditedCueStaff(removeEnteredRests));
+
+    const auto measures = convertEditedCueStaff([&](pugi::xml_node root) {
+        turnOffEmptyMeasureRests(root);
+        removeEnteredRests(root);
+    });
+    ASSERT_EQ(measures.size(), 3u);
+    for (const auto& measure : measures) {
+        EXPECT_TRUE(measure["sequences"].empty()) << measure.dump(4);
+    }
+}
+
+TEST(MnxSequences, SkippedCueUnderMeasureRepeatLeavesNoRest)
+{
+    const auto measures = convertEditedCueStaff([](pugi::xml_node root) {
+        auto style = root.child("others").find_child_by_attribute("staffStyle", "cmper", "1");
+        ASSERT_TRUE(style.child("altNotation").text().set("oneBarRepeat"));
+    });
+    ASSERT_EQ(measures.size(), 3u);
+    EXPECT_TRUE(measures[1]["sequences"].empty()) << measures[1].dump(4);
+    EXPECT_TRUE(measures[2]["sequences"].empty()) << measures[2].dump(4);
+}
+
+TEST(MnxSequences, SkippedCueUnderSlashNotationKeepsEnteredRest)
+{
+    expectFloatingRestInEveryCueMeasure(convertEditedCueStaff([](pugi::xml_node root) {
+        auto style = root.child("others").find_child_by_attribute("staffStyle", "cmper", "1");
+        ASSERT_TRUE(style.child("altNotation").text().set("slashBeats"));
+    }));
+}
+
+TEST(MnxSequences, ForcedCueLayerLeavesFloatingFullMeasureRest)
+{
+    const auto useFullSizeCues = [](pugi::xml_node root) {
+        while (root.child("details").remove_child("entrySize")) {}
+        // Without the styles that hide the cue, nothing but the forced layer marks it as one.
+        while (root.child("others").remove_child("staffStyleAssign")) {}
+    };
+    const auto unforced = convertEditedCueStaff(useFullSizeCues);
+    ASSERT_EQ(unforced[0]["sequences"].size(), 2u) << "the cue must not be detected without its reduced size";
+    EXPECT_TRUE(unforced[0]["sequences"][0]["fullMeasure"].contains("staffPosition")) << unforced[0].dump(4);
+    constexpr int cueLayer = 4;
+    expectFloatingRestInEveryCueMeasure(convertEditedCueStaff(useFullSizeCues, cueLayer));
+}
+
+TEST(MnxSequences, SkippedCueKeepsFermataOfAuthoredRest)
+{
+    const auto measures = convertEditedCueStaff([](pugi::xml_node root) {
+        constexpr auto articulationId = "900";
+        constexpr auto restEntry = "21"; // the full-measure rest of measure 1
+        auto def = root.child("others").append_child("articDef");
+        def.append_attribute("cmper") = articulationId;
+        def.append_child("charMain").text() = 85; // the fermata of a Maestro-layout font
+        def.append_child("fontMain").text() = 0;
+        def.append_child("sizeMain").text() = 24;
+        auto assignment = root.child("details").append_child("articAssign");
+        assignment.append_attribute("entnum") = restEntry;
+        assignment.append_attribute("inci") = 0;
+        assignment.append_child("articDef").text() = articulationId;
+        auto entry = root.child("entries").find_child_by_attribute("entry", "entnum", restEntry);
+        ASSERT_TRUE(entry);
+        entry.insert_child_before("articDetail", entry.child("sorted"));
+    });
+    expectFloatingRestInEveryCueMeasure(measures);
+    EXPECT_TRUE(measures[0]["sequences"][0]["fullMeasure"].contains("fermata")) << measures[0].dump(4);
+    EXPECT_FALSE(measures[1]["sequences"][0]["fullMeasure"].contains("fermata")) << measures[1].dump(4);
+}
+
+TEST(MnxSequences, SkippedCueKeepsFermataExpressionOfAuthoredRest)
+{
+    for (const int layer : {0, 1}) { // 0 assigns the expression to no layer in particular
+        SCOPED_TRACE("layer " + std::to_string(layer));
+        const auto measures = convertEditedCueStaff([&](pugi::xml_node root) {
+            auto others = root.child("others");
+            // Turn the fixture's only expression, on the cue in measure 1, into a fermata.
+            auto assignment = others.find_child_by_attribute("measExprAssign", "cmper", "1");
+            ASSERT_TRUE(assignment.child("layer").text().set(layer));
+            ASSERT_TRUE(assignment.remove_child("horzEvpuOff"));
+            auto text = root.child("texts").find_child_by_attribute("expression", "number", "1");
+            ASSERT_TRUE(text.text().set("^fontid(0)^size(24)^nfx(0)U"));
+        });
+        expectFloatingRestInEveryCueMeasure(measures);
+        EXPECT_TRUE(measures[0]["sequences"][0]["fullMeasure"].contains("fermata")) << measures[0].dump(4);
     }
 }
 
