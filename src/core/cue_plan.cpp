@@ -19,6 +19,8 @@
 
 #include "core/cue_plan.h"
 
+#include <algorithm>
+
 #include "musx/util/Cue.h"
 
 namespace denigma {
@@ -27,7 +29,6 @@ CueStaffMeasurePlan createCueStaffMeasurePlan(const musx::dom::details::GFrameHo
 {
     CueStaffMeasurePlan result;
     const auto analysis = musx::util::Cue::calcStaffMeasureAnalysis(staffMeasureContext);
-    result.isDetectedCueOnly = analysis.isCueOnly;
     result.cueLayers.insert(analysis.cueLayers.begin(), analysis.cueLayers.end());
     result.visibleCueLayers.insert(analysis.visibleCueLayers.begin(), analysis.visibleCueLayers.end());
     result.detectedCueLayers.insert(analysis.cueLayers.begin(), analysis.cueLayers.end());
@@ -47,6 +48,17 @@ CueStaffMeasurePlan createCueStaffMeasurePlan(const musx::dom::details::GFrameHo
                 });
             }
         }
+    }
+
+    if (!result.cueLayers.empty()) {
+        const auto holdsOnlyFullMeasureRest = [&](musx::dom::LayerIndex layer) {
+            const auto frame = staffMeasureContext.createEntryFrame(layer);
+            return frame && frame->getEntries().size() == 1 && musx::dom::EntryInfoPtr(frame, 0).calcIsFullMeasureRest();
+        };
+        const bool isCuesOnly = analysis.isCueOnly || std::ranges::all_of(staffMeasureContext.calcVoices(), [&](const auto& layerVoices) {
+            return result.isCueLayer(layerVoices.first) || holdsOnlyFullMeasureRest(layerVoices.first);
+        });
+        result.content = isCuesOnly ? CueMeasureContent::CuesOnly : CueMeasureContent::CuesAndMusic;
     }
 
     return result;

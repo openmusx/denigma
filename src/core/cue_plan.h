@@ -25,9 +25,16 @@
 
 namespace denigma {
 
+/// What one staff holds in one measure, whether its cue layers were detected or forced.
+enum class CueMeasureContent {
+    NoCues,       ///< No layer is cue material.
+    CuesAndMusic, ///< At least one layer is cue material, and another holds music of the staff's own.
+    CuesOnly,     ///< At least one layer is cue material, and any other holds only a full-measure rest.
+};
+
 struct CueStaffMeasurePlan
 {
-    bool isDetectedCueOnly{}; ///< Every significant source layer was detected as cue material.
+    CueMeasureContent content{CueMeasureContent::NoCues}; ///< Says nothing about whether the cues are visible.
     std::unordered_set<musx::dom::LayerIndex> cueLayers; ///< Union of detected and forced cue layers.
     std::unordered_set<musx::dom::LayerIndex> visibleCueLayers; ///< Cue layers visible in the requested context.
     std::unordered_set<musx::dom::LayerIndex> detectedCueLayers; ///< Cue layers reported by musxdom analysis.

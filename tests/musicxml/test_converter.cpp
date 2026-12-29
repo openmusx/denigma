@@ -230,6 +230,14 @@ TEST(ConverterApi, MusxToMusicXmlEmitsCuesOnlyWhereVisible)
         const auto parseResult = document.load_string(outputs[outputIndex].c_str());
         ASSERT_TRUE(parseResult) << parseResult.description();
         const auto cueNotes = document.select_nodes("//note[cue]");
+        // The rests entered beside the cues are moved to clear them, which only matters where the cues show.
+        const auto fullMeasureRests = document.select_nodes("//note/rest[@measure='yes']");
+        for (const auto& rest : fullMeasureRests) {
+            EXPECT_EQ(bool(rest.node().child("display-step")), !cueNotes.empty()) << "output " << outputIndex;
+        }
+        if (outputIndex == 0 || !cueNotes.empty()) {
+            EXPECT_EQ(fullMeasureRests.size(), 3u) << "output " << outputIndex;
+        }
         if (outputIndex == 0) {
             EXPECT_TRUE(cueNotes.empty()) << "Cues hidden in the score context must be suppressed.";
         }

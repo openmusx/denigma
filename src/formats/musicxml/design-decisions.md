@@ -74,6 +74,10 @@ After the exporter has created every source entry in a part, a staff with no not
 
 A synthetic rest must not invent a source voice. If a staff contains only Finale Layer 4, assigning its empty measures to Layer 1 makes MusicXML describe two voices even though the source has one. Importers may then apply multi-voice engraving rules to the Layer 4 passage. Deferring the rests until the real voices are known keeps empty measures in an existing voice without renumbering any source entry.
 
+### A full-measure rest floats when its cue is not exported
+
+A full-measure rest entered beside a cue is moved vertically to clear it. Where the cue is hidden, as it usually is in the score, the export leaves out the cue, and the rest is written without `<display-step>` and `<display-octave>` so that it takes its default position. Where the cue shows, the rest keeps its position. The rest is otherwise exported as entered, including its voice and visibility.
+
 ### Voice numbers run through the part, not through each staff
 
 A voice's MusicXML number is `staffIndex * 8 + layer * 2 + v1v2` (`musicXmlVoiceNumber` in [musicxml.h](musicxml.h)), so the second staff of a part numbers its voices from 9 rather than starting over at 1. Eight numbers per staff cover Finale's four layers, each of which can carry a V1 and a V2 stream. The hidden anchor rests that host floating spanner endpoints take a reserved number far above that range, which also marks them as synthetic in the output.
