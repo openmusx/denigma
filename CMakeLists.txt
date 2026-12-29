@@ -173,35 +173,17 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(nlohmann_json)
 
-# Fetch zlib
-set(ZLIB_BUILD_EXAMPLES OFF CACHE BOOL "Do not build zlib examples")
+# Fetch zlib. Only its static library is used. Building the shared one as well makes CMake
+# warn on platforms without shared library support, such as Emscripten.
+set(ZLIB_BUILD_SHARED OFF CACHE BOOL "Do not build the shared zlib library")
+set(ZLIB_BUILD_TESTING OFF CACHE BOOL "Do not build zlib tests")
 FetchContent_Declare(
     zlib
-    URL https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz
-    URL_HASH SHA256=9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23
+    URL https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz
+    URL_HASH SHA256=bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
-# zlib 1.3.1 always declares a SHARED target, which CMake warns about on
-# platforms without shared library support such as Emscripten. Only zlibstatic
-# is used below, so scope the developer warning to zlib's own configure rather
-# than suppressing it for the whole project.
-set(_denigma_saved_dev_warnings "${CMAKE_SUPPRESS_DEVELOPER_WARNINGS}")
-set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS ON CACHE INTERNAL "")
 FetchContent_MakeAvailable(zlib)
-set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS "${_denigma_saved_dev_warnings}" CACHE INTERNAL "")
-
-if(TARGET zlib)
-    set_target_properties(zlib PROPERTIES
-        EXCLUDE_FROM_ALL TRUE
-        EXCLUDE_FROM_DEFAULT_BUILD TRUE
-    )
-    if(EMSCRIPTEN)
-        # Without shared library support the SHARED target becomes a static
-        # library named libz.a, the same file zlibstatic produces. Ninja refuses
-        # two rules for one output even though the target is never built.
-        set_target_properties(zlib PROPERTIES OUTPUT_NAME z_shared)
-    endif()
-endif()
 
 if(TARGET zlibstatic)
     set(_denigma_zlib_target zlibstatic)
