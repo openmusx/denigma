@@ -186,6 +186,9 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(zlib)
 
 if(TARGET zlibstatic)
+    # zlib passes _LARGEFILE64_SOURCE on to every target that links it. Only its own sources
+    # need it, and GCC rejects a precompiled header built without a macro its user defines.
+    set_property(TARGET zlibstatic PROPERTY INTERFACE_COMPILE_DEFINITIONS "")
     set(_denigma_zlib_target zlibstatic)
 elseif(TARGET zlib)
     set(_denigma_zlib_target zlib)
