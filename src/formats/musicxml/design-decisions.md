@@ -78,6 +78,10 @@ A synthetic rest must not invent a source voice. If a staff contains only Finale
 
 A full-measure rest entered beside a cue is moved vertically to clear it. Where the cue is hidden, as it usually is in the score, the export leaves out the cue, and the rest is written without `<display-step>` and `<display-octave>` so that it takes its default position. Where the cue shows, the rest keeps its position. The rest is otherwise exported as entered, including its voice and visibility.
 
+### Text inside a multimeasure rest is not exported
+
+Finale draws the expressions and measure-attached text of a multimeasure rest's first measure and none from the measures after it. The export writes only what Finale draws, so those later measures get neither. This includes a tempo expression there, which is left out with its playback tempo, as a hidden expression is.
+
 ### Voice numbers run through the part, not through each staff
 
 A voice's MusicXML number is `staffIndex * 8 + layer * 2 + v1v2` (`musicXmlVoiceNumber` in [musicxml.h](musicxml.h)), so the second staff of a part numbers its voices from 9 rather than starting over at 1. Eight numbers per staff cover Finale's four layers, each of which can carry a V1 and a V2 stream. The hidden anchor rests that host floating spanner endpoints take a reserved number far above that range, which also marks them as synthetic in the output.

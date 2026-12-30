@@ -20,6 +20,10 @@ MNX cannot say how large a staff is drawn or that Force Hide Staff hides it, and
 
 MNX also has no page size, margins or system staff size. They are reported as `page-format` and `system-format` gaps in `createScores`, which is where to write them when MNX gains a form for them.
 
+## Multimeasure rest symbols
+
+MNX cannot say that a multimeasure rest is drawn with rest symbols instead of an H-bar. Such a rest has a `multimeasure-rest-symbols` gap, recorded in `createScores`, which is where to write the setting when MNX gains a form for it.
+
 ## Complete text-insert occurrence provenance
 
 The current musxdom text parser reports substitutions on emitted chunks without an occurrence identity. Empty substitutions are omitted, and nested expansions can replace an enclosing insert's provenance. MNX insert gaps therefore describe each emitted chunk, joining only the text/glyph runs split from that chunk. Complete replacement of an outer insert, or representing an empty insert as an insertion point, needs parser occurrence boundaries and nested provenance. Preserve the current substitutions until that API exists; never group adjacent inserts by matching commands and parameters.

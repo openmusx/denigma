@@ -32,6 +32,7 @@
 #include "core/element_ids.h"
 #include "core/musx_reader.h"
 #include "mnx.h"
+#include "mnx_expressions.h"
 #include "mnx_gaps.h"
 #include "mnx_smartshapes.h"
 #include "mnx_text_blocks.h"
@@ -254,11 +255,15 @@ static void createScores(const MnxMusxMappingPtr& context)
             mnxScore.set_name(linkedPart->isScore() ? std::string("Score") : std::string("Part ") + std::to_string(linkedPart->getCmper()));
         }
         mnxScore.set_layout(calcSystemLayoutId(linkedPart, linkedPart->calcScrollViewCmper()));
-        auto mmRests = context->document->getOthers()->getArray<others::MultimeasureRest>(linkedPart->getCmper());
-        for (const auto& mmRest : mmRests) {
-            auto mnxMmRest =
-                mnxScore.ensure_multimeasureRests().append(core::calcGlobalMeasureId(mmRest->getStartMeasure()), mmRest->calcNumberOfMeasures());
-            if (!mmRest->calcIsNumberVisible()) {
+        processExpressionsForScore(context, linkedPart);
+        for (const auto& [startMeasure, mmRest] : context->multimeasureRests.at(linkedPart->getCmper()).rests()) {
+            auto mnxMmRest = mnxScore.ensure_multimeasureRests().append(core::calcGlobalMeasureId(startMeasure), mmRest.length);
+            if (gapCollector && mmRest.calcUsesSymbols()) {
+                const auto mmRestId = core::calcMultimeasureRestId(linkedPart->getCmper(), startMeasure);
+                mnxDocument->assignId(mnxMmRest, mmRestId);
+                gapCollector->add({mmRestId, std::nullopt, std::nullopt}, classify::MultimeasureRestSymbolsGap{}, classify::GapExtent::Partial);
+            }
+            if (!mmRest.calcIsNumberVisible()) {
                 mnxMmRest.set_label("");
             }
         }
@@ -319,6 +324,9 @@ static std::unique_ptr<mnxdom::Document> createMnxDocument(const CommandInputDat
     // by id through getEntityMap, before validation rebuilds the mapping from the finished document.
     context->mnxDocument = std::make_unique<mnxdom::Document>();
     context->musxParts = others::PartDefinition::getInUserOrder(document);
+    for (const auto& linkedPart : context->musxParts) {
+        context->multimeasureRests.try_emplace(linkedPart->getCmper(), document, linkedPart->getCmper());
+    }
     MusxLoggerScope mnxMusxLogger(makeMusxLogCallback(context));
 
     createMnx(context);

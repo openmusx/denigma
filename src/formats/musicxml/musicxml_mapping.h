@@ -35,6 +35,7 @@
 #include "core/finale_options.h"
 #include "core/ottavas.h"
 #include "denigma/classify/classifier_common.h"
+#include "denigma/classify/multimeasure_rests.h"
 #include "denigma/classify/percussion.h"
 #include "musx/musx.h"
 #include "musx/util/Arpeggio.h"
@@ -214,6 +215,7 @@ struct MusicXmlMusxMapping
     std::unique_ptr<mx::api::ScoreData> musicXmlScore;
     musx::dom::Cmper forPartId;
     musx::dom::PitchMode pitchMode;
+    classify::MultimeasureRestCollector multimeasureRests; ///< Complete once #processExpressions has run for every part.
     mx::api::PartData* currentPart{};
 
     /// True when Finale calculated this part's page layout. System-lock export requires a calculated

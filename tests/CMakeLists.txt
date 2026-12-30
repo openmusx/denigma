@@ -56,6 +56,7 @@ endfunction()
         test_lyrics.cpp
         test_massage.cpp
         test_mss_converter.cpp
+        test_multimeasure_rests.cpp
         test_mus_input.cpp
         test_noteheads.cpp
         test_octave_lines.cpp

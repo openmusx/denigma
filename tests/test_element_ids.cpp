@@ -72,6 +72,7 @@ TEST(ElementIdsTest, CalcScorePageAndSystemIds)
     EXPECT_EQ(core::calcPageId(3, 12), "score3.page12");
     EXPECT_EQ(core::calcSystemId(0, 1), "score0.system1");
     EXPECT_EQ(core::calcSystemId(3, 12), "score3.system12");
+    EXPECT_EQ(core::calcMultimeasureRestId(3, 12), "score3.mmrest12");
 }
 
 TEST(ElementIdsTest, CalcMeasureTextId)

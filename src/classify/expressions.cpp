@@ -26,6 +26,7 @@
 #include <charconv>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -1425,7 +1426,61 @@ static ExpressionClassification classifyAssignmentGroup(const ExpressionAssignme
     return classifyExpression(group.primary);
 }
 
+/// @brief Returns true if a scan with @p filter visits the assignment. Every scan of a measure's expressions decides here.
+static bool passesExpressionFilter(const musx::dom::MusxInstance<musx::dom::others::MeasureExprAssign>& assignment, const ExpressionFilter& filter)
+{
+    if (assignment->hidden && !filter.includeHidden) {
+        return false;
+    }
+    constexpr bool forPageView = false;
+    if (filter.staffId && assignment->calcAssignedStaffId(forPageView) != *filter.staffId) {
+        return false;
+    }
+    return assignment->calcIsAssignedInRequestedPart() && !assignmentExcludedByVoicing(assignment);
+}
+
 } // namespace
+
+const ExpressionClassification& ScannedExpression::classification() const
+{
+    if (!m_classification) {
+        m_classification = classifyExpression(m_assignment);
+    }
+    return *m_classification;
+}
+
+bool iterateExpressions(const musx::dom::MusxInstance<musx::dom::others::Measure>& measure, const ExpressionFilter& filter,
+    const std::function<bool(const ScannedExpression&)>& callback)
+{
+    if (!measure) {
+        throw std::invalid_argument("iterateExpressions requires a measure.");
+    }
+    if (!measure->hasExpression) {
+        return true;
+    }
+    const auto assignments =
+        measure->getDocument()->getOthers()->getArray<musx::dom::others::MeasureExprAssign>(measure->getRequestedPartId(), measure->getCmper());
+    for (const auto& assignment : assignments) {
+        if (passesExpressionFilter(assignment, filter) && !callback(ScannedExpression(assignment))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::vector<ExpressionAssignmentGroup> groupExpressionAssignments(
+    const musx::dom::MusxInstance<musx::dom::others::Measure>& measure, const ExpressionFilter& filter)
+{
+    if (!measure) {
+        throw std::invalid_argument("groupExpressionAssignments requires a measure.");
+    }
+    musx::dom::MusxInstanceList<musx::dom::others::MeasureExprAssign> assignments(measure->getDocument(), measure->getRequestedPartId());
+    iterateExpressions(measure, filter, [&](const ScannedExpression& expression) {
+        assignments.push_back(expression.assignment());
+        return true;
+    });
+    return groupExpressionAssignments(assignments);
+}
 
 std::vector<ExpressionAssignmentGroup> groupExpressionAssignments(
     const musx::dom::MusxInstanceList<musx::dom::others::MeasureExprAssign>& assignments)

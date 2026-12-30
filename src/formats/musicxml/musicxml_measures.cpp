@@ -1267,15 +1267,6 @@ void createMeasuresForPart(MusicXmlMusxMapping& context, mx::api::PartData& part
         const bool isFinalMeasure = measureIndex + 1 == musxMeasures.size();
         auto& measure = part.measures.emplace_back(mx::api::MeasureData{});
         measure.id = mx::api::Id{core::calcPartMeasureId(part.uniqueId, musxMeasure->getCmper())};
-        if (const auto multimeasureRest = context.document->getOthers()->get<others::MultimeasureRest>(context.forPartId, musxMeasure->getCmper())) {
-            if (const int measureCount = multimeasureRest->calcNumberOfMeasures(); measureCount > 0) {
-                auto& rest = measure.multiMeasureRest.emplace();
-                rest.measures = measureCount;
-                if (multimeasureRest->calcUsesSymbols()) {
-                    rest.useSymbols = mx::api::Bool::yes;
-                }
-            }
-        }
         addMeasureNumber(context, measure, musxMeasure, stavesIt->second, scoreStaves);
         assignKeySignatures(context, measure, musxMeasure, stavesIt->second, prevKeyData);
         assignTimeSignature(context, measure, musxMeasure, stavesIt->second, prevTimeSigs);
@@ -1305,13 +1296,19 @@ void createMeasuresForPart(MusicXmlMusxMapping& context, mx::api::PartData& part
         const auto& musxMeasure = musxMeasures[measureIndex];
         auto& measure = part.measures[measureIndex];
         processTempoChanges(context, measure, musxMeasure);
+        // Finale draws the text of a multimeasure rest's first measure only. (See design-decisions.md.)
+        const bool isTextDrawn = !context.multimeasureRests.isInsideRest(static_cast<MeasCmper>(musxMeasure->getCmper()));
         for (size_t staffIndex = 0; staffIndex < stavesIt->second.size(); ++staffIndex) {
             const StaffCmper staffId = stavesIt->second[staffIndex];
             auto& staff = measure.staves[staffIndex];
             processChords(context, staff, musxMeasure, staffId);
-            processMeasureTexts(context, staff, musxMeasure, staffId);
+            if (isTextDrawn) {
+                processMeasureTexts(context, staff, musxMeasure, staffId);
+            }
             processJumps(context, staff, musxMeasure, staffId, staffIndex);
-            processExpressions(context, measure, staff, musxMeasure, staffId, staffIndex);
+            if (isTextDrawn) {
+                processExpressions(context, measure, staff, musxMeasure, staffId, staffIndex);
+            }
         }
     }
 
@@ -1322,6 +1319,25 @@ void createMeasuresForPart(MusicXmlMusxMapping& context, mx::api::PartData& part
     assignStaffAttributes(context, part, musxMeasures, stavesIt->second);
     assignInstrumentChanges(context, part, stavesIt->second);
     assignPartInstrumentToUnassignedNotes(part);
+}
+
+/// Writes the multimeasure rests of every part. Call once #processExpressions has run for all of them, because an
+/// expression on a staff of one part can stand for a rest that all of them take part in.
+void createMultimeasureRests(MusicXmlMusxMapping& context, std::vector<mx::api::PartData>& parts)
+{
+    for (const auto& [startMeasure, span] : context.multimeasureRests.rests()) {
+        const auto measureIndex = static_cast<size_t>(startMeasure - 1);
+        for (auto& part : parts) {
+            if (measureIndex >= part.measures.size()) {
+                continue;
+            }
+            auto& rest = part.measures[measureIndex].multiMeasureRest.emplace();
+            rest.measures = span.length;
+            if (span.calcUsesSymbols()) {
+                rest.useSymbols = mx::api::Bool::yes;
+            }
+        }
+    }
 }
 
 } // namespace
@@ -1364,6 +1380,7 @@ void createMeasures(MusicXmlMusxMapping& context)
     for (auto& part : context.musicXmlScore->parts) {
         createMeasuresForPart(context, part);
     }
+    createMultimeasureRests(context, context.musicXmlScore->parts);
 }
 
 } // namespace detail

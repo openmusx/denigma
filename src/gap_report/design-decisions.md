@@ -24,7 +24,7 @@ Text formatting and insert payloads are document-independent source snapshots at
 
 A classification is target-neutral and never holds a target id, but some gaps need target ids beyond their anchor: where a span ends, which output text a formatting run covers, where each staff-list member is drawn, which pages show page text. Those belong to the one payload that needs them, not to every gap, so such a payload is a record that pairs the classification with what the target made of it: `SmartShapeGap` (the `end`), `ExpressionGap` (the `placements`), `PageTextGap` (the pages), and the text formatting and insert payloads, which carry their own `ranges`. A gap itself is only an anchor, an extent and a payload. A record refers into its classification by index where it adds a target id to something the classification lists, so the source fact and its target place are stated once each and the link between them is explicit.
 
-Another payload that is not a classification is the `PlaybackOnly` marker. It says that the anchored object sounds in Finale without being drawn (a Tempo Tool change, a hidden expression assignment) and that the target cannot hide it. There is nothing to classify about it.
+Another payload that is not a classification is the `PlaybackOnly` marker. It says that the anchored object sounds in Finale without being drawn (a Tempo Tool change, a hidden expression assignment) and that the target cannot hide it. There is nothing to classify about it. `MultimeasureRestSymbolsGap` is a marker too: the anchored multimeasure rest is drawn with rest symbols.
 
 ### A gap is recorded by the function that will one day emit the feature
 
@@ -139,6 +139,10 @@ Version 9 adds the `alternate-notation` payload, slashes or rhythmic notation an
 ### Report schema version 10
 
 Version 10 adds the `page-format` payload, the size and margins of a page, and the `system-format` payload, the horizontal margins and staff size of a system. It also adds the report-level `textReference`, the staff space that text sizes are relative to. It coincides with MNX systems carrying ids, which `system-format` gaps name.
+
+### Report schema version 11
+
+Version 11 adds the `multimeasure-rest-symbols` gap. It has no payload: its type says that the anchored multimeasure rest is drawn with rest symbols instead of an H-bar. An MNX multimeasure rest carries an id only when one of these gaps names it.
 
 ### A staff setting the target cannot carry is a gap
 

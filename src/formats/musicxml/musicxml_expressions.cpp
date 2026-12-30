@@ -354,51 +354,6 @@ enum class GroupedDirectionAction {
     ReplacePrior
 };
 
-/// Returns true if every staff of the measure contains nothing but a full-measure rest. The notes
-/// for all staves are built before any expression is processed, so this inspects finished data.
-bool measureHoldsOnlyFullMeasureRests(const mx::api::MeasureData& measure)
-{
-    if (measure.staves.empty()) {
-        return false;
-    }
-    for (const auto& staff : measure.staves) {
-        const mx::api::NoteData* onlyNote = nullptr;
-        for (const auto& voiceEntry : staff.voices) {
-            for (const auto& note : voiceEntry.second.notes) {
-                if (onlyNote) {
-                    return false;
-                }
-                onlyNote = &note;
-            }
-        }
-        if (!onlyNote || !onlyNote->isRest || onlyNote->isMeasureRest != mx::api::Bool::yes) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/// Decides what to do with an expression that carries a multimeasure rest number. Returns true when
-/// the expression has been accounted for and must not also be emitted as text.
-bool applyMultimeasureRestNumber(mx::api::MeasureData& measure, const classify::ExpressionClassification& classification)
-{
-    const int number = classification.multimeasureRestNumber().number;
-    if (measure.multiMeasureRest) {
-        // The <multiple-rest> element already renders this number. A number that disagrees with it
-        // is not describing this rest, so let it through as text.
-        return number == measure.multiMeasureRest->measures;
-    }
-    // A number over an otherwise empty measure stands in for a one-bar multimeasure rest. Symbol
-    // style keeps the measure's whole rest instead of turning it into an H-bar.
-    if (number == 1 && measureHoldsOnlyFullMeasureRests(measure)) {
-        auto& rest = measure.multiMeasureRest.emplace();
-        rest.measures = 1;
-        rest.useSymbols = mx::api::Bool::yes;
-        return true;
-    }
-    return false;
-}
-
 } // namespace
 
 /// Renders a displayed metronome number as the text of a MusicXML `<per-minute>` element, omitting
@@ -489,11 +444,7 @@ mx::api::TempoData musicXmlMetronomeMark(const MusicXmlMusxMapping& context, con
 void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& measure, mx::api::StaffData& staff,
     const MusxInstance<others::Measure>& musxMeasure, StaffCmper staffId, size_t staffIndex)
 {
-    (void)measure;
     (void)staffIndex;
-    if (!musxMeasure->hasExpression) {
-        return;
-    }
 
     auto noteForEntry = [&](const EntryInfoPtr& entryInfo) -> mx::api::NoteData* {
         if (!entryInfo) {
@@ -533,22 +484,11 @@ void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& meas
         bool emittedFromTopStaffAssignment{};
     };
 
-    const auto exprAssigns =
-        context.document->getOthers()->getArray<others::MeasureExprAssign>(musxMeasure->getRequestedPartId(), musxMeasure->getCmper());
     const auto cuePlanIt = context.cuePlansByMeasureStaff.find(musicXmlMeasureStaffKey(musxMeasure->getCmper(), staffId));
     std::unordered_map<int, DirectionGroupTracking> directionGroups;
-    for (const auto& assignment : exprAssigns) {
-        if (assignment->hidden) {
-            continue;
-        }
-        if (!assignment->calcIsAssignedInRequestedPart()) {
-            continue;
-        }
-
-        const StaffCmper assignedStaffId = assignment->calcAssignedStaffId(false);
-        if (assignedStaffId != staffId) {
-            continue;
-        }
+    const classify::ExpressionFilter filter{.staffId = staffId, .includeHidden = false};
+    classify::iterateExpressions(musxMeasure, filter, [&](const classify::ScannedExpression& expression) {
+        const auto& assignment = expression.assignment();
         if (cuePlanIt != context.cuePlansByMeasureStaff.end()) {
             const auto associatedEntry = assignment->calcAssociatedEntry();
             const auto assignedLayer = assignment->layer > 0 ? std::make_optional<LayerIndex>(assignment->layer - 1) : std::nullopt;
@@ -559,13 +499,13 @@ void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& meas
             if (cueLayer
                 && (!cuePlanIt->second.isVisibleCueLayer(*cueLayer)
                     || (associatedEntry && !context.entryNumberToFirstNote.contains(associatedEntry->getEntry()->getEntryNumber())))) {
-                continue;
+                return true;
             }
         }
 
-        const auto classification = classify::classifyExpression(assignment);
+        const auto& classification = expression.classification();
         if (classification.type == classify::ExpressionType::Suppress) {
-            continue;
+            return true;
         }
         const auto setGraceNotePosition = [&](mx::api::DirectionData& direction) {
             if (assignment->graceNoteIndex > 0) {
@@ -647,9 +587,8 @@ void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& meas
             break;
         }
         case classify::ExpressionType::MultimeasureRestNumber:
-            // A number the <multiple-rest> element already accounts for is dropped; anything else
-            // falls through and is emitted as text.
-            if (applyMultimeasureRestNumber(measure, classification)) {
+            // The <multiple-rest> element renders its own number. A number that numbers no rest is emitted as text.
+            if (context.multimeasureRests.addExpression(assignment, classification)) {
                 break;
             }
             [[fallthrough]];
@@ -715,7 +654,8 @@ void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& meas
         case classify::ExpressionType::Error: context.logMessage(LogMsg() << classification.error().message, MessageSeverity::Warning); break;
         default: break;
         }
-    }
+        return true;
+    });
 }
 
 } // namespace detail

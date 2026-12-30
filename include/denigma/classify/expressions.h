@@ -23,10 +23,12 @@
 
 #include <cassert>
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -569,6 +571,56 @@ ExpressionClassification classifyExpression(const musx::dom::MusxInstance<musx::
 /// @param assignments One measure's assignments, as read for the requested score or part.
 std::vector<ExpressionAssignmentGroup> groupExpressionAssignments(
     const musx::dom::MusxInstanceList<musx::dom::others::MeasureExprAssign>& assignments);
+
+/// @struct ExpressionFilter
+/// @brief Which expression assignments of a measure a scan visits.
+///
+/// A scan never visits an assignment that is not shown in the measure's requested score or part, or that the active
+/// part-voicing policy excludes.
+struct ExpressionFilter
+{
+    /// @brief The only staff to visit, or nullopt for every staff. An assignment that floats to the top or bottom of the
+    /// system is on the staff it resolves to in Scroll View.
+    std::optional<musx::dom::StaffCmper> staffId;
+    /// @brief Whether to visit hidden assignments, which Finale still plays.
+    bool includeHidden{};
+};
+
+/// @class ScannedExpression
+/// @brief One expression assignment that #iterateExpressions visits, classified only if the caller asks.
+class ScannedExpression
+{
+public:
+    explicit ScannedExpression(musx::dom::MusxInstance<musx::dom::others::MeasureExprAssign> assignment)
+        : m_assignment(std::move(assignment))
+    {}
+
+    /// @brief The assignment, as read for the requested score or part. Never null.
+    [[nodiscard]] const musx::dom::MusxInstance<musx::dom::others::MeasureExprAssign>& assignment() const noexcept { return m_assignment; }
+
+    /// @brief The assignment's own classification. The first call computes it.
+    [[nodiscard]] const ExpressionClassification& classification() const;
+
+private:
+    musx::dom::MusxInstance<musx::dom::others::MeasureExprAssign> m_assignment;
+    mutable std::optional<ExpressionClassification> m_classification;
+};
+
+/// @brief Visits a measure's expression assignments, in inci order.
+/// @param measure The measure, as read for the score or part whose expressions are wanted.
+/// @param filter Which assignments to visit.
+/// @param callback Called once per assignment. Return false to stop the scan.
+/// @return True if every assignment was visited. False if @p callback stopped the scan.
+/// @throws std::invalid_argument if @p measure is null.
+bool iterateExpressions(const musx::dom::MusxInstance<musx::dom::others::Measure>& measure, const ExpressionFilter& filter,
+    const std::function<bool(const ScannedExpression&)>& callback);
+
+/// @brief Groups the assignments that #iterateExpressions visits, as the other overload does.
+/// @param measure The measure, as read for the score or part whose expressions are wanted.
+/// @param filter Which assignments to group. A group has only the members that pass.
+/// @throws std::invalid_argument if @p measure is null.
+std::vector<ExpressionAssignmentGroup> groupExpressionAssignments(
+    const musx::dom::MusxInstance<musx::dom::others::Measure>& measure, const ExpressionFilter& filter);
 
 /// @brief Classifies a list of Finale measure-expression assignments.
 ///
