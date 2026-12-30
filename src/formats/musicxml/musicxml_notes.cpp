@@ -650,7 +650,7 @@ mx::api::NoteData createRestData(MusicXmlMusxMapping& context, mx::api::StaffDat
 
     const bool isFullMeasureRest = !entryInfo || entryInfo.calcIsFullMeasureRest();
     if (isFullMeasureRest) {
-        rest.isMeasureRest = true;
+        rest.isMeasureRest = mx::api::Bool::yes;
         rest.durationData.durationTimeTicks = context.timing.calcMusicXmlDivisions(musxMeasure->calcDuration());
     } else {
         rest.tickTimePosition = context.timing.calcMusicXmlDivisions(entryIt.getEffectiveElapsedDuration(/*global*/ true));
