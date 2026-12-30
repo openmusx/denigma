@@ -1492,8 +1492,8 @@ TEST(ExpressionScan, VisitsOnlyWhatTheFilterAdmits)
     EXPECT_EQ(visited({}), (std::vector<int>{0, 1, 2}));
     EXPECT_EQ(visited({.staffId = std::nullopt, .includeHidden = true}), (std::vector<int>{0, 1, 2, 3}));
     // The floating assignment is on the top staff.
-    EXPECT_EQ(visited({.staffId = 1, .includeHidden = false}), (std::vector<int>{0, 1}));
-    EXPECT_EQ(visited({.staffId = 2, .includeHidden = true}), std::vector<int>{2});
+    EXPECT_EQ(visited({.staffId = StaffCmper{1}, .includeHidden = false}), (std::vector<int>{0, 1}));
+    EXPECT_EQ(visited({.staffId = StaffCmper{2}, .includeHidden = true}), std::vector<int>{2});
 
     int visits = 0;
     EXPECT_FALSE(iterateExpressions(measure, {}, [&](const ScannedExpression&) {
