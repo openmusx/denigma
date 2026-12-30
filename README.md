@@ -116,6 +116,10 @@ distance between staff lines. These lengths are as drawn, in EVPU (288 per inch)
 applied. Each gap also gives its `scaling` as a number, 1 being 100%; a system's includes its page's.
 A staff reduced within its system has a `staff-state` gap with its `staffScaling`.
 
+An MNX multimeasure rest that Finale draws with rest symbols instead of an H-bar has a
+`multimeasure-rest-symbols` gap anchored to its ID. A one-bar rest that an expression
+stands in for always has one.
+
 Font sizes in the report are in points before any reduction, for the staff space that the report-level
 `textReference` states: 24 EVPU, or 6 points. How to convert one depends on whether the consumer scales
 text with the staff itself. In this table, *ratio* is the consumer's own unreduced staff space divided by

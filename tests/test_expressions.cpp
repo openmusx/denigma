@@ -23,6 +23,8 @@
 #include <filesystem>
 #include <functional>
 #include <iterator>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -1452,6 +1454,60 @@ TEST(ExpressionClassification, GroupsAssignmentsByStaffGroupAndNamesThemByLowest
     EXPECT_EQ(flat[2].assignment, second);
     EXPECT_EQ(flat[2].classification.type, ExpressionType::TempoMark);
     EXPECT_EQ(flat[2].classification.scope, ExpressionScope::Staff);
+}
+
+TEST(ExpressionScan, VisitsOnlyWhatTheFilterAdmits)
+{
+    // Staves 1 and 2 in Scroll View, and in measure 1, by inci: a floating top-staff assignment, one on each staff, a
+    // hidden one on staff 1, and one that only the parts show.
+    std::string xml;
+    for (const std::string staff : {"1", "2"}) {
+        xml += "<staffSpec cmper=\"" + staff + "\"><staffLines>5</staffLines><lineSpace>24</lineSpace></staffSpec>";
+    }
+    for (const std::string staff : {"1", "2"}) {
+        xml += "<instUsed cmper=\"0\" inci=\"" + std::to_string(std::stoi(staff) - 1) + "\"><inst>" + staff
+               + "</inst><trackType>staff</trackType><range><startMeas>1</startMeas><endMeas>32767</endMeas><endEdu>2147483647</endEdu></range>"
+                 "</instUsed>";
+    }
+    xml += "<measSpec cmper=\"1\"><width>600</width><beats>4</beats><divbeat>1024</divbeat><hasExpr/></measSpec>";
+    int inci = 0;
+    for (const std::string placement : {"<staffAssign>-1</staffAssign>", "<staffAssign>1</staffAssign>", "<staffAssign>2</staffAssign>",
+             "<staffAssign>1</staffAssign><hidden/>", "<staffAssign>1</staffAssign><showStaffList>partOnly</showStaffList>"}) {
+        xml += "<measExprAssign cmper=\"1\" inci=\"" + std::to_string(inci++) + "\"><textExprID>1</textExprID>" + placement + "</measExprAssign>";
+    }
+    const auto context =
+        makeTextExpressionContext("pizz.", ExpressionCategoryType::TechniqueText, {}, false, "Times New Roman", 0, {}, {}, 0, {}, xml);
+    const auto measure = context.document->getOthers()->get<others::Measure>(SCORE_PARTID, 1);
+    ASSERT_TRUE(measure);
+
+    const auto visited = [&](const ExpressionFilter& filter) {
+        std::vector<int> incis;
+        EXPECT_TRUE(iterateExpressions(measure, filter, [&](const ScannedExpression& expression) {
+            EXPECT_EQ(expression.classification().type, classifyExpression(expression.assignment()).type);
+            incis.push_back(expression.assignment()->getInci().value());
+            return true;
+        }));
+        return incis;
+    };
+    EXPECT_EQ(visited({}), (std::vector<int>{0, 1, 2}));
+    EXPECT_EQ(visited({.staffId = std::nullopt, .includeHidden = true}), (std::vector<int>{0, 1, 2, 3}));
+    // The floating assignment is on the top staff.
+    EXPECT_EQ(visited({.staffId = StaffCmper{1}, .includeHidden = false}), (std::vector<int>{0, 1}));
+    EXPECT_EQ(visited({.staffId = StaffCmper{2}, .includeHidden = true}), std::vector<int>{2});
+
+    int visits = 0;
+    EXPECT_FALSE(iterateExpressions(measure, {}, [&](const ScannedExpression&) {
+        ++visits;
+        return false;
+    }));
+    EXPECT_EQ(visits, 1);
+
+    size_t grouped = 0;
+    for (const auto& group : groupExpressionAssignments(measure, {})) {
+        grouped += group.members.size();
+    }
+    EXPECT_EQ(grouped, 3u);
+    EXPECT_THROW(iterateExpressions({}, {}, [](const ScannedExpression&) { return true; }), std::invalid_argument);
 }
 
 TEST(FormattedTextClassification, SplitsGlyphAndTextRunsAndSnapshotsFonts)

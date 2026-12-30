@@ -41,6 +41,7 @@
 
 #include "denigma/classify/gaps.h"
 #include "denigma/classify/jumps.h"
+#include "denigma/classify/multimeasure_rests.h"
 #include "denigma/classify/percussion.h"
 #include "mnx_articulations.h"
 #include "mnx_fwd.h"
@@ -93,6 +94,9 @@ struct MnxMusxMapping
     FinaleOptions finaleOptions;
     std::unique_ptr<mnxdom::Document> mnxDocument;
     MusxInstanceList<others::PartDefinition> musxParts;
+    /// @brief The multimeasure rests of the score and each linked part, by linked part. Each is
+    /// complete once #processExpressionsForScore has run for it.
+    std::map<Cmper, classify::MultimeasureRestCollector> multimeasureRests;
 
     std::unordered_map<std::string, std::vector<StaffCmper>> part2Inst;
     /// @brief The first MNX part each Finale staff draws from. A staff whose instrument changes belongs to one part per

@@ -198,6 +198,8 @@ json gapJson(const classify::Gap& gap, gap_report::ReportTables& tables)
             } else if constexpr (std::is_same_v<Payload, classify::SystemFormatGap>) {
                 result["type"] = "system-format";
                 result["systemFormat"] = gap_report::systemFormatJson(*payload.system);
+            } else if constexpr (std::is_same_v<Payload, classify::MultimeasureRestSymbolsGap>) {
+                result["type"] = "multimeasure-rest-symbols";
             } else if constexpr (std::is_same_v<Payload, classify::PageTextGap>) {
                 result["type"] = "page-text";
                 result["pageText"] = gap_report::pageTextJson(payload.classification, tables.fonts);

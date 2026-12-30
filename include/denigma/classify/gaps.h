@@ -191,9 +191,14 @@ struct SystemFormatGap
     musx::dom::MusxInstance<musx::dom::others::StaffSystem> system;
 };
 
+/// @struct MultimeasureRestSymbolsGap
+/// @brief Marker payload: the anchored multimeasure rest is drawn with rest symbols instead of an H-bar.
+struct MultimeasureRestSymbolsGap
+{};
+
 using GapPayload = std::variant<ChordSymbolClassification, NoteheadClassification, ExpressionGap, FormattedText, PlaybackOnly, SmartShapeGap,
     TextFormatting, TextInsert, MeasureTextClassification, PageTextGap, ArticulationClassification, staff_state::Tablature, ClefClassification,
-    StaffStateGap, AlternateNotationGap, PageFormatGap, SystemFormatGap>;
+    StaffStateGap, AlternateNotationGap, PageFormatGap, SystemFormatGap, MultimeasureRestSymbolsGap>;
 
 /// @struct Gap
 /// @brief One classified feature omitted, in whole or in part, from a conversion target.

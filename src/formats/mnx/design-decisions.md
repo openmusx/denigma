@@ -34,7 +34,9 @@ A beat unit that does not survive that comparison is restated as a count of quar
 
 ### Which expressions belong to the global measure is decided by type
 
-The classifier says what a marking is; whether it attaches to the global measure or to a part measure is MNX's decision, made by expression type in `processGlobalExpressions`. Tempo marks, metronome marks, tempo alterations and rehearsal marks are one marking of the whole score however Finale distributes them, so the global pass handles them once per staff-list assignment group (`classify::groupExpressionAssignments`), whichever staff the assignment sits on. Everything else is a staff marking even when a staff list copies it onto several staves or a category staff list distributes it: a technique text or a multimeasure-rest number on three staves is three staff expressions, and `processExpressions` handles each with its part measure. The presence of a staff group or a floating staff value therefore never routes an expression on its own.
+The classifier says what a marking is; whether it attaches to the global measure or to a part measure is MNX's decision, made by expression type in `processGlobalExpressions`. Tempo marks, metronome marks, tempo alterations and rehearsal marks are one marking of the whole score however Finale distributes them, so the global pass handles them once per staff-list assignment group (`classify::groupExpressionAssignments`), whichever staff the assignment sits on. Everything else is a staff marking even when a staff list copies it onto several staves or a category staff list distributes it: a technique text on three staves is three staff expressions, and `processExpressions` handles each with its part measure. The presence of a staff group or a floating staff value therefore never routes an expression on its own.
+
+Both passes read expressions as the full score shows them. What belongs to an MNX score, which stands for the full score or a linked part, is handled by a third pass, `processExpressionsForScore`, which reads them as that linked part shows them. An expression that the full score hides, or that is assigned to the parts only, is found there.
 
 ### Typed letters become a dynamic only with corroboration
 
@@ -167,6 +169,18 @@ to the first instrument's part.
 ### Every score, page and system carries a provenance id
 
 A score is `score<cmper>` for the linked part it comes from, the full score being linked part 0, a page is `score<cmper>.page<number>`, using the part's own page number, and a system is `score<cmper>.system<number>`, using the part's own system number, which counts through all its pages. They are written whether or not a gap report was requested, for the reason every tempo carries one: the gap report names pages in page-text placements and anchors page and system formats to these ids, and an output whose shape depended on whether a report was wanted would make the report describe a different document from the one the user has.
+
+### A multimeasure rest carries an id only when a gap names it
+
+A multimeasure rest gets the id `score<cmper>.mmrest<measure>`, using the measure it starts at, only when a gap report is requested and the rest has a `multimeasure-rest-symbols` gap. Unlike the ids of scores, pages and systems, it serves nothing but that gap, so other rests and exports without a report do not carry it.
+
+### A number over an empty measure is a one-bar multimeasure rest
+
+Finale does not normally make a multimeasure rest of a single measure, so documents imitate one by centering an expression with the number 1 over it. Where `classify::isExpressionOneBarRest` finds one in a score or linked part, its `multimeasureRests` gets a rest with a duration of 1. The measure shows an ordinary whole rest, so the rest counts as drawn with symbols, which is a gap. `processExpressionsForScore` looks for these, because the expression is usually hidden in the full score.
+
+### The number of a multimeasure rest is not text
+
+An expression that shows a multimeasure rest's number of measures at its start is that rest's number, whether Finale stores the rest or the expression stands in for it. It is not exported as text, and the rest gets no `label`, so a reader draws the usual number. An empty `label` is written only when neither Finale nor an expression shows the number. A number that matches no rest of the full score is general text.
 
 ## Jumps
 

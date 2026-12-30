@@ -34,6 +34,7 @@
 namespace mnxdom = ::mnx;
 #include "formats/mnx/mnx.h"
 #include "musx/musx.h"
+#include "pugixml.hpp"
 #include "test_utils.h"
 
 using namespace denigma;
@@ -268,6 +269,39 @@ void checkGlobalTimes(const std::string& fileName, const std::vector<std::option
 }
 
 } // namespace
+
+// A staff list draws the fermata at the right barline of measure 1.
+TEST(MnxGlobal, BarlineFermataIsExportedOnlyWhereTheScoreShowsIt)
+{
+    setupTestDataPaths();
+    const auto exportsFermata = [](const std::string& outputName, const std::string& assignmentXml) {
+        pugi::xml_document source;
+        EXPECT_TRUE(source.load_file((getInputPath() / "tuplet_completion.enigmaxml").c_str()));
+        auto finale = source.child("finale");
+        auto others = finale.child("others");
+        others.select_node("measSpec[@cmper='1']").node().append_child("hasExpr");
+        const std::string xml = R"xml(<textBlock cmper="901"><textID>901</textID><textTag>expression</textTag></textBlock>
+            <textExprDef cmper="901"><textIDKey>901</textIDKey><horzMeasExprAlign>rightEdge</horzMeasExprAlign></textExprDef>
+            <measExprAssign cmper="1" inci="0"><textExprID>901</textExprID><staffAssign>1</staffAssign><staffGroup>1</staffGroup>
+            <staffList>1</staffList>)xml"
+                                + assignmentXml + "</measExprAssign>";
+        EXPECT_TRUE(others.append_buffer(xml.data(), xml.size()));
+        auto text = finale.child("texts").append_child("expression");
+        text.append_attribute("number").set_value(901);
+        text.text().set("^fontid(0)^size(24)^nfx(0)U"); // the fermata of a Maestro-layout font
+        auto path = getOutputPath() / (outputName + ".enigmaxml");
+        std::filesystem::create_directories(path.parent_path());
+        EXPECT_TRUE(source.save_file(path.c_str()));
+        ArgList args = {DENIGMA_NAME, "export", pathString(path), "--mnx", "--force"};
+        EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0);
+        nlohmann::json mnx;
+        openJson(path.replace_extension(".mnx"), mnx);
+        return mnx["global"]["measures"][0].contains("fermata");
+    };
+    EXPECT_TRUE(exportsFermata("barline_fermata", ""));
+    EXPECT_FALSE(exportsFermata("barline_fermata_hidden", "<hidden/>"));
+    EXPECT_FALSE(exportsFermata("barline_fermata_parts", "<showStaffList>partOnly</showStaffList>"));
+}
 
 TEST(MnxGlobal, TimeSignatureDisplaySymbols)
 {

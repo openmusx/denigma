@@ -33,7 +33,8 @@ MusicXmlMusxMapping::MusicXmlMusxMapping(const DenigmaContext& context, const mu
       document(doc),
       finaleOptions(loadFinaleOptions(doc, partId)),
       forPartId(partId),
-      pitchMode(enumConvert<musx::dom::PitchMode>(context.pitchDisplayMode))
+      pitchMode(enumConvert<musx::dom::PitchMode>(context.pitchDisplayMode)),
+      multimeasureRests(doc, partId)
 {
     using musx::dom::PitchMode;
     if (pitchMode == PitchMode::CurrentView) {

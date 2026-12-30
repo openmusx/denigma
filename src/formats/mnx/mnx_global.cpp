@@ -317,29 +317,6 @@ static void assignTimeSignature(const MnxMusxMappingPtr& context, mnxdom::global
     }
 }
 
-static void createBarlineFermata(
-    const MnxMusxMappingPtr& context, mnxdom::global::Measure& mnxMeasure, const MusxInstance<others::Measure>& musxMeasure)
-{
-    const auto& musxDocument = context->document;
-    const auto forPartId = musxMeasure->getRequestedPartId();
-    const auto exprAssigns = musxDocument->getOthers()->getArray<others::MeasureExprAssign>(forPartId, musxMeasure->getCmper());
-    for (const auto& exprAssign : exprAssigns) {
-        if (!exprAssign->hidden && exprAssign->calcIsPartOfStaffListAssignment()) {
-            if (const auto textExp = exprAssign->getTextExpression();
-                textExp && textExp->horzMeasExprAlign == others::HorizontalMeasExprAlign::RightBarline) {
-                const auto classification = classify::classifyExpression(textExp);
-                if (const auto* fermata = classification.as<classify::expression::Fermata>()) {
-                    auto placement = exprAssign->calcVerticalPlacement();
-                    if (const auto mnxFermata = makeFermata(fermata->fermata, fermata->glyphStyle, placement)) {
-                        mnxMeasure.set_fermata(mnxFermata.value());
-                        break;
-                    }
-                }
-            }
-        }
-    }
-}
-
 static void createGlobalMeasures(const MnxMusxMappingPtr& context)
 {
     auto& mnxDocument = context->mnxDocument;
@@ -356,7 +333,6 @@ static void createGlobalMeasures(const MnxMusxMappingPtr& context)
         context->mnxDocument->assignId(mnxMeasure, core::calcGlobalMeasureId(musxMeasure->getCmper()));
         assignBarline(mnxMeasure, musxMeasure, musxBarlineOptions, musxMeasure->getCmper() == musxMeasures.size());
         createEnding(mnxMeasure, musxMeasure);
-        createBarlineFermata(context, mnxMeasure, musxMeasure);
         createFine(mnxMeasure, musxMeasure);
         createJump(mnxMeasure, musxMeasure);
         assignKey(mnxMeasure, musxMeasure, prevKeyFifths);

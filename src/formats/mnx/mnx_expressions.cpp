@@ -474,58 +474,59 @@ void processMeasureRepeatCount(const MnxMusxMappingPtr& context, mnxdom::part::M
 void processExpressions(const MnxMusxMappingPtr& context, const MusxInstance<others::Measure>& musxMeasure, mnxdom::part::Measure& mnxMeasure,
     std::optional<int> mnxStaffNumber)
 {
-    if (musxMeasure->hasExpression) {
-        auto exprAssigns =
-            context->document->getOthers()->getArray<others::MeasureExprAssign>(musxMeasure->getRequestedPartId(), musxMeasure->getCmper());
-        for (const auto& asgn : exprAssigns) {
-            if (asgn->hidden || asgn->staffAssign != context->current.staff) {
-                continue;
-            }
-            if (!asgn->calcIsAssignedInRequestedPart()) {
-                continue;
-            }
-            const auto classification = classify::classifyExpression(asgn);
-            auto placement = asgn->calcVerticalPlacement();
-            switch (classification.type) {
-            case classify::ExpressionType::Dynamic: appendDynamic(context, mnxMeasure, mnxStaffNumber, asgn, classification, placement); break;
-            case classify::ExpressionType::Fermata: {
-                const auto& fermata = classification.fermata();
-                if (auto mnxFermata = makeFermata(fermata.fermata, fermata.glyphStyle, placement)) {
-                    attachFermata(context, mnxMeasure, mnxStaffNumber, asgn, fermata, calcAttachmentContext(context, asgn), mnxFermata.value());
-                }
-                break;
-            }
-            case classify::ExpressionType::BreathMark:
-                attachBreathMark(context, calcAttachmentContext(context, asgn), makeBreathMark(classification.breathMark().breathMark, placement));
-                break;
-            case classify::ExpressionType::Caesura:
-                attachCaesura(context, calcAttachmentContext(context, asgn), makeCaesura(classification.caesura().caesura));
-                break;
-            case classify::ExpressionType::NonArpeggio: appendArpeggioCandidate(context, mnxMeasure, classification.nonArpeggio().candidate); break;
-            case classify::ExpressionType::MeasureRepeatCount:
-                processMeasureRepeatCount(context, mnxMeasure, mnxStaffNumber, asgn, classification, placement);
-                break;
-            case classify::ExpressionType::PseudoTie: break;
-            case classify::ExpressionType::Error: context->logMessage(LogMsg() << classification.error().message, MessageSeverity::Warning); break;
-            // Handled by processGlobalExpressions; see isGlobalExpressionType.
-            case classify::ExpressionType::TempoMark: break;
-            case classify::ExpressionType::MetronomeMark: break;
-            case classify::ExpressionType::TempoAlteration: break;
-            case classify::ExpressionType::RehearsalMark: break;
-            case classify::ExpressionType::TechniqueText:
-            case classify::ExpressionType::GenericText:
-            case classify::ExpressionType::ExpressiveText:
-            case classify::ExpressionType::StringMute:
-            case classify::ExpressionType::HarpDiagram:
-            case classify::ExpressionType::AccordionRegistration:
-            case classify::ExpressionType::KeyboardPedal:
-            case classify::ExpressionType::MultimeasureRestNumber:
-                appendGeneralText(context, mnxMeasure, mnxStaffNumber, asgn, classification, placement);
-                break;
-            case classify::ExpressionType::Suppress: break;
-            }
+    const classify::ExpressionFilter filter{.staffId = context->current.staff, .includeHidden = false};
+    classify::iterateExpressions(musxMeasure, filter, [&](const classify::ScannedExpression& expression) {
+        const auto& asgn = expression.assignment();
+        // A floating member names no staff of its own; see processGlobalExpressions.
+        if (classify::isFloatingScope(classify::classifyExpressionScope(asgn))) {
+            return true;
         }
-    }
+        const auto& classification = expression.classification();
+        auto placement = asgn->calcVerticalPlacement();
+        switch (classification.type) {
+        case classify::ExpressionType::Dynamic: appendDynamic(context, mnxMeasure, mnxStaffNumber, asgn, classification, placement); break;
+        case classify::ExpressionType::Fermata: {
+            const auto& fermata = classification.fermata();
+            if (auto mnxFermata = makeFermata(fermata.fermata, fermata.glyphStyle, placement)) {
+                attachFermata(context, mnxMeasure, mnxStaffNumber, asgn, fermata, calcAttachmentContext(context, asgn), mnxFermata.value());
+            }
+            break;
+        }
+        case classify::ExpressionType::BreathMark:
+            attachBreathMark(context, calcAttachmentContext(context, asgn), makeBreathMark(classification.breathMark().breathMark, placement));
+            break;
+        case classify::ExpressionType::Caesura:
+            attachCaesura(context, calcAttachmentContext(context, asgn), makeCaesura(classification.caesura().caesura));
+            break;
+        case classify::ExpressionType::NonArpeggio: appendArpeggioCandidate(context, mnxMeasure, classification.nonArpeggio().candidate); break;
+        case classify::ExpressionType::MeasureRepeatCount:
+            processMeasureRepeatCount(context, mnxMeasure, mnxStaffNumber, asgn, classification, placement);
+            break;
+        case classify::ExpressionType::PseudoTie: break;
+        case classify::ExpressionType::Error: context->logMessage(LogMsg() << classification.error().message, MessageSeverity::Warning); break;
+        // Handled by processGlobalExpressions; see isGlobalExpressionType.
+        case classify::ExpressionType::TempoMark: break;
+        case classify::ExpressionType::MetronomeMark: break;
+        case classify::ExpressionType::TempoAlteration: break;
+        case classify::ExpressionType::RehearsalMark: break;
+        case classify::ExpressionType::TechniqueText:
+        case classify::ExpressionType::GenericText:
+        case classify::ExpressionType::ExpressiveText:
+        case classify::ExpressionType::StringMute:
+        case classify::ExpressionType::HarpDiagram:
+        case classify::ExpressionType::AccordionRegistration:
+        case classify::ExpressionType::KeyboardPedal: appendGeneralText(context, mnxMeasure, mnxStaffNumber, asgn, classification, placement); break;
+        case classify::ExpressionType::MultimeasureRestNumber:
+            // A number that numbers no multimeasure rest of the score is text.
+            if (context->multimeasureRests.at(SCORE_PARTID).addExpression(asgn, classification)) {
+                break;
+            }
+            appendGeneralText(context, mnxMeasure, mnxStaffNumber, asgn, classification, placement);
+            break;
+        case classify::ExpressionType::Suppress: break;
+        }
+        return true;
+    });
 }
 
 namespace {
@@ -621,15 +622,36 @@ void appendTempos(
     }
 }
 
+/// @brief Sets the global measure's fermata from an expression that a staff list draws at the right barline. The first one wins.
+void processBarlineFermata(mnxdom::global::Measure& mnxMeasure, const classify::ExpressionAssignmentGroup& group)
+{
+    const auto* fermata = group.classification.as<classify::expression::Fermata>();
+    if (!fermata || mnxMeasure.fermata()) {
+        return;
+    }
+    const auto textExpression = group.primary->getTextExpression();
+    if (!textExpression || textExpression->horzMeasExprAlign != others::HorizontalMeasExprAlign::RightBarline) {
+        return;
+    }
+    const auto member =
+        std::ranges::find_if(group.members, [](const auto& asgn) { return !asgn->hidden && asgn->calcIsPartOfStaffListAssignment(); });
+    if (member == group.members.end()) {
+        return;
+    }
+    if (const auto mnxFermata = makeFermata(fermata->fermata, fermata->glyphStyle, (*member)->calcVerticalPlacement())) {
+        mnxMeasure.set_fermata(mnxFermata.value());
+    }
+}
+
 } // namespace
 
 void processGlobalExpressions(const MnxMusxMappingPtr& context, mnxdom::global::Measure& mnxMeasure, const MusxInstance<others::Measure>& musxMeasure)
 {
-    if (!musxMeasure->hasExpression) {
+    // A hidden tempo still plays.
+    const auto groups = classify::groupExpressionAssignments(musxMeasure, {.staffId = std::nullopt, .includeHidden = true});
+    if (groups.empty()) {
         return;
     }
-    const auto groups = classify::groupExpressionAssignments(
-        musxMeasure->getDocument()->getOthers()->getArray<others::MeasureExprAssign>(SCORE_PARTID, musxMeasure->getCmper()));
     appendTempos(context, mnxMeasure, groups);
 
     auto* const gapCollector = gapCollectorFor(context);
@@ -637,7 +659,12 @@ void processGlobalExpressions(const MnxMusxMappingPtr& context, mnxdom::global::
     for (const auto& group : groups) {
         const auto& primary = group.primary;
         const auto& classification = group.classification;
+        processBarlineFermata(mnxMeasure, group);
         if (primary->hidden) {
+            continue;
+        }
+        // The number of a multimeasure rest belongs to the rest, wherever the staff list draws it.
+        if (context->multimeasureRests.at(SCORE_PARTID).addExpression(primary, classification)) {
             continue;
         }
         if (!isGlobalExpressionType(classification.type)) {
@@ -667,6 +694,23 @@ void processGlobalExpressions(const MnxMusxMappingPtr& context, mnxdom::global::
             break;
         default: break; // not a global type; see isGlobalExpressionType
         }
+    }
+}
+
+void processExpressionsForScore(const MnxMusxMappingPtr& context, const MusxInstance<others::PartDefinition>& linkedPart)
+{
+    const auto partId = linkedPart->getCmper();
+    for (const auto& musxMeasure : context->document->getOthers()->getArray<others::Measure>(partId)) {
+        classify::iterateExpressions(musxMeasure, {}, [&](const classify::ScannedExpression& expression) {
+            const auto& classification = expression.classification();
+            switch (classification.type) {
+            case classify::ExpressionType::MultimeasureRestNumber:
+                context->multimeasureRests.at(partId).addExpression(expression.assignment(), classification);
+                break;
+            default: break; // exported by processExpressions or processGlobalExpressions
+            }
+            return true;
+        });
     }
 }
 
