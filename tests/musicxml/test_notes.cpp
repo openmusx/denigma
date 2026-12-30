@@ -353,7 +353,7 @@ std::vector<ComparableNoteEvent> createComparableNoteEvents(const mx::api::Score
                             musx::util::Fraction(note.tickTimePosition, score.ticksPerQuarter),
                             musx::util::Fraction(note.durationData.durationTimeTicks, score.ticksPerQuarter),
                             note.isRest,
-                            note.isMeasureRest,
+                            note.isMeasureRest == mx::api::Bool::yes,
                             note.isChord,
                             note.isTieStart,
                             note.isTieStop,
@@ -830,7 +830,7 @@ std::vector<const mx::api::NoteData*> measureRestsInBar(const mx::api::ScoreData
         for (const auto& [voiceIndex, voice] : staff.voices) {
             (void)voiceIndex;
             for (const auto& note : voice.notes) {
-                if (note.isMeasureRest) {
+                if (note.isMeasureRest == mx::api::Bool::yes) {
                     result.emplace_back(&note);
                 }
             }

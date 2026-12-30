@@ -371,7 +371,7 @@ bool measureHoldsOnlyFullMeasureRests(const mx::api::MeasureData& measure)
                 onlyNote = &note;
             }
         }
-        if (!onlyNote || !onlyNote->isRest || !onlyNote->isMeasureRest) {
+        if (!onlyNote || !onlyNote->isRest || onlyNote->isMeasureRest != mx::api::Bool::yes) {
             return false;
         }
     }
