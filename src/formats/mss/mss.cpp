@@ -719,7 +719,7 @@ void writeMeasureNumberPrefs(XmlElement& styleElement, const MssPreferencesPtr& 
         const bool useShowOnStart = scorePart->showOnStart && !scorePart->showOnEvery;
         setElementValue(styleElement, "measureNumberSystem", useShowOnStart);
 
-        const auto scrollView = prefs->document->getScrollViewStaves(prefs->forPartId);
+        const auto scrollView = prefs->document->calcUniqueScrollViewStaves(prefs->forPartId);
         bool topOn = false;
         bool bottomOn = false;
         bool anyInteriorOn = false;

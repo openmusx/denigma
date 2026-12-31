@@ -112,7 +112,7 @@ MusxInstanceList<others::StaffUsed> calcMeasureStaves(const DocumentPtr& documen
     const auto part = document->getOthers()->get<others::PartDefinition>(SCORE_PARTID, partId);
     if (part && part->isLayoutCalculated()) {
         if (const auto system = document->calcSystemFromMeasure(partId, measureId)) {
-            return document->getOthers()->getArray<others::StaffUsed>(partId, system->getCmper());
+            return document->getOthers()->getArray<others::StaffUsed>(partId, system->getCmper()).calcUniqueStaves();
         }
     }
     return document->calcUniqueScrollViewStaves(partId);
