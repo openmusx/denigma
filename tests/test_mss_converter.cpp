@@ -19,7 +19,9 @@
 #include <cstddef>
 #include <cstring>
 #include <span>
+#include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "pugixml.hpp"
@@ -59,6 +61,43 @@ TEST(ConverterApi, EnigmaXmlToMssXmlWritesToStream)
     ASSERT_TRUE(museScore);
     EXPECT_STREQ(museScore.attribute("version").value(), "4.60");
     EXPECT_TRUE(museScore.child("Style"));
+}
+
+TEST(MssMeasureNumbers, RepeatedTopStaffIsNotTheBottomStaff)
+{
+    setupTestDataPaths();
+
+    pugi::xml_document source;
+    ASSERT_TRUE(source.load_file((getInputPath() / "reference" / utils::utf8ToPath("notAscii-其れ.enigmaxml")).c_str()));
+
+    // Only the top staff shows measure numbers. Scroll View lists it again below the second staff.
+    const auto topStaff = source.select_node("//others/staffSpec[@cmper='1']").node();
+    ASSERT_TRUE(topStaff);
+    auto secondStaff = topStaff.parent().insert_copy_after(topStaff, topStaff);
+    secondStaff.attribute("cmper").set_value("2");
+    secondStaff.append_child("hideMeasNums");
+    auto slot = source.select_node("//others/instUsed[@cmper='0' and not(@part)]").node();
+    ASSERT_TRUE(slot);
+    for (const char* staffId : {"2", "1"}) {
+        const int inci = slot.attribute("inci").as_int() + 1;
+        slot = slot.parent().insert_copy_after(slot, slot);
+        slot.attribute("inci").set_value(inci);
+        slot.child("inst").text().set(staffId);
+    }
+    std::ostringstream stream;
+    source.save(stream);
+    const std::string input = stream.str();
+
+    std::string xmlText;
+    const auto result = denigma::formats::mss::EnigmaXmlToMssXmlMultiOutputConverter().convert(
+        std::as_bytes(std::span<const char>(input.data(), input.size())),
+        [&](std::string_view, std::span<const std::byte> data) { xmlText.assign(reinterpret_cast<const char*>(data.data()), data.size()); },
+        denigma::formats::mss::Options{});
+    EXPECT_FALSE(result.hasError());
+
+    pugi::xml_document document;
+    ASSERT_TRUE(document.load_string(xmlText.c_str()));
+    EXPECT_STREQ(document.child("museScore").child("Style").child("measureNumberPlacementMode").text().as_string(), "above-system");
 }
 
 TEST(ConverterApi, MusxToMssXmlWritesToStream)
