@@ -180,7 +180,11 @@ Finale does not normally make a multimeasure rest of a single measure, so docume
 
 ### The number of a multimeasure rest is not text
 
-An expression that shows a multimeasure rest's number of measures at its start is that rest's number, whether Finale stores the rest or the expression stands in for it. It is not exported as text, and the rest gets no `label`, so a reader draws the usual number. An empty `label` is written only when neither Finale nor an expression shows the number. A number that matches no rest of the full score is general text.
+An expression that shows a multimeasure rest's number of measures at its start is that rest's number, whether the rest is stored or the expression stands in for it. It is not exported as text, and the rest gets no `label`, so a reader draws the usual number. An empty `label` is written only when neither the rest's own numbering nor an expression shows the number. A number in a later measure of a rest labels nothing, so it is left out. Any other number that matches no rest of the full score is general text.
+
+### TACET over a multimeasure rest is its label
+
+An expression that says "tacet", or a close variant of it, at the start of a multimeasure rest becomes that rest's `label`, exactly as written, and is not exported as text. Only `processExpressionsForScore` handles it, because the label belongs to the rest of one score. MNX shows a label in place of the number, and `duration` still gives the count. Anywhere else the expression is not a label, and is exported as if its words had no special meaning. A stored rest of one measure is labelled like any other. But unlike the number 1, a label does not make a rest of a measure that has none, because the measure looks the same either way.
 
 ## Jumps
 

@@ -516,6 +516,8 @@ void processExpressions(const MnxMusxMappingPtr& context, const MusxInstance<oth
         case classify::ExpressionType::HarpDiagram:
         case classify::ExpressionType::AccordionRegistration:
         case classify::ExpressionType::KeyboardPedal: appendGeneralText(context, mnxMeasure, mnxStaffNumber, asgn, classification, placement); break;
+        // Handled by processExpressionsForScore.
+        case classify::ExpressionType::MultimeasureRestLabel: break;
         case classify::ExpressionType::MultimeasureRestNumber:
             // A number that numbers no multimeasure rest of the score is text.
             if (context->multimeasureRests.at(SCORE_PARTID).addExpression(asgn, classification)) {
@@ -663,6 +665,10 @@ void processGlobalExpressions(const MnxMusxMappingPtr& context, mnxdom::global::
         if (primary->hidden) {
             continue;
         }
+        // Handled by processExpressionsForScore.
+        if (classification.type == classify::ExpressionType::MultimeasureRestLabel) {
+            continue;
+        }
         // The number of a multimeasure rest belongs to the rest, wherever the staff list draws it.
         if (context->multimeasureRests.at(SCORE_PARTID).addExpression(primary, classification)) {
             continue;
@@ -705,6 +711,7 @@ void processExpressionsForScore(const MnxMusxMappingPtr& context, const MusxInst
             const auto& classification = expression.classification();
             switch (classification.type) {
             case classify::ExpressionType::MultimeasureRestNumber:
+            case classify::ExpressionType::MultimeasureRestLabel:
                 context->multimeasureRests.at(partId).addExpression(expression.assignment(), classification);
                 break;
             default: break; // exported by processExpressions or processGlobalExpressions

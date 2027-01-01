@@ -1093,6 +1093,13 @@ TEST(ExpressionClassification, ClassifiesMultimeasureRestNumberFromAsciiDigits)
     EXPECT_EQ(result.multimeasureRestNumber().number, 12);
 }
 
+TEST(ExpressionClassification, TacetWithoutARestIsOrdinaryText)
+{
+    const std::string text = "^fontid(0)^size(12)^nfx(0)TACET";
+    EXPECT_EQ(classifyTextExpression(text, ExpressionCategoryType::ExpressiveText).type, ExpressionType::ExpressiveText);
+    EXPECT_EQ(classifyTextExpression(text, ExpressionCategoryType::TechniqueText).type, ExpressionType::GenericText);
+}
+
 TEST(ExpressionClassification, ClassifiesMultimeasureRestNumberFromTimeSignatureGlyphs)
 {
     // Bravura encodes time-signature digits at U+E080-U+E089; U+E081 U+E082 spells "12".

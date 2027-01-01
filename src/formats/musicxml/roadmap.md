@@ -26,6 +26,14 @@ Export each part's MIDI playback assignment — channel, and with it program and
 
 The source data is in musxdom: `others::StaffPlayData` routes each layer's playback stream to an `others::PlaybackRoute`, which holds a zero-based virtual channel, a patch, and a patch type that says how bank and patch values are encoded. What remains is Denigma's mapping: turning virtual channels into MusicXML channels, decoding the bank from the patch type, and deciding what a part with several routes writes.
 
+## Expression playback
+
+Write the playback of an expression that synchronizes with SmartMusic. Its stored form has not been identified.
+
+Start every part with the document's own playback settings, which are not expressions: its tempo, when nothing in the first measure sets one, and its swing. Both are in the document's playback options, as `beatsPerMinute` with `edusPerBeat` and as `swingValue`, and musxdom reads neither. `swingValue` uses the same scale as a swing expression.
+
+The types that wait on `mx::api` are in [mx-api-gaps.md](mx-api-gaps.md).
+
 ## Percussion
 
 Export Finale percussion pictogram expressions as semantic MusicXML `<percussion>` directions. Add an exporter-neutral classifier for exact `pict*` SMuFL glyphs, including valid beater and stick combinations with tip direction, material, parentheses, dashed circles, and strike location. Map Finale expression enclosures where supported, retain canonical SMuFL overrides, and leave mixed text or unrecognized glyph sequences as general text. Do not infer direction pictograms from percussion-note assignments; note identity and performance-direction symbols are separate concerns.

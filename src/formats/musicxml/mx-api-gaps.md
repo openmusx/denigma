@@ -92,6 +92,8 @@ Needed API work: place measure styles at their exact tick the way the writer pla
 
 MusicXML lets a `<sound>` carry a `<midi-instrument id="...">` that changes the MIDI program, bank, and volume of an existing `<score-instrument>`. `mx::api::SoundData` models `<instrument-change>` but not `<midi-instrument>`, so an instrument change can carry its new virtual instrument but not its MIDI settings. Denigma exports no MIDI data yet (see MIDI channels in [roadmap.md](roadmap.md)), so this matters only once that work lands.
 
+An expression can also change the channel, the patch and bank, or the volume and pan (MIDI controllers 7 and 10) from its position onward, and writing that needs the same member. MusicXML counts channels and programs from 1, so each is one higher than the stored value.
+
 Needed API shape: an optional `midi-instrument` member on `SoundData`, keyed to one of the part's instruments by its `uniqueId`, with the same fields as `MidiData`.
 
 ### Nested sound children
@@ -149,8 +151,14 @@ cannot preserve its playback semantics. Finale custom hook geometry, continuatio
 bodies have no direct MusicXML pedal equivalent.
 
 Remaining API work: make `PedalMarkData::number` a `SpannerNumber` resolved and paired the way a pedal line's is,
-so an exporter can pass a source identity for each Ped. and * pair; and expose MusicXML's `soft-pedal` playback
-attribute on `SoundData`.
+so an exporter can pass a source identity for each Ped. and * pair; and expose the pedal attributes of
+`<sound>` (see [Pedal controller playback](#pedal-controller-playback)).
+
+### Pedal controller playback
+
+An expression can play as a MIDI controller. The controllers that matter most are the damper (64), sostenuto (66) and soft pedal (67), for which MusicXML has `<sound damper-pedal>`, `<sound sostenuto-pedal>` and `<sound soft-pedal>`. `mx::api::SoundData` exposes none of the three, so Denigma writes the pedal marking without its playback.
+
+Needed API shape: the three attributes on `SoundData`, each holding MusicXML's `yes-no-number`.
 
 ### Direction-level technique playback
 

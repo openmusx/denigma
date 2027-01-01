@@ -19,6 +19,8 @@
 #pragma once
 
 #include <map>
+#include <optional>
+#include <string>
 
 #include "denigma/classify/expressions.h"
 #include "musx/musx.h"
@@ -34,18 +36,13 @@ struct MultimeasureRestSpan
     musx::dom::MeasCmper startMeasure{};
     /// The number of measures in the rest, at least 1.
     int length{};
-    /// The stored rest, or null for a one-bar rest that an expression stands in for.
-    musx::dom::MusxInstance<musx::dom::others::MultimeasureRest> record;
-    /// Whether an expression shows the number of measures in the rest.
-    bool hasNumberExpression{};
-
-    /// @brief Returns true if the rest is drawn with rest symbols instead of an H-bar.
-    ///
-    /// A one-bar rest without a stored rest always is, because its measure shows an ordinary whole rest.
-    [[nodiscard]] bool calcUsesSymbols() const { return !record || record->calcUsesSymbols(); }
-
-    /// @brief Returns true if the rest shows its number, from Finale's own numbering or an expression.
-    [[nodiscard]] bool calcIsNumberVisible() const { return hasNumberExpression || (record && record->calcIsNumberVisible()); }
+    /// Whether the rest is drawn with rest symbols instead of an H-bar. This is always true of a one-bar rest that an
+    /// expression stands in for, because its measure shows an ordinary whole rest.
+    bool usesSymbols{};
+    /// Whether the rest shows its number, from its own numbering or an expression.
+    bool hasVisibleNumber{};
+    /// Text that labels the rest, such as "TACET", or nullopt if it has none.
+    std::optional<std::string> label;
 };
 
 /// @brief Returns true if an expression stands in for a one-bar multimeasure rest.
@@ -74,13 +71,17 @@ public:
     /// @param partId The linked part, or the score.
     MultimeasureRestCollector(const musx::dom::DocumentPtr& document, musx::dom::Cmper partId);
 
-    /// @brief Takes in an expression if it numbers a multimeasure rest.
+    /// @brief Takes in an expression if it is a multimeasure rest number or label that is not text of its own.
     ///
-    /// It does when it is visible at the start of a collected rest and shows its number of measures, or when it stands in
-    /// for a one-bar rest (#isExpressionOneBarRest), which is then collected. Offering an expression again has no effect.
+    /// A number is taken in when it is visible at the start of a collected rest and shows its number of measures, or when it
+    /// stands in for a one-bar rest (#isExpressionOneBarRest), which is then collected. Any number in a later measure of a
+    /// collected rest is also taken in, and changes nothing.
+    ///
+    /// A label is taken in when it is at the start of a collected rest, and replaces any label the rest already has. A label
+    /// never stands in for a rest.
     /// @param assignment The assignment, as read for the collector's score or linked part.
     /// @param classification The classification of the assignment's expression.
-    /// @return True if the expression numbers a rest, and so is not text of its own.
+    /// @return True if the expression was taken in, and so is not text of its own.
     bool addExpression(
         const musx::dom::MusxInstance<musx::dom::others::MeasureExprAssign>& assignment, const ExpressionClassification& classification);
 

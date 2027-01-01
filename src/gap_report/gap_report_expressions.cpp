@@ -54,6 +54,7 @@ std::string_view expressionTypeName(ExpressionType type)
     case ExpressionType::TechniqueText: return "technique-text";
     case ExpressionType::RehearsalMark: return "rehearsal-mark";
     case ExpressionType::MultimeasureRestNumber: return "multimeasure-rest-number";
+    case ExpressionType::MultimeasureRestLabel: return "multimeasure-rest-label";
     case ExpressionType::MeasureRepeatCount: return "measure-repeat-count";
     case ExpressionType::Error: return "error";
     case ExpressionType::Suppress: return "suppress";
@@ -373,6 +374,8 @@ void appendValue(json& result, const classify::ExpressionValue& value)
                 result["rehearsalMark"] = {{"text", payload.text}};
             } else if constexpr (std::is_same_v<Payload, expression::MultimeasureRestNumber>) {
                 result["multimeasureRestNumber"] = {{"number", payload.number}};
+            } else if constexpr (std::is_same_v<Payload, expression::MultimeasureRestLabel>) {
+                result["multimeasureRestLabel"] = {{"text", payload.text}};
             } else if constexpr (std::is_same_v<Payload, expression::MeasureRepeatCount>) {
                 result["measureRepeatCount"] = {{"count", payload.count}};
             } else if constexpr (std::is_same_v<Payload, expression::GenericText>) {

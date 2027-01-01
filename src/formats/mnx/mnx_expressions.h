@@ -58,7 +58,7 @@ void processExpressions(const MnxMusxMappingPtr& context, const MusxInstance<oth
 ///
 /// The other two functions see expressions as the full score shows them, because the MNX parts and global measures come from
 /// it. An expression that the full score hides can still show in a linked part. Collects the multimeasure rests that
-/// expressions number.
+/// expressions number, and the labels of multimeasure rests.
 void processExpressionsForScore(const MnxMusxMappingPtr& context, const MusxInstance<others::PartDefinition>& linkedPart);
 
 } // namespace detail
