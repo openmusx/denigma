@@ -42,7 +42,7 @@ struct MultimeasureRestSpan
     /// Whether the rest shows its number, from its own numbering or an expression.
     bool hasVisibleNumber{};
     /// Text that labels the rest, such as "TACET", or nullopt if it has none.
-    std::optional<std::string> label;
+    std::optional<std::string> label{};
 };
 
 /// @brief Returns true if an expression stands in for a one-bar multimeasure rest.
