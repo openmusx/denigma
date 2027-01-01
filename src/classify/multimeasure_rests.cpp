@@ -161,7 +161,12 @@ MultimeasureRestCollector::MultimeasureRestCollector(const DocumentPtr& document
     }
     for (const auto& [startMeasure, record] : records) {
         if (!isInsideRest(startMeasure)) {
-            m_rests.emplace(startMeasure, MultimeasureRestSpan{startMeasure, record->calcNumberOfMeasures(), record});
+            m_rests.emplace(startMeasure, MultimeasureRestSpan{
+                                              .startMeasure = startMeasure,
+                                              .length = record->calcNumberOfMeasures(),
+                                              .usesSymbols = record->calcUsesSymbols(),
+                                              .hasVisibleNumber = record->calcIsNumberVisible(),
+                                          });
         }
     }
 }
@@ -169,25 +174,33 @@ MultimeasureRestCollector::MultimeasureRestCollector(const DocumentPtr& document
 bool MultimeasureRestCollector::addExpression(
     const MusxInstance<others::MeasureExprAssign>& assignment, const ExpressionClassification& classification)
 {
+    const auto measureId = static_cast<MeasCmper>(assignment->getCmper());
+    if (classification.type == ExpressionType::MultimeasureRestLabel) {
+        const auto it = m_rests.find(measureId);
+        if (it == m_rests.end()) {
+            return false;
+        }
+        it->second.label = classification.multimeasureRestLabel().text;
+        return true;
+    }
     if (classification.type != ExpressionType::MultimeasureRestNumber) {
         return false;
     }
-    const auto measureId = static_cast<MeasCmper>(assignment->getCmper());
     if (isInsideRest(measureId)) {
-        return false;
+        return true;
     }
     if (const auto it = m_rests.find(measureId); it != m_rests.end()) {
         const auto staves = calcMeasureStaves(assignment->getDocument(), assignment->getRequestedPartId(), measureId);
         if (!showsRestNumber(assignment, classification, it->second.length, staves)) {
             return false;
         }
-        it->second.hasNumberExpression = true;
+        it->second.hasVisibleNumber = true;
         return true;
     }
     if (!isExpressionOneBarRest(assignment, classification)) {
         return false;
     }
-    m_rests.emplace(measureId, MultimeasureRestSpan{measureId, 1, nullptr, true});
+    m_rests.emplace(measureId, MultimeasureRestSpan{.startMeasure = measureId, .length = 1, .usesSymbols = true, .hasVisibleNumber = true});
     return true;
 }
 

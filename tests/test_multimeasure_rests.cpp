@@ -172,10 +172,12 @@ TEST(MultimeasureRests, ClassifierReportsStoredAndExpressionRests)
     ASSERT_EQ(rests.size(), 2u);
     EXPECT_EQ(rests[0].startMeasure, 2);
     EXPECT_EQ(rests[0].length, 3);
-    EXPECT_TRUE(rests[0].record);
+    EXPECT_FALSE(rests[0].usesSymbols);
+    EXPECT_TRUE(rests[0].hasVisibleNumber);
     EXPECT_EQ(rests[1].startMeasure, 5);
     EXPECT_EQ(rests[1].length, 1);
-    EXPECT_FALSE(rests[1].record);
+    EXPECT_TRUE(rests[1].usesSymbols);
+    EXPECT_TRUE(rests[1].hasVisibleNumber);
 }
 
 namespace {
@@ -361,6 +363,97 @@ TEST(MultimeasureRests, MnxLabelIsEmptyOnlyWhenNothingShowsTheNumber)
     EXPECT_EQ(exportLabel("mmrests_label_hidden", "7"), "");
 }
 
+// The expression is over measures 2 and 3. Measure 3 is inside the stored rest at 2-4.
+TEST(MultimeasureRests, LabelBelongsToTheRestItStarts)
+{
+    const auto setText = [](pugi::xml_document& source, const char* text) {
+        source.select_node("//texts/expression[@number='901']").node().text().set((std::string("^fontid(2)^size(12)^nfx(0)") + text).c_str());
+    };
+    using Labels = std::vector<std::pair<int, std::optional<std::string>>>; // start measure and label
+    const auto labels = [&](const std::function<void(pugi::xml_document&)>& edit) {
+        Labels result;
+        for (const auto& rest : classifyFixtureRests({}, edit)) {
+            result.emplace_back(rest.startMeasure, rest.label);
+        }
+        return result;
+    };
+    EXPECT_EQ(labels([&](auto& source) { setText(source, "Tacet al fine"); }), (Labels{{2, "Tacet al fine"}, {5, std::nullopt}}));
+    for (const char* text :
+        {"TACET", "Tacet", "tacet", "(tacet)", "[TACET]", "TACET.", "T A C E T", "II. TACET", "Tacent", "Tacit", "Tac.", "tace", "Tacciono"}) {
+        EXPECT_EQ(labels([&](auto& source) { setText(source, text); }), (Labels{{2, text}, {5, std::nullopt}}));
+    }
+    for (const char* text : {"other", "tacetly", "contact", "tac tac", "tace il mare", "G.P.", "silence", "a c e"}) {
+        EXPECT_EQ(labels([&](auto& source) { setText(source, text); }), (Labels{{2, std::nullopt}, {5, std::nullopt}})) << text;
+    }
+    // The stored rest at measure 4 is not drawn, because it starts inside the one at 2-4.
+    EXPECT_EQ(labels([&](auto& source) {
+        setText(source, "TACET");
+        source.select_node("//others/measExprAssign[@cmper='2' and textExprID='901']").node().attribute("cmper").set_value(4);
+        source.select_node("//others/measSpec[@cmper='4']").node().append_child("hasExpr");
+    }),
+        (Labels{{2, std::nullopt}, {5, std::nullopt}}));
+    // A stored rest of one measure
+    EXPECT_EQ(labels([&](auto& source) {
+        setText(source, "TACET");
+        source.select_node("//others/mmRest[@cmper='2']/nextMeas").node().text().set(3);
+        source.select_node("//others/mmRest[@cmper='4']").node().parent().remove_child(source.select_node("//others/mmRest[@cmper='4']").node());
+    }),
+        (Labels{{2, "TACET"}, {3, std::nullopt}, {5, std::nullopt}})); // only the number 1 makes the rest at measure 3
+    // No stored rest: only the measures with the number 1 have one.
+    EXPECT_EQ(labels([&](auto& source) {
+        setText(source, "TACET");
+        for (const auto& rest : source.select_nodes("//others/mmRest")) {
+            rest.node().parent().remove_child(rest.node());
+        }
+    }),
+        (Labels{{3, std::nullopt}, {5, std::nullopt}}));
+}
+
+TEST(MultimeasureRests, MnxWritesTheLabelOfARest)
+{
+    const auto path = exportMultimeasureRestFixture("mmrests_tacet", {"--mnx"}, [](auto& source) {
+        source.select_node("//texts/expression[@number='901']").node().text().set("^fontid(2)^size(12)^nfx(0)TACET");
+        // Show it in the score as well, which has no rest there.
+        for (const auto& assignment : source.select_nodes("//others/measExprAssign[textExprID='901']")) {
+            assignment.node().remove_child("showStaffList");
+        }
+    });
+    nlohmann::json mnx;
+    openJson(getOutputPath() / (pathString(path.stem()) + ".mnx"), mnx);
+    EXPECT_EQ(mnx["scores"][1]["multimeasureRests"],
+        nlohmann::json::parse(R"([{"start": "m2", "duration": 3, "label": "TACET"}, {"start": "m5", "duration": 1}])"));
+    EXPECT_TRUE(mnx["parts"][0]["measures"][1].contains("text")) << mnx["parts"][0]["measures"][1].dump(4);
+}
+
+// A label of a rest in the full score is not also text, or a gap when it floats at the top of the system.
+TEST(MultimeasureRests, MnxLabelInTheScoreIsNotText)
+{
+    for (const char* staffAssign : {"1", "-1"}) {
+        const auto outputName = std::string("mmrests_tacet_score") + staffAssign;
+        auto path = exportMultimeasureRestFixture(outputName, {"--mnx", "--gap-report"}, [&](auto& source) {
+            source.select_node("//texts/expression[@number='901']").node().text().set("^fontid(2)^size(12)^nfx(0)TACET");
+            for (const auto& assignment : source.select_nodes("//others/measExprAssign[textExprID='901']")) {
+                assignment.node().remove_child("showStaffList");
+                assignment.node().child("staffAssign").text().set(staffAssign);
+            }
+            auto others = source.child("finale").child("others");
+            const std::string xml = "<mmRest cmper=\"2\"><nextMeas>5</nextMeas><numStart>1</numStart></mmRest>";
+            ASSERT_TRUE(others.append_buffer(xml.data(), xml.size()));
+        });
+        nlohmann::json mnx;
+        openJson(path.replace_extension(".mnx"), mnx);
+        EXPECT_EQ(mnx["scores"][0]["multimeasureRests"][0].value("label", "none"), "TACET") << staffAssign;
+        EXPECT_FALSE(mnx["parts"][0]["measures"][1].contains("text")) << staffAssign;
+#if DENIGMA_HAS_GAP_REPORT
+        nlohmann::json report;
+        openJson(path.replace_extension(".mnx.gaps.json"), report);
+        EXPECT_TRUE(std::ranges::none_of(report["gaps"], [](const auto& gap) {
+            return gap["type"] == "expression" && gap["expression"]["type"] == "multimeasure-rest-label";
+        })) << staffAssign;
+#endif
+    }
+}
+
 // The score of this file shows the number 1 over the one-bar rest at measure 31.
 TEST(MultimeasureRests, MnxDoesNotWriteTheNumberOfARestAsText)
 {
@@ -457,15 +550,31 @@ void loadPartMusicXml(const std::filesystem::path& path, pugi::xml_document& mus
     ASSERT_TRUE(musicXml.load_file(partPath.c_str())) << pathString(partPath);
 }
 
+/// Adds a tempo expression that plays 55 quarter notes per minute to measure 4, the last of the stored rest at 2-4.
+void addTempoInsideRest(pugi::xml_document& source)
+{
+    auto finale = source.child("finale");
+    auto others = finale.child("others");
+    others.select_node("measSpec[@cmper='4']").node().append_child("hasExpr");
+    const std::string xml = R"xml(<textBlock cmper="903"><textID>903</textID><textTag>expression</textTag></textBlock>
+        <textExprDef cmper="903"><textIDKey>903</textIDKey><value>55</value><auxdata1>1024</auxdata1><playType>time</playType></textExprDef>
+        <measExprAssign cmper="4" inci="0"><textExprID>903</textExprID><staffAssign>1</staffAssign></measExprAssign>)xml";
+    ASSERT_TRUE(others.append_buffer(xml.data(), xml.size()));
+    auto text = finale.child("texts").append_child("expression");
+    text.append_attribute("number").set_value(903);
+    text.text().set("^fontid(2)^size(12)^nfx(0)Meno mosso");
+}
+
 } // namespace
 
-TEST(MultimeasureRests, MusicXmlOmitsOverlapsAndUndrawnText)
+TEST(MultimeasureRests, MusicXmlOmitsOverlapsAndKeepsText)
 {
-    const auto path = exportMultimeasureRestFixture("mmrests_musicxml", {"--musicxml", "--part"});
+    const auto path = exportMultimeasureRestFixture("mmrests_musicxml", {"--musicxml", "--part"}, addTempoInsideRest);
     pugi::xml_document musicXml;
     loadPartMusicXml(path, musicXml);
     MultimeasureRestSpans rests;
     std::vector<std::pair<int, std::string>> words;
+    std::vector<std::pair<int, int>> tempos; // measure and quarter notes per minute
     int measureNumber = 0;
     for (const auto& measure : musicXml.child("score-partwise").child("part").children("measure")) {
         ++measureNumber;
@@ -477,11 +586,23 @@ TEST(MultimeasureRests, MusicXmlOmitsOverlapsAndUndrawnText)
         for (const auto& text : measure.select_nodes("direction/direction-type/words")) {
             words.emplace_back(measureNumber, text.node().text().as_string());
         }
+        for (const auto& sound : measure.select_nodes("direction/sound[@tempo]")) {
+            tempos.emplace_back(measureNumber, sound.node().attribute("tempo").as_int());
+        }
     }
     EXPECT_EQ(rests, (MultimeasureRestSpans{{2, 3}, {5, 1}}));
-    // Finale draws the text of the rest's first measure only. The number over measure 1 describes no rest, so it is text.
+    // Measures 3 and 4 are inside the rest at 2-4. The number over measure 1 describes no rest, so it is text, but the
+    // one over measure 3 is left out.
     std::ranges::sort(words);
-    EXPECT_EQ(words, (std::vector<std::pair<int, std::string>>{{1, "1"}, {2, "expression text"}, {2, "measure text"}}));
+    EXPECT_EQ(words, (std::vector<std::pair<int, std::string>>{
+                         {1, "1"},
+                         {2, "expression text"},
+                         {2, "measure text"},
+                         {3, "expression text"},
+                         {3, "measure text"},
+                         {4, "Meno mosso"},
+                     }));
+    EXPECT_EQ(tempos, (std::vector<std::pair<int, int>>{{4, 55}}));
 }
 
 // Only staff 1 has the number over measure 5, but the rest belongs to every part.

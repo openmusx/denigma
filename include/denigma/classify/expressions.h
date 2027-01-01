@@ -65,6 +65,7 @@ enum class ExpressionType {
     ExpressiveText, ///< Text describing expressive character.
     RehearsalMark, ///< A rehearsal mark.
     MultimeasureRestNumber, ///< A numeric label for a multimeasure rest.
+    MultimeasureRestLabel, ///< A word such as "TACET" that labels a multimeasure rest.
     MeasureRepeatCount, ///< A count of the iterations of a measure repeat.
     Error, ///< An expression that could not be classified because of invalid source data.
     Suppress ///< An expression that should not be exported.
@@ -284,6 +285,18 @@ struct MultimeasureRestNumber
     int number{};
 };
 
+/// @struct MultimeasureRestLabel
+/// @brief Classified verbal label for a multimeasure rest, such as "TACET".
+///
+/// Only an assignment in the first measure of a stored multimeasure rest is classified as one, in the score or linked part
+/// it was read for. Whether that rest is drawn is not considered; see #MultimeasureRestCollector. The same text anywhere
+/// else, or a definition without an assignment, is classified as any other text.
+struct MultimeasureRestLabel
+{
+    /// @brief The label as written, without surrounding whitespace.
+    std::string text;
+};
+
 /// @struct MeasureRepeatCount
 /// @brief Classified count of the iterations of a measure repeat.
 ///
@@ -356,11 +369,11 @@ struct RunClassification
 } // namespace expression
 
 /// @brief Semantic payload associated with an @ref ExpressionClassification.
-using ExpressionValue =
-    std::variant<std::monostate, dynamics::Mark, expression::Fermata, expression::BreathMark, expression::Caesura, articulation::StringMute,
-        articulation::AccordionRegistration, expression::HarpDiagram, keyboardpedal::Type, PseudoTie, expression::NonArpeggio, expression::TempoText,
-        expression::MetronomeMark, expression::TempoAlteration, expression::TechniqueText, expression::ExpressiveText, expression::RehearsalMark,
-        expression::MultimeasureRestNumber, expression::MeasureRepeatCount, expression::GenericText, expression::Error, expression::Suppress>;
+using ExpressionValue = std::variant<std::monostate, dynamics::Mark, expression::Fermata, expression::BreathMark, expression::Caesura,
+    articulation::StringMute, articulation::AccordionRegistration, expression::HarpDiagram, keyboardpedal::Type, PseudoTie, expression::NonArpeggio,
+    expression::TempoText, expression::MetronomeMark, expression::TempoAlteration, expression::TechniqueText, expression::ExpressiveText,
+    expression::RehearsalMark, expression::MultimeasureRestNumber, expression::MultimeasureRestLabel, expression::MeasureRepeatCount,
+    expression::GenericText, expression::Error, expression::Suppress>;
 
 /// @struct ExpressionMember
 /// @brief One assignment of a staff-list group: where it draws the group's expression.
@@ -502,6 +515,13 @@ public:
     const expression::MultimeasureRestNumber& multimeasureRestNumber() const
     {
         return checkedPayload<expression::MultimeasureRestNumber, ExpressionType::MultimeasureRestNumber>("MultimeasureRestNumber");
+    }
+
+    /// @brief Returns the classified multimeasure rest label.
+    /// @throws std::logic_error if #type is not ExpressionType::MultimeasureRestLabel.
+    const expression::MultimeasureRestLabel& multimeasureRestLabel() const
+    {
+        return checkedPayload<expression::MultimeasureRestLabel, ExpressionType::MultimeasureRestLabel>("MultimeasureRestLabel");
     }
 
     /// @brief Returns the classified measure repeat count.

@@ -258,12 +258,14 @@ static void createScores(const MnxMusxMappingPtr& context)
         processExpressionsForScore(context, linkedPart);
         for (const auto& [startMeasure, mmRest] : context->multimeasureRests.at(linkedPart->getCmper()).rests()) {
             auto mnxMmRest = mnxScore.ensure_multimeasureRests().append(core::calcGlobalMeasureId(startMeasure), mmRest.length);
-            if (gapCollector && mmRest.calcUsesSymbols()) {
+            if (gapCollector && mmRest.usesSymbols) {
                 const auto mmRestId = core::calcMultimeasureRestId(linkedPart->getCmper(), startMeasure);
                 mnxDocument->assignId(mnxMmRest, mmRestId);
                 gapCollector->add({mmRestId, std::nullopt, std::nullopt}, classify::MultimeasureRestSymbolsGap{}, classify::GapExtent::Partial);
             }
-            if (!mmRest.calcIsNumberVisible()) {
+            if (mmRest.label) {
+                mnxMmRest.set_label(*mmRest.label);
+            } else if (!mmRest.hasVisibleNumber) {
                 mnxMmRest.set_label("");
             }
         }

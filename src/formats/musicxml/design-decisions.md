@@ -78,9 +78,11 @@ A synthetic rest must not invent a source voice. If a staff contains only Finale
 
 A full-measure rest entered beside a cue is moved vertically to clear it. Where the cue is hidden, as it usually is in the score, the export leaves out the cue, and the rest is written without `<display-step>` and `<display-octave>` so that it takes its default position. Where the cue shows, the rest keeps its position. The rest is otherwise exported as entered, including its voice and visibility.
 
-### Text inside a multimeasure rest is not exported
+### Text inside a multimeasure rest is exported
 
-Finale draws the expressions and measure-attached text of a multimeasure rest's first measure and none from the measures after it. The export writes only what Finale draws, so those later measures get neither. This includes a tempo expression there, which is left out with its playback tempo, as a hidden expression is.
+The expressions and measure-attached text in the later measures of a multimeasure rest are written in their own measures, words and playback both, as they would be without the rest. The document stores the text and does not mark it hidden, and only the consolidated layout covers it. A reader that expands the rest needs the words, and one that does not can choose not to draw them.
+
+A multimeasure rest number in a later measure of a rest is the exception. It labels a layout that is not there, so it is left out.
 
 ### Voice numbers run through the part, not through each staff
 
@@ -232,6 +234,20 @@ A metronome equation whose number is written with a decimal point, such as "♩ 
 The digits are assembled from integer conversions rather than from a floating-point conversion. Denigma calls `setlocale(LC_ALL, "")` at startup, so the stream and printf conversions for floating point emit the user's decimal separator, and a European locale would write `132,5` into a file every reader parses as a number. `std::to_chars` for floating point would answer this, but it is unavailable at the minimum macOS deployment target the project builds against.
 
 Only the printed number is fractional. Finale's playback tempo, which is what reaches `<sound tempo>`, is an integer in the document, and the Tempo tool's own values are rounded to an integer inside musxdom before Denigma sees them.
+
+### An expression's key velocity becomes its sound dynamics
+
+An expression that plays as a key velocity writes `<sound dynamics>`, whatever kind of marking it is. MusicXML states the value as a percentage of a forte velocity of 90, and the attribute is a decimal, so the percentage is not rounded.
+
+### A swing expression's ratio comes from its percentage
+
+The document stores a swing expression's value with 1024 as triplet swing. `<swing>` states a ratio, which is `300 + p : 300 - p` in lowest terms, where `p` is the value as a whole percentage of 1024. So 1024 is 2:1, 338 is 111:89, and 0 is `<straight>`. The value 1024 also gets the swing style "Standard".
+
+### A hidden expression is written as its playback
+
+The tempo, key velocity or swing of a hidden expression is written as a bare `<sound>`, without the marking. Words cannot be hidden in MusicXML, and someone chose to hide these, but hiding a marking does not take away its playback. A hidden swing that repeats one already written in the same measure of the part is left out.
+
+An expression whose marking is not written as a direction, such as a fermata on a note or one without text, has its playback written the same way. An expression assigned only to the score or only to the parts is different: it does not belong to the other at all, so neither its marking nor its playback is written there.
 
 ### A split-font metronome mark keeps both fonts
 

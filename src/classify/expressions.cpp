@@ -995,6 +995,57 @@ static std::optional<ExpressionClassification> classifyMultimeasureRestNumberExp
     return result;
 }
 
+/// Recognizes text that says a player is silent. "Tacet" and its close variants count wherever they stand in the text, as in
+/// "Tacet al fine". The others are short or unusual enough that they must be the whole text.
+static bool isTacetText(std::string_view normalizedText)
+{
+    std::vector<std::string> words;
+    bool inWord = false;
+    for (const char ch : normalizedText) {
+        const bool isWordChar = static_cast<unsigned char>(ch) >= 0x80 || utils::isAlphaNumeric(ch);
+        if (isWordChar) {
+            if (!inWord) {
+                words.emplace_back();
+            }
+            words.back().push_back(ch);
+        }
+        inWord = isWordChar;
+    }
+    // Letterspaced text, as in "T A C E T"
+    if (words.size() > 1 && std::ranges::all_of(words, [](const std::string& word) { return word.size() == 1; })) {
+        std::string joined;
+        for (const auto& word : words) {
+            joined += word;
+        }
+        words.assign(1, joined);
+    }
+
+    static const std::unordered_set<std::string_view> anywhere = {"tacet", "tacent", "tacit"};
+    static const std::unordered_set<std::string_view> alone = {"tac", "tace", "tacciono"};
+    return std::ranges::any_of(words, [&](const std::string& word) { return anywhere.contains(word); })
+           || (words.size() == 1 && alone.contains(words.front()));
+}
+
+/// Recognizes a label only where a stored multimeasure rest starts, in the score or part the assignment was read for.
+static std::optional<ExpressionClassification> classifyMultimeasureRestLabelExpression(
+    const ResolvedTextExpression& resolved, const musx::dom::MusxInstance<musx::dom::others::MeasureExprAssign>& assignment)
+{
+    // The assignment is null by design when a definition is classified on its own.
+    if (!assignment) {
+        return std::nullopt;
+    }
+    const auto others = assignment->getDocument()->getOthers();
+    if (!others->get<musx::dom::others::MultimeasureRest>(assignment->getRequestedPartId(), assignment->getCmper())
+        || !isTacetText(resolved.normalizedText)) {
+        return std::nullopt;
+    }
+    ExpressionClassification result;
+    result.type = ExpressionType::MultimeasureRestLabel;
+    result.basis = ClassificationBasis::Heuristic;
+    result.value = MultimeasureRestLabel{utils::trimAscii(resolved.text)};
+    return result;
+}
+
 /// Returns true if the assignment's staff displays its measure as a one- or two-bar repeat.
 static bool staffShowsMeasureRepeat(const musx::dom::MusxInstance<musx::dom::others::MeasureExprAssign>& assignment)
 {
@@ -1097,7 +1148,9 @@ static ExpressionClassification withEnigmaCtx(ExpressionClassification result, c
     return result;
 }
 
-static std::optional<ExpressionClassification> classifyResolvedTextExpressionBeforeAssignment(const ResolvedTextExpression& resolved)
+/// Runs the steps that the classification of a definition and of an assignment share. @p assignment is null for a definition.
+static std::optional<ExpressionClassification> classifyResolvedTextExpressionCommon(
+    const ResolvedTextExpression& resolved, const musx::dom::MusxInstance<musx::dom::others::MeasureExprAssign>& assignment)
 {
     const CategoryType categoryType = resolved.categoryType;
     const std::string_view normalizedText = resolved.normalizedText;
@@ -1131,6 +1184,9 @@ static std::optional<ExpressionClassification> classifyResolvedTextExpressionBef
     if (const auto mmRestNumber = classifyMultimeasureRestNumberExpression(resolved)) {
         return withEnigmaCtx(*mmRestNumber, resolved);
     }
+    if (const auto mmRestLabel = classifyMultimeasureRestLabelExpression(resolved, assignment)) {
+        return withEnigmaCtx(*mmRestLabel, resolved);
+    }
     if (const auto dynamic = makeDynamicExpression(classifyExpressionRuns(resolved), categoryType)) {
         return withEnigmaCtx(*dynamic, resolved);
     }
@@ -1154,7 +1210,7 @@ static ExpressionClassification classifyResolvedTextExpressionDefinition(const R
     const CategoryType categoryType = resolved.categoryType;
     const std::string_view normalizedText = resolved.normalizedText;
 
-    if (const auto classification = classifyResolvedTextExpressionBeforeAssignment(resolved)) {
+    if (const auto classification = classifyResolvedTextExpressionCommon(resolved, nullptr)) {
         return *classification;
     }
     if (const auto technique = classifyTechnique(resolved.text, normalizedText, categoryType)) {
@@ -1173,7 +1229,7 @@ static ExpressionClassification classifyAssignedTextExpression(const musx::dom::
     const CategoryType categoryType = resolved.categoryType;
     const std::string_view normalizedText = resolved.normalizedText;
 
-    if (const auto classification = classifyResolvedTextExpressionBeforeAssignment(resolved)) {
+    if (const auto classification = classifyResolvedTextExpressionCommon(resolved, assignment)) {
         return *classification;
     }
     // Must precede the system-text path, whose rehearsal-mark heuristic would otherwise claim a bare

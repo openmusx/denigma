@@ -1296,19 +1296,13 @@ void createMeasuresForPart(MusicXmlMusxMapping& context, mx::api::PartData& part
         const auto& musxMeasure = musxMeasures[measureIndex];
         auto& measure = part.measures[measureIndex];
         processTempoChanges(context, measure, musxMeasure);
-        // Finale draws the text of a multimeasure rest's first measure only. (See design-decisions.md.)
-        const bool isTextDrawn = !context.multimeasureRests.isInsideRest(static_cast<MeasCmper>(musxMeasure->getCmper()));
         for (size_t staffIndex = 0; staffIndex < stavesIt->second.size(); ++staffIndex) {
             const StaffCmper staffId = stavesIt->second[staffIndex];
             auto& staff = measure.staves[staffIndex];
             processChords(context, staff, musxMeasure, staffId);
-            if (isTextDrawn) {
-                processMeasureTexts(context, staff, musxMeasure, staffId);
-            }
+            processMeasureTexts(context, staff, musxMeasure, staffId);
             processJumps(context, staff, musxMeasure, staffId, staffIndex);
-            if (isTextDrawn) {
-                processExpressions(context, measure, staff, musxMeasure, staffId, staffIndex);
-            }
+            processExpressions(context, measure, staff, musxMeasure, staffId, staffIndex);
         }
     }
 
@@ -1333,7 +1327,7 @@ void createMultimeasureRests(MusicXmlMusxMapping& context, std::vector<mx::api::
             }
             auto& rest = part.measures[measureIndex].multiMeasureRest.emplace();
             rest.measures = span.length;
-            if (span.calcUsesSymbols()) {
+            if (span.usesSymbols) {
                 rest.useSymbols = mx::api::Bool::yes;
             }
         }

@@ -22,11 +22,14 @@
 
 #include "musicxml.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 #include "denigma/classify/expressions.h"
@@ -159,6 +162,64 @@ void appendTechniquePlayback(mx::api::DirectionData& direction, const classify::
     }
 }
 
+/// The swing of a stored swing value, or nullopt for a value that is not a swing. See design-decisions.md.
+std::optional<mx::api::SwingData> musicXmlSwing(int value)
+{
+    constexpr int STANDARD_SWING_VALUE = 1024; // triplet swing
+    constexpr double PERCENT = 100.0;
+    constexpr int EVEN_TERM = 300; // at 100 percent, 400:200 is 2:1
+
+    const int percent = static_cast<int>(std::lround(value * PERCENT / STANDARD_SWING_VALUE));
+    if (percent < 0 || percent >= EVEN_TERM) {
+        return std::nullopt;
+    }
+    mx::api::SwingData result;
+    result.isStraight = percent == 0;
+    if (!result.isStraight) {
+        const int divisor = std::gcd(EVEN_TERM + percent, EVEN_TERM - percent);
+        result.ratioFirst = (EVEN_TERM + percent) / divisor;
+        result.ratioSecond = (EVEN_TERM - percent) / divisor;
+        if (value == STANDARD_SWING_VALUE) {
+            result.style = "Standard";
+        }
+    }
+    return result;
+}
+
+void appendTempoPlayback(mx::api::DirectionData& direction, const classify::expression::TempoInfo& tempo)
+{
+    const double quarterNotesPerMinute = musicXmlQuarterNotesPerMinute(tempo.beatsPerMinute, Edu(tempo.beatUnitEdu));
+    if (quarterNotesPerMinute >= 0.0) {
+        direction.soundData.tempo = quarterNotesPerMinute;
+        direction.isSoundDataSpecified = direction.soundData.isSpecified();
+    }
+}
+
+/// Adds the playback of the assignment's expression that does not depend on what the expression was classified as.
+/// @todo Write MidiController, Channel and MidiPatchChange playback when mx::api::SoundData can hold it.
+void appendExpressionPlayback(mx::api::DirectionData& direction, const MusxInstance<others::MeasureExprAssign>& assignment)
+{
+    constexpr double DEFAULT_FORTE_VELOCITY = 90.0; // MusicXML's definition
+    constexpr double PERCENT = 100.0;
+
+    const auto append = [&](const auto& definition) {
+        if (!definition) {
+            return;
+        }
+        if (definition->playbackType == others::PlaybackType::Tempo && definition->auxData1 > 0) {
+            appendTempoPlayback(direction, {{}, definition->value, definition->auxData1});
+        } else if (definition->playbackType == others::PlaybackType::KeyVelocity && definition->value >= 0) {
+            direction.soundData.dynamics = definition->value * PERCENT / DEFAULT_FORTE_VELOCITY;
+            direction.isSoundDataSpecified = direction.soundData.isSpecified();
+        } else if (definition->playbackType == others::PlaybackType::Swing) {
+            direction.soundData.swing = musicXmlSwing(definition->value);
+            direction.isSoundDataSpecified = direction.soundData.isSpecified();
+        }
+    };
+    append(assignment->getTextExpression());
+    append(assignment->getShapeExpression());
+}
+
 mx::api::DirectionData createExpressionDirection(const MusicXmlMusxMapping& context, size_t staffIndex,
     const MusxInstance<others::MeasureExprAssign>& assignment, VerticalPlacement placement, bool isStaffValueSpecified = true)
 {
@@ -178,6 +239,21 @@ mx::api::DirectionData createExpressionDirection(const MusicXmlMusxMapping& cont
     if (assignment->layer > 0 || assignment->voice2) {
         const LayerIndex layer = assignment->layer > 0 ? assignment->layer - 1 : 0;
         direction.voice = musicXmlVoiceNumber(staffIndex, layer, assignment->voice2 ? 2 : 1);
+    }
+    return direction;
+}
+
+/// The playback of an expression whose marking is not written as a direction, or nullopt if it has none. mx::api writes it
+/// as a `<sound>` of its own.
+std::optional<mx::api::DirectionData> createPlaybackOnlyDirection(
+    const MusicXmlMusxMapping& context, size_t staffIndex, const MusxInstance<others::MeasureExprAssign>& assignment)
+{
+    mx::api::DirectionData direction;
+    direction.tickTimePosition = createExpressionDirection(context, staffIndex, assignment, VerticalPlacement::NotApplicable).tickTimePosition;
+    direction.isStaffValueSpecified = false;
+    appendExpressionPlayback(direction, assignment);
+    if (!direction.isSoundDataSpecified) {
+        return std::nullopt;
     }
     return direction;
 }
@@ -236,11 +312,7 @@ std::optional<mx::api::DirectionData> createTempoExpressionDirection(MusicXmlMus
         tempo = &classification.tempoText().tempo;
     }
 
-    const double quarterNotesPerMinute = musicXmlQuarterNotesPerMinute(tempo->beatsPerMinute, Edu(tempo->beatUnitEdu));
-    if (quarterNotesPerMinute >= 0.0) {
-        direction.soundData.tempo = quarterNotesPerMinute;
-        direction.isSoundDataSpecified = direction.soundData.isSpecified();
-    }
+    appendTempoPlayback(direction, *tempo);
 
     if (mx::api::isDirectionDataEmpty(direction)) {
         return std::nullopt;
@@ -444,8 +516,6 @@ mx::api::TempoData musicXmlMetronomeMark(const MusicXmlMusxMapping& context, con
 void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& measure, mx::api::StaffData& staff,
     const MusxInstance<others::Measure>& musxMeasure, StaffCmper staffId, size_t staffIndex)
 {
-    (void)staffIndex;
-
     auto noteForEntry = [&](const EntryInfoPtr& entryInfo) -> mx::api::NoteData* {
         if (!entryInfo) {
             return nullptr;
@@ -486,7 +556,30 @@ void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& meas
 
     const auto cuePlanIt = context.cuePlansByMeasureStaff.find(musicXmlMeasureStaffKey(musxMeasure->getCmper(), staffId));
     std::unordered_map<int, DirectionGroupTracking> directionGroups;
-    const classify::ExpressionFilter filter{.staffId = staffId, .includeHidden = false};
+    std::unordered_set<int> playbackOnlyGroups;
+
+    /// Writes the playback of an expression whose marking is not written as a direction.
+    auto appendPlaybackOnly = [&](const MusxInstance<others::MeasureExprAssign>& assignment) {
+        // A staff list can assign the expression to this staff twice, but it plays once.
+        if (assignment->staffGroup > 0
+            && (directionGroups.contains(assignment->staffGroup) || !playbackOnlyGroups.emplace(assignment->staffGroup).second)) {
+            return;
+        }
+        auto direction = createPlaybackOnlyDirection(context, staffIndex, assignment);
+        if (!direction) {
+            return;
+        }
+        // Swing governs the whole part, and a grand staff often repeats it, hidden, on its other staff.
+        const auto& swing = direction->soundData.swing;
+        const bool repeatsSwing = swing && std::ranges::any_of(measure.staves, [&](const mx::api::StaffData& other) {
+            return std::ranges::any_of(other.directions, [&](const mx::api::DirectionData& prior) { return prior.soundData.swing == swing; });
+        });
+        if (!repeatsSwing) {
+            staff.directions.emplace_back(std::move(*direction));
+        }
+    };
+
+    const classify::ExpressionFilter filter{.staffId = staffId, .includeHidden = true};
     classify::iterateExpressions(musxMeasure, filter, [&](const classify::ScannedExpression& expression) {
         const auto& assignment = expression.assignment();
         if (cuePlanIt != context.cuePlansByMeasureStaff.end()) {
@@ -504,7 +597,8 @@ void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& meas
         }
 
         const auto& classification = expression.classification();
-        if (classification.type == classify::ExpressionType::Suppress) {
+        if (assignment->hidden || classification.type == classify::ExpressionType::Suppress) {
+            appendPlaybackOnly(assignment);
             return true;
         }
         const auto setGraceNotePosition = [&](mx::api::DirectionData& direction) {
@@ -540,10 +634,15 @@ void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& meas
         }
 
         auto emitGroupedDirection = [&](std::optional<mx::api::DirectionData> direction) {
+            if (!direction) {
+                // Blank text can still play.
+                direction = createPlaybackOnlyDirection(context, staffIndex, assignment);
+            }
             if (!direction || groupedDirectionAction == GroupedDirectionAction::None) {
                 return;
             }
             setGraceNotePosition(*direction);
+            appendExpressionPlayback(*direction, assignment);
             if (groupedDirectionAction == GroupedDirectionAction::ReplacePrior) {
                 direction->systemRelation = mx::api::SystemRelation::alsoTop;
                 staff.directions[groupTracking->directionIndex] = std::move(*direction);
@@ -560,12 +659,19 @@ void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& meas
         case classify::ExpressionType::Dynamic: {
             const auto directions =
                 createDynamicExpressionDirections(context, staffIndex, assignment, classification, placement, isStaffValueSpecified);
-            if (directions.empty() || groupedDirectionAction == GroupedDirectionAction::None) {
+            if (directions.empty()) {
+                appendPlaybackOnly(assignment);
+                break;
+            }
+            if (groupedDirectionAction == GroupedDirectionAction::None) {
                 break;
             }
             bool firstDirectionHandled = false;
             for (auto direction : directions) {
                 setGraceNotePosition(direction);
+                if (!firstDirectionHandled) {
+                    appendExpressionPlayback(direction, assignment);
+                }
                 if (groupedDirectionAction == GroupedDirectionAction::ReplacePrior && !firstDirectionHandled) {
                     direction.systemRelation = mx::api::SystemRelation::alsoTop;
                     staff.directions[groupTracking->directionIndex] = std::move(direction);
@@ -589,8 +695,12 @@ void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& meas
         case classify::ExpressionType::MultimeasureRestNumber:
             // The <multiple-rest> element renders its own number. A number that numbers no rest is emitted as text.
             if (context.multimeasureRests.addExpression(assignment, classification)) {
+                appendPlaybackOnly(assignment);
                 break;
             }
+            [[fallthrough]];
+        case classify::ExpressionType::MultimeasureRestLabel:
+            // MusicXML's <multiple-rest> has no text, so its label stays text.
             [[fallthrough]];
         case classify::ExpressionType::MeasureRepeatCount:
             // MusicXML's <measure-repeat> carries no counter, so the count stays text.
@@ -624,13 +734,16 @@ void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& meas
             if (!assignment->calcIsPartOfStaffListAssignment() && !fermata.isRightBarline) {
                 appendMarkToAssociatedNote(assignment, musicXmlMark(musicXmlFermataType(fermata.fermata), placement));
             }
+            appendPlaybackOnly(assignment);
             break;
         }
         case classify::ExpressionType::BreathMark:
             appendMarkToAssociatedNote(assignment, musicXmlMark(mx::api::MarkType::breathMark, placement));
+            appendPlaybackOnly(assignment);
             break;
         case classify::ExpressionType::Caesura:
             appendMarkToAssociatedNote(assignment, musicXmlMark(enumConvert<mx::api::MarkType>(classification.caesura().caesura.type), placement));
+            appendPlaybackOnly(assignment);
             break;
         case classify::ExpressionType::StringMute:
             emitGroupedDirection(
@@ -649,10 +762,16 @@ void processExpressions(MusicXmlMusxMapping& context, mx::api::MeasureData& meas
             emitGroupedDirection(std::move(direction));
             break;
         }
-        case classify::ExpressionType::NonArpeggio: appendArpeggioCandidate(context, classification.nonArpeggio().candidate); break;
-        case classify::ExpressionType::PseudoTie: deferPseudoTies(context, assignment->calcAssociatedEntry(), classification.pseudoTie().type); break;
+        case classify::ExpressionType::NonArpeggio:
+            appendArpeggioCandidate(context, classification.nonArpeggio().candidate);
+            appendPlaybackOnly(assignment);
+            break;
+        case classify::ExpressionType::PseudoTie:
+            deferPseudoTies(context, assignment->calcAssociatedEntry(), classification.pseudoTie().type);
+            appendPlaybackOnly(assignment);
+            break;
         case classify::ExpressionType::Error: context.logMessage(LogMsg() << classification.error().message, MessageSeverity::Warning); break;
-        default: break;
+        default: appendPlaybackOnly(assignment); break;
         }
         return true;
     });

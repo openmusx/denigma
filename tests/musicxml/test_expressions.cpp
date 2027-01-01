@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <optional>
 #include <unordered_map>
@@ -1459,6 +1460,150 @@ TEST(MusicXmlExpressions, GlyphlessDynamicsFallBackToTheirLetters)
     };
     EXPECT_EQ(marks, expected);
     EXPECT_EQ(wordsCount, 0u);
+}
+
+TEST(MusicXmlExpressions, TempoInsideMultimeasureRestKeepsItsWords)
+{
+    setupTestDataPaths();
+    using MeasureTempos = std::vector<std::pair<std::string, double>>;
+    const auto collectTempos = [](const pugi::xml_document& xml) {
+        MeasureTempos result;
+        for (const auto& sound : xml.select_nodes("//sound[@tempo]")) {
+            const auto measure = sound.node().select_node("ancestor::measure").node();
+            result.emplace_back(measure.attribute("number").value(), sound.node().attribute("tempo").as_double());
+        }
+        return result;
+    };
+    pugi::xml_document reference;
+    ASSERT_TRUE(reference.load_file((getInputPath() / "musicxml" / "tempo_in_mmrest-ref.musicxml").c_str()));
+    pugi::xml_document exported;
+    ASSERT_TRUE(exported.load_file(exportMusicXmlFixture("tempo_in_mmrest.musx").c_str()));
+
+    EXPECT_EQ(collectTempos(exported), (MeasureTempos{{"1", 100.0}, {"3", 156.0}}));
+    EXPECT_EQ(collectTempos(exported), collectTempos(reference));
+    const auto words = exported.select_node("//measure[@number='3']/direction[sound/@tempo]/direction-type/words").node();
+    EXPECT_STREQ(words.text().as_string(), "Faster");
+}
+
+TEST(MusicXmlExpressions, KeyVelocityBecomesSoundDynamics)
+{
+    setupTestDataPaths();
+    using MeasureDynamics = std::vector<std::pair<int, double>>;
+    const auto collectDynamics = [](const pugi::xml_document& xml) {
+        MeasureDynamics result;
+        int measureIndex = 0;
+        for (const auto& measure : xml.select_nodes("//measure")) {
+            ++measureIndex;
+            for (const auto& sound : measure.node().select_nodes(".//sound[@dynamics]")) {
+                result.emplace_back(measureIndex, sound.node().attribute("dynamics").as_double());
+            }
+        }
+        std::ranges::sort(result);
+        return result;
+    };
+    for (const std::string name : {"grace_indices", "slurs_overbars", "slurs_2staves", "slurs_2voices", "zwei_gesange"}) {
+        pugi::xml_document reference;
+        ASSERT_TRUE(reference.load_file((getInputPath() / "musicxml" / (name + "-ref.musicxml")).c_str())) << name;
+        pugi::xml_document exported;
+        ASSERT_TRUE(exported.load_file(exportMusicXmlFixture(name + ".musx").c_str())) << name;
+        const auto expected = collectDynamics(reference);
+        EXPECT_FALSE(expected.empty()) << name;
+        auto actual = collectDynamics(exported);
+        for (auto& [measureIndex, dynamics] : actual) {
+            constexpr double FORTE_VELOCITY = 90.0;
+            constexpr double PERCENT = 100.0;
+            const double velocity = dynamics * FORTE_VELOCITY / PERCENT;
+            EXPECT_NEAR(velocity, std::round(velocity), 1e-3) << name << " measure " << measureIndex;
+            dynamics = std::round(dynamics); // the reference has whole numbers
+        }
+        EXPECT_EQ(actual, expected) << name;
+    }
+}
+
+TEST(MusicXmlExpressions, UndrawnExpressionIsWrittenAsPlaybackOnly)
+{
+    setupTestDataPaths();
+    const auto exportFaster = [](const std::function<void(pugi::xml_node)>& edit) {
+        const auto xml = convertEditedMusicXmlFixture("tempo_in_mmrest.musx", [&](pugi::xml_document& source) {
+            for (const auto& assignment : source.select_nodes("//others/measExprAssign[@cmper='3']")) {
+                edit(assignment.node());
+            }
+        });
+        pugi::xml_document result;
+        EXPECT_TRUE(result.load_string(xml.c_str()));
+        return result;
+    };
+    const auto hidden = exportFaster([](pugi::xml_node assignment) { assignment.append_child("hidden"); });
+    EXPECT_FALSE(hidden.select_node("//words[text()='Faster']"));
+    EXPECT_FALSE(hidden.select_node("//measure[@number='3']/direction"));
+    EXPECT_EQ(hidden.select_nodes("//measure[@number='3']/sound[@tempo='156']").size(), 1u);
+
+    // An expression without text draws nothing, but its key velocity plays.
+    const auto xml = convertEditedMusicXmlFixture("grace_indices.musx", [](pugi::xml_document& source) {
+        for (const auto& definition : source.select_nodes("//others/textExprDef[playType='amplitude']")) {
+            const std::string textBlockId = definition.node().child_value("textIDKey");
+            auto textBlock = source.select_node(("//others/textBlock[@cmper='" + textBlockId + "']").c_str()).node();
+            textBlock.remove_child("textID");
+        }
+    });
+    pugi::xml_document withoutText;
+    ASSERT_TRUE(withoutText.load_string(xml.c_str()));
+    EXPECT_FALSE(withoutText.select_node("//direction/sound[@dynamics]"));
+    EXPECT_TRUE(withoutText.select_node("//measure/sound[round(@dynamics)=54]"));
+
+    // An expression assigned to the parts only is absent from the score, playback included.
+    const auto partOnly = exportFaster([](pugi::xml_node assignment) {
+        assignment.remove_child("showStaffList");
+        assignment.append_child("showStaffList").text().set("partOnly");
+    });
+    EXPECT_FALSE(partOnly.select_node("//words[text()='Faster']"));
+    EXPECT_FALSE(partOnly.select_node("//sound[@tempo='156']"));
+}
+
+// A marking that is not written as a direction still plays, and its tempo does not depend on being classified as a tempo.
+TEST(MusicXmlExpressions, FermataKeepsItsTempo)
+{
+    setupTestDataPaths();
+    const auto xml = convertEditedMusicXmlFixture("tempo_in_mmrest.musx", [](pugi::xml_document& source) {
+        source.select_node("//texts/expression[@number='2']").node().text().set("^fontMus(Maestro,0)^size(24)^nfx(0)U");
+    });
+    pugi::xml_document exported;
+    ASSERT_TRUE(exported.load_string(xml.c_str()));
+    EXPECT_FALSE(exported.select_node("//measure[@number='3']/direction"));
+    EXPECT_EQ(exported.select_nodes("//measure[@number='3']/sound[@tempo='156']").size(), 1u);
+}
+
+TEST(MusicXmlExpressions, SwingValueBecomesARatio)
+{
+    setupTestDataPaths();
+    const auto exportSwing = [](int value, bool hidden) {
+        const auto xml = convertEditedMusicXmlFixture("tempo_in_mmrest.musx", [&](pugi::xml_document& source) {
+            auto assignment = source.select_node("//others/measExprAssign[@cmper='3']").node();
+            const std::string definitionId = assignment.child_value("textExprID");
+            auto definition = source.select_node(("//others/textExprDef[@cmper='" + definitionId + "']").c_str()).node();
+            ASSERT_TRUE(definition);
+            definition.child("playType").text().set("swing");
+            definition.child("value").text().set(value);
+            if (hidden) {
+                assignment.append_child("hidden");
+            }
+        });
+        pugi::xml_document document;
+        EXPECT_TRUE(document.load_string(xml.c_str()));
+        const auto swings = document.select_nodes("//measure[@number='3']//sound/swing");
+        EXPECT_EQ(swings.size(), 1u) << value;
+        const auto swing = swings.empty() ? pugi::xml_node{} : swings[0].node();
+        EXPECT_STREQ(swing.parent().parent().name(), hidden ? "measure" : "direction") << value;
+        return swing.child("straight")
+                   ? std::string("straight")
+                   : std::string(swing.child_value("first")) + ":" + swing.child_value("second") + swing.child_value("swing-style");
+    };
+    for (const bool hidden : {false, true}) {
+        EXPECT_EQ(exportSwing(1024, hidden), "2:1Standard");
+        EXPECT_EQ(exportSwing(338, hidden), "111:89");
+        EXPECT_EQ(exportSwing(10, hidden), "301:299");
+        EXPECT_EQ(exportSwing(0, hidden), "straight");
+    }
 }
 
 } // namespace denigma::test::musicxml
