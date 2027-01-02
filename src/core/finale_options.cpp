@@ -71,6 +71,7 @@ FinaleOptions loadFinaleOptions(const musx::dom::DocumentPtr& document, musx::do
     retval.musicSpacing = getRequiredOptions<options::MusicSpacingOptions>(document, "music spacing");
     retval.pageFormatOptions = getRequiredOptions<options::PageFormatOptions>(document, "page format");
     retval.braceOptions = getRequiredOptions<options::PianoBraceBracketOptions>(document, "piano braces & brackets");
+    retval.playbackOptions = getRequiredOptions<options::PlaybackOptions>(document, "playback");
     retval.repeatOptions = getRequiredOptions<options::RepeatOptions>(document, "repeat");
     retval.smartShapeOptions = getRequiredOptions<options::SmartShapeOptions>(document, "smart shape");
     retval.staffOptions = getRequiredOptions<options::StaffOptions>(document, "staff");

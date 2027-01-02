@@ -5,7 +5,13 @@
     "version": "TEST",
     "commit": "<commit>"
   },
-  "gaps": [],
+  "gaps": [
+    {
+      "anchor": "startingTempo",
+      "extent": "partial",
+      "type": "playback-only"
+    }
+  ],
   "textReference": {
     "unit": "evpu",
     "staffSpace": 24.0

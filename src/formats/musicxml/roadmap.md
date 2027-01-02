@@ -30,8 +30,6 @@ The source data is in musxdom: `others::StaffPlayData` routes each layer's playb
 
 Write the playback of an expression that synchronizes with SmartMusic. Its stored form has not been identified.
 
-Start every part with the document's own playback settings, which are not expressions: its tempo, when nothing in the first measure sets one, and its swing. Both are in the document's playback options, as `beatsPerMinute` with `edusPerBeat` and as `swingValue`, and musxdom reads neither. `swingValue` uses the same scale as a swing expression.
-
 The types that wait on `mx::api` are in [mx-api-gaps.md](mx-api-gaps.md).
 
 ## Percussion

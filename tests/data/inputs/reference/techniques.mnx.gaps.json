@@ -374,6 +374,11 @@
           }
         ]
       }
+    },
+    {
+      "anchor": "startingTempo",
+      "extent": "partial",
+      "type": "playback-only"
     }
   ],
   "fonts": {

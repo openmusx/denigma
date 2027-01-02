@@ -275,6 +275,33 @@ static void createTempoToolTempos(
     }
 }
 
+/// @brief Appends the document's starting tempo to the first measure if nothing else sets a tempo at its start.
+///
+/// Must run after everything else that appends tempos. See design-decisions.md.
+static void createStartingTempo(const MnxMusxMappingPtr& context, mnxdom::global::Measure& mnxMeasure)
+{
+    if (const auto tempos = mnxMeasure.tempos()) {
+        for (const auto tempo : tempos.value()) {
+            const auto location = tempo.location();
+            if (!location || fractionFromMnxFraction(location.value().fraction()).isWithinOneEdu(Fraction{})) {
+                return;
+            }
+        }
+    }
+    const auto startingTempo = context->document->calcStartingTempo();
+    if (!startingTempo) {
+        return;
+    }
+    const auto mnxTempo = mnxTempoFromPlayback(startingTempo->beatsPerMinute, startingTempo->beatUnit);
+    const auto id = core::calcStartingTempoId();
+    auto tempo = mnxMeasure.ensure_tempos().append(mnxTempo.bpm, mnxTempo.noteValue);
+    context->mnxDocument->assignId(tempo, id);
+    /// @todo hide the starting tempo if MNX ever adds visibility to the tempo object.
+    if (auto* const gapCollector = context->denigmaContext->gapCollector) {
+        gapCollector->add({id, std::nullopt, std::nullopt}, classify::PlaybackOnly{}, classify::GapExtent::Partial);
+    }
+}
+
 static void assignTimeSignature(const MnxMusxMappingPtr& context, mnxdom::global::Measure& mnxMeasure,
     const MusxInstance<others::Measure>& musxMeasure, MusxInstance<TimeSignature>& prevTimeSig,
     std::optional<mnxdom::TimeSignatureDisplay>& prevTimeSigDisplay)
@@ -342,6 +369,9 @@ static void createGlobalMeasures(const MnxMusxMappingPtr& context)
         createCoda(mnxMeasure, musxMeasure);
         processGlobalExpressions(context, mnxMeasure, musxMeasure);
         createTempoToolTempos(context, mnxMeasure, musxMeasure); // after the expressions, which take precedence
+        if (musxMeasure->getCmper() == 1) {
+            createStartingTempo(context, mnxMeasure);
+        }
         assignTimeSignature(context, mnxMeasure, musxMeasure, prevTimeSig, prevTimeSigDisplay);
     }
 }

@@ -243,6 +243,14 @@ An expression that plays as a key velocity writes `<sound dynamics>`, whatever k
 
 The document stores a swing expression's value with 1024 as triplet swing. `<swing>` states a ratio, which is `300 + p : 300 - p` in lowest terms, where `p` is the value as a whole percentage of 1024. So 1024 is 2:1, 338 is 111:89, and 0 is `<straight>`. The value 1024 also gets the swing style "Standard".
 
+### Every part starts with a tempo and a swing
+
+The document has a tempo and a swing of its own, in its playback options. They are written as a bare `<sound>` at the start of every part, so that a reader does not fall back on a default of its own. Each is left out if an expression in any part sets one at the start of the first measure, because a tempo or swing governs the whole score even when only one part shows it.
+
+A Tempo Tool change at the start of the first measure replaces the document's own tempo, even when Tempo Tool changes are not exported. The option is about changes during the music, and this is the tempo the music starts at. A document can turn off the playback of Tempo Tool changes, and then the one at the start is disregarded.
+
+A document without swing says so with `<straight>`.
+
 ### A hidden expression is written as its playback
 
 The tempo, key velocity or swing of a hidden expression is written as a bare `<sound>`, without the marking. Words cannot be hidden in MusicXML, and someone chose to hide these, but hiding a marking does not take away its playback. A hidden swing that repeats one already written in the same measure of the part is left out.

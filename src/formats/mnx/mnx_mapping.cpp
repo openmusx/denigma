@@ -53,7 +53,7 @@ std::optional<mnxdom::NoteValue::Required> mnxExactNoteValueFromEdu(Edu duration
     return mnxdom::NoteValue::make(enumConvert<mnxdom::NoteValueBase>(base), dots);
 }
 
-mnxdom::global::Tempo::Required mnxTempoFromPlayback(int beatsPerMinute, Edu beatUnitEdu)
+mnxdom::global::Tempo::Required mnxTempoFromPlayback(double beatsPerMinute, Edu beatUnitEdu)
 {
     if (const auto beatUnit = mnxExactNoteValueFromEdu(beatUnitEdu)) {
         return mnxdom::global::Tempo::make(beatsPerMinute, beatUnit.value());
@@ -61,7 +61,7 @@ mnxdom::global::Tempo::Required mnxTempoFromPlayback(int beatsPerMinute, Edu bea
     // A beat unit MNX cannot spell is restated as a count of quarter notes, which loses nothing.
     // See design-decisions.md.
     constexpr double eduPerQuarterNote = double(Edu(NoteType::Quarter));
-    const double quarterNotesPerMinute = double(beatsPerMinute) * double(beatUnitEdu) / eduPerQuarterNote;
+    const double quarterNotesPerMinute = beatsPerMinute * double(beatUnitEdu) / eduPerQuarterNote;
     return mnxdom::global::Tempo::make(quarterNotesPerMinute, mnxNoteValueFromEdu(Edu(NoteType::Quarter)));
 }
 

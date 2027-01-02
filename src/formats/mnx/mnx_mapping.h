@@ -45,7 +45,7 @@ struct MnxMusxMapping;
 mnxdom::NoteValue::Required mnxNoteValueFromEdu(Edu duration);
 std::optional<mnxdom::NoteValue::Required> mnxExactNoteValueFromEdu(Edu duration);
 mnxdom::global::Tempo::Required mnxTempoFromMetronomeMark(const classify::expression::MetronomeMark& metronomeMark);
-mnxdom::global::Tempo::Required mnxTempoFromPlayback(int beatsPerMinute, Edu beatUnitEdu);
+mnxdom::global::Tempo::Required mnxTempoFromPlayback(double beatsPerMinute, Edu beatUnitEdu);
 mnxdom::NoteValueQuantity::Required mnxNoteValueQuantityFromFraction(const std::shared_ptr<MnxMusxMapping>& context, musx::util::Fraction duration);
 mnxdom::LyricLineType mnxLineTypeFromLyric(const MusxInstance<LyricsSyllableInfo>& syl);
 

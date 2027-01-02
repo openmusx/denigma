@@ -130,6 +130,8 @@ mx::api::MarkData musicXmlMark(mx::api::MarkType type, musx::dom::VerticalPlacem
 mx::api::MarkType musicXmlFermataType(const classify::articulation::Fermata& fermata);
 mx::api::NoteData* noteDataAt(MusicXmlMusxMapping& context, const MusicXmlNoteLocation& location);
 double musicXmlQuarterNotesPerMinute(double beatsPerMinute, musx::dom::Edu beatUnitEdu);
+/// The swing of a stored swing value, or nullopt for a value that is not a swing. See design-decisions.md.
+std::optional<mx::api::SwingData> musicXmlSwing(int value);
 mx::api::HorizontalAlignment musicXmlHorizontalAlignmentForTextExpression(
     const musx::dom::MusxInstance<musx::dom::others::MeasureExprAssign>& assignment);
 mx::api::HorizontalAlignment musicXmlJustifyForTextExpression(const musx::dom::MusxInstance<musx::dom::others::MeasureExprAssign>& assignment);

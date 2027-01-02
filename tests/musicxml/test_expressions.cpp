@@ -348,7 +348,7 @@ TEST(MusicXmlExpressions, MetronomeMarkFixtureExportsSemanticDirectionsAndConfig
     for (size_t measureIndex = 0; measureIndex < expected.size(); ++measureIndex) {
         const auto& measure = measures[measureIndex];
         ASSERT_EQ(measure.staves.size(), 1u) << "measure " << (measureIndex + 1);
-        const auto& directions = measure.staves.front().directions;
+        const auto directions = drawnDirections(measure.staves.front());
         ASSERT_EQ(directions.size(), 1u) << "measure " << (measureIndex + 1);
         const auto& direction = directions.front();
         ASSERT_EQ(direction.directionTypes.size(), 1u) << "measure " << (measureIndex + 1);
@@ -1558,6 +1558,93 @@ TEST(MusicXmlExpressions, UndrawnExpressionIsWrittenAsPlaybackOnly)
     });
     EXPECT_FALSE(partOnly.select_node("//words[text()='Faster']"));
     EXPECT_FALSE(partOnly.select_node("//sound[@tempo='156']"));
+}
+
+TEST(MusicXmlExpressions, PartsStartWithTheDocumentPlayback)
+{
+    setupTestDataPaths();
+    using Starts = std::vector<std::string>; // for each part, the tempo and swing of each <sound> in the first measure
+    const auto collectStarts = [](const pugi::xml_document& xml) {
+        Starts result;
+        for (const auto& part : xml.select_nodes("//part")) {
+            std::string start;
+            for (const auto& sound : part.node().select_nodes("measure[1]//sound[@tempo or swing]")) {
+                const auto swing = sound.node().child("swing");
+                start += std::string(sound.node().parent().name()) + " " + sound.node().attribute("tempo").value();
+                start += !swing ? ";" : swing.child("straight") ? " straight;" : std::string(" ") + swing.child_value("first") + ";";
+            }
+            result.push_back(start);
+        }
+        return result;
+    };
+    const auto exportStarts = [&](const std::string& fixture, const std::function<void(pugi::xml_document&)>& edit) {
+        pugi::xml_document xml;
+        EXPECT_TRUE(xml.load_string(convertEditedMusicXmlFixture(fixture, edit).c_str()));
+        return collectStarts(xml);
+    };
+    const auto setOption = [](pugi::xml_document& source, const char* name, int value) {
+        auto options = source.select_node("//options/playbackOptions").node();
+        ASSERT_TRUE(options);
+        options.remove_child(name);
+        options.append_child(name).text().set(value);
+    };
+
+    for (const std::string name : {"nokey-transp", "chords", "tempo_in_mmrest", "large_orchestra"}) {
+        pugi::xml_document reference;
+        ASSERT_TRUE(reference.load_file((getInputPath() / "musicxml" / (name + "-ref.musicxml")).c_str())) << name;
+        EXPECT_EQ(exportStarts(name + ".musx", [](pugi::xml_document&) {}), collectStarts(reference)) << name;
+    }
+
+    // The starting playback comes before any grace notes.
+    for (const std::string name : {"grace_beamed.musx", "chords.musx"}) {
+        pugi::xml_document xml;
+        ASSERT_TRUE(xml.load_string(convertEditedMusicXmlFixture(name, [](pugi::xml_document&) {}).c_str()));
+        const auto start = xml.select_node("//part[1]/measure[1]/sound[@tempo]").node();
+        ASSERT_TRUE(start) << name;
+        EXPECT_FALSE(start.select_node("preceding-sibling::note")) << name;
+    }
+
+    // 80 dotted quarters are 120 quarters.
+    EXPECT_EQ(exportStarts("chords.musx",
+                  [&](pugi::xml_document& source) {
+                      setOption(source, "beatsPerMinute", 80);
+                      setOption(source, "edusPerBeat", 1536);
+                      setOption(source, "swingValue", 1024);
+                  }),
+        (Starts{"measure 120 2;"}));
+    // The expression at the start sets the tempo. Later in the measure it does not.
+    EXPECT_EQ(exportStarts("tempo_in_mmrest.musx", [&](pugi::xml_document& source) { setOption(source, "beatsPerMinute", 77); }),
+        (Starts{"measure  straight;direction 100;"}));
+    EXPECT_EQ(exportStarts("tempo_in_mmrest.musx",
+                  [&](pugi::xml_document& source) {
+                      setOption(source, "beatsPerMinute", 77);
+                      setOption(source, "edusPerBeat", 1024);
+                      auto assignment = source.select_node("//others/measExprAssign[@cmper='1']").node();
+                      assignment.remove_child("eduPosition");
+                      assignment.remove_child("horzEduOff");
+                      assignment.append_child("horzEduOff").text().set(1024);
+                  }),
+        (Starts{"measure 77 straight;direction 100;"}));
+
+    // A Tempo Tool change at the start sets the tempo even though Tempo Tool changes are not exported.
+    const auto addTempoTool = [](pugi::xml_document& source, int eduPosition) { // a quarter-note tempo of 50
+        auto change = source.select_node("//others").node().append_child("tempoDef");
+        change.append_attribute("cmper").set_value(1);
+        change.append_attribute("inci").set_value(0);
+        change.append_child("absoluteRatio").text().set(55924);
+        change.append_child("eldur").text().set(eduPosition);
+        change.append_child("unit").text().set(1000);
+    };
+    const auto exportWithTempoTool = [&](const std::string& fixture, int eduPosition) {
+        return exportStarts(fixture, [&](pugi::xml_document& source) {
+            setOption(source, "beatsPerMinute", 77);
+            setOption(source, "edusPerBeat", 1024);
+            addTempoTool(source, eduPosition);
+        });
+    };
+    EXPECT_EQ(exportWithTempoTool("chords.musx", 0), (Starts{"measure 50 straight;"}));
+    EXPECT_EQ(exportWithTempoTool("chords.musx", 1024), (Starts{"measure 77 straight;"}));
+    EXPECT_EQ(exportWithTempoTool("tempo_in_mmrest.musx", 0), (Starts{"measure  straight;direction 100;"}));
 }
 
 // A marking that is not written as a direction still plays, and its tempo does not depend on being classified as a tempo.

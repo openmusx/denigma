@@ -162,30 +162,6 @@ void appendTechniquePlayback(mx::api::DirectionData& direction, const classify::
     }
 }
 
-/// The swing of a stored swing value, or nullopt for a value that is not a swing. See design-decisions.md.
-std::optional<mx::api::SwingData> musicXmlSwing(int value)
-{
-    constexpr int STANDARD_SWING_VALUE = 1024; // triplet swing
-    constexpr double PERCENT = 100.0;
-    constexpr int EVEN_TERM = 300; // at 100 percent, 400:200 is 2:1
-
-    const int percent = static_cast<int>(std::lround(value * PERCENT / STANDARD_SWING_VALUE));
-    if (percent < 0 || percent >= EVEN_TERM) {
-        return std::nullopt;
-    }
-    mx::api::SwingData result;
-    result.isStraight = percent == 0;
-    if (!result.isStraight) {
-        const int divisor = std::gcd(EVEN_TERM + percent, EVEN_TERM - percent);
-        result.ratioFirst = (EVEN_TERM + percent) / divisor;
-        result.ratioSecond = (EVEN_TERM - percent) / divisor;
-        if (value == STANDARD_SWING_VALUE) {
-            result.style = "Standard";
-        }
-    }
-    return result;
-}
-
 void appendTempoPlayback(mx::api::DirectionData& direction, const classify::expression::TempoInfo& tempo)
 {
     const double quarterNotesPerMinute = musicXmlQuarterNotesPerMinute(tempo.beatsPerMinute, Edu(tempo.beatUnitEdu));
@@ -468,6 +444,29 @@ std::string musicXmlPerMinuteText(double beatsPerMinute)
         }
         result.push_back('.');
         result += fractionDigits;
+    }
+    return result;
+}
+
+std::optional<mx::api::SwingData> musicXmlSwing(int value)
+{
+    constexpr int STANDARD_SWING_VALUE = 1024; // triplet swing
+    constexpr double PERCENT = 100.0;
+    constexpr int EVEN_TERM = 300; // at 100 percent, 400:200 is 2:1
+
+    const int percent = static_cast<int>(std::lround(value * PERCENT / STANDARD_SWING_VALUE));
+    if (percent < 0 || percent >= EVEN_TERM) {
+        return std::nullopt;
+    }
+    mx::api::SwingData result;
+    result.isStraight = percent == 0;
+    if (!result.isStraight) {
+        const int divisor = std::gcd(EVEN_TERM + percent, EVEN_TERM - percent);
+        result.ratioFirst = (EVEN_TERM + percent) / divisor;
+        result.ratioSecond = (EVEN_TERM - percent) / divisor;
+        if (value == STANDARD_SWING_VALUE) {
+            result.style = "Standard";
+        }
     }
     return result;
 }

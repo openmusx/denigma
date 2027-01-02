@@ -50,6 +50,7 @@ struct FinaleOptions
     musx::dom::MusxInstance<musx::dom::options::MusicSpacingOptions> musicSpacing;
     musx::dom::MusxInstance<musx::dom::options::PageFormatOptions> pageFormatOptions;
     musx::dom::MusxInstance<musx::dom::options::PianoBraceBracketOptions> braceOptions;
+    musx::dom::MusxInstance<musx::dom::options::PlaybackOptions> playbackOptions;
     musx::dom::MusxInstance<musx::dom::options::RepeatOptions> repeatOptions;
     musx::dom::MusxInstance<musx::dom::options::SmartShapeOptions> smartShapeOptions;
     musx::dom::MusxInstance<musx::dom::options::StaffOptions> staffOptions;
