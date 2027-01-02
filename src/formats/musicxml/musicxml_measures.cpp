@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "core/element_ids.h"
+#include "core/playback.h"
 #include "denigma/classify/barlines.h"
 #include "denigma/classify/clefs.h"
 #include "denigma/classify/staff_states.h"
@@ -1321,7 +1322,8 @@ void createStartingPlayback(const MusicXmlMusxMapping& context, std::vector<mx::
 {
     mx::api::DirectionData starting;
     starting.isStaffValueSpecified = false;
-    if (const auto startingTempo = context.document->calcStartingTempo()) {
+    const bool isTempoUnknown = core::startsWithShapeTempo(context.document, context.forPartId);
+    if (const auto startingTempo = context.document->calcStartingTempo(); startingTempo && !isTempoUnknown) {
         starting.soundData.tempo = musicXmlQuarterNotesPerMinute(startingTempo->beatsPerMinute, startingTempo->beatUnit);
     }
     starting.soundData.swing = musicXmlSwing(context.finaleOptions.playbackOptions->swingValue);

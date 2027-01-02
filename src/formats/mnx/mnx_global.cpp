@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "core/element_ids.h"
+#include "core/playback.h"
 #include "denigma/classify/barlines.h"
 #include "denigma/classify/expressions.h"
 #include "denigma/classify/gaps.h"
@@ -287,6 +288,9 @@ static void createStartingTempo(const MnxMusxMappingPtr& context, mnxdom::global
                 return;
             }
         }
+    }
+    if (core::startsWithShapeTempo(context->document, SCORE_PARTID)) {
+        return;
     }
     const auto startingTempo = context->document->calcStartingTempo();
     if (!startingTempo) {

@@ -248,13 +248,19 @@ Only the printed number is fractional. Finale's playback tempo, which is what re
 
 An expression that plays as a key velocity writes `<sound dynamics>`, whatever kind of marking it is. MusicXML states the value as a percentage of a forte velocity of 90, and the attribute is a decimal, so the percentage is not rounded.
 
+### An expression that plays through an executable shape has no sound
+
+An executable shape replaces an expression's playback value with a series of values that changes over time. The expression's own value is then unused, and is often 0, which would silence the part if it were written as a key velocity. Denigma does not export the series, so such an expression writes no `<sound>` value from its playback settings, whatever those settings are. Its marking is written as usual.
+
+A tempo expression of this kind at the start of the first measure also suppresses the starting tempo described below. The music does not start at the document's tempo, and no single number states the one it starts at.
+
 ### A swing expression's ratio comes from its percentage
 
 The document stores a swing expression's value with 1024 as triplet swing. `<swing>` states a ratio, which is `300 + p : 300 - p` in lowest terms, where `p` is the value as a whole percentage of 1024. So 1024 is 2:1, 338 is 111:89, and 0 is `<straight>`. The value 1024 also gets the swing style "Standard".
 
 ### Every part starts with a tempo and a swing
 
-The document has a tempo and a swing of its own, in its playback options. They are written as a bare `<sound>` at the start of every part, so that a reader does not fall back on a default of its own. Each is left out if an expression in any part sets one at the start of the first measure, because a tempo or swing governs the whole score even when only one part shows it.
+The document has a tempo and a swing of its own, in its playback options. They are written as a bare `<sound>` at the start of every part, so that a reader does not fall back on a default of its own. Each is left out if an expression in any part sets one at the start of the first measure, because a tempo or swing governs the whole score even when only one part shows it. The tempo is also left out if an expression there takes its tempo from an executable shape.
 
 A Tempo Tool change at the start of the first measure replaces the document's own tempo, even when Tempo Tool changes are not exported. The option is about changes during the music, and this is the tempo the music starts at. A document can turn off the playback of Tempo Tool changes, and then the one at the start is disregarded.
 

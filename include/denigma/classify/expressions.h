@@ -149,10 +149,9 @@ struct TempoInfo
 {
     /// @brief Source display text.
     std::string text;
-    /// @brief Finale playback tempo in beats per minute, or zero when unspecified.
-    int beatsPerMinute{};
-    /// @brief Finale EDU duration of one playback beat, or zero when unspecified.
-    int beatUnitEdu{};
+    /// @brief The playback tempo, or nullopt if the expression does not play as a tempo or takes its tempo from an
+    /// executable shape.
+    std::optional<musx::dom::Tempo> playback;
 };
 
 /// @struct TempoText

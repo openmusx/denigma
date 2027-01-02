@@ -162,16 +162,17 @@ void appendTechniquePlayback(mx::api::DirectionData& direction, const classify::
     }
 }
 
-void appendTempoPlayback(mx::api::DirectionData& direction, const classify::expression::TempoInfo& tempo)
+void appendTempoPlayback(mx::api::DirectionData& direction, const Tempo& tempo)
 {
-    const double quarterNotesPerMinute = musicXmlQuarterNotesPerMinute(tempo.beatsPerMinute, Edu(tempo.beatUnitEdu));
+    const double quarterNotesPerMinute = musicXmlQuarterNotesPerMinute(tempo.beatsPerMinute, tempo.beatUnit);
     if (quarterNotesPerMinute >= 0.0) {
         direction.soundData.tempo = quarterNotesPerMinute;
         direction.isSoundDataSpecified = direction.soundData.isSpecified();
     }
 }
 
-/// Adds the playback of the assignment's expression that does not depend on what the expression was classified as.
+/// Adds the playback of the assignment's expression that does not depend on what the expression was classified as. An
+/// expression that plays through an executable shape adds nothing. See design-decisions.md.
 /// @todo Write MidiController, Channel and MidiPatchChange playback when mx::api::SoundData can hold it.
 void appendExpressionPlayback(mx::api::DirectionData& direction, const MusxInstance<others::MeasureExprAssign>& assignment)
 {
@@ -179,11 +180,11 @@ void appendExpressionPlayback(mx::api::DirectionData& direction, const MusxInsta
     constexpr double PERCENT = 100.0;
 
     const auto append = [&](const auto& definition) {
-        if (!definition) {
+        if (!definition || definition->execShape != 0) {
             return;
         }
         if (definition->playbackType == others::PlaybackType::Tempo && definition->auxData1 > 0) {
-            appendTempoPlayback(direction, {{}, definition->value, definition->auxData1});
+            appendTempoPlayback(direction, Tempo{double(definition->value), Edu(definition->auxData1)});
         } else if (definition->playbackType == others::PlaybackType::KeyVelocity && definition->value >= 0) {
             direction.soundData.dynamics = definition->value * PERCENT / DEFAULT_FORTE_VELOCITY;
             direction.isSoundDataSpecified = direction.soundData.isSpecified();
@@ -288,7 +289,9 @@ std::optional<mx::api::DirectionData> createTempoExpressionDirection(MusicXmlMus
         tempo = &classification.tempoText().tempo;
     }
 
-    appendTempoPlayback(direction, *tempo);
+    if (tempo->playback) {
+        appendTempoPlayback(direction, *tempo->playback);
+    }
 
     if (mx::api::isDirectionDataEmpty(direction)) {
         return std::nullopt;

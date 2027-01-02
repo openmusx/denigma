@@ -368,6 +368,16 @@ TEST(MnxGlobal, FirstMeasureHasAStartingTempo)
     EXPECT_EQ(exportTempos("start_tool_off", tempoTool(0), false, false), (Tempos{"startingTempo 80 quarter."}));
     // An expression at the start takes precedence over both.
     EXPECT_EQ(exportTempos("start_expression", tempoTool(0) + expression), (Tempos{"m1.textExp901.inci0 132 quarter"}));
+    // One that takes its tempo from an executable shape leaves the starting tempo unknown, but only at the start.
+    const auto edited = [](std::string xml, const std::string& before, const std::string& added) {
+        const auto position = xml.find(before);
+        EXPECT_NE(position, std::string::npos) << before;
+        return position == std::string::npos ? xml : xml.insert(position, added);
+    };
+    const auto shapeExpression = edited(expression, "<auxdata1>", "<execShape>5</execShape>");
+    EXPECT_EQ(exportTempos("start_shape", tempoTool(0) + shapeExpression), Tempos{});
+    EXPECT_EQ(exportTempos("later_shape", edited(shapeExpression, "<staffAssign>", "<horzEduOff>1024</horzEduOff>")),
+        (Tempos{"startingTempo 80 quarter."}));
 }
 
 TEST(MnxGlobal, TimeSignatureDisplaySymbols)

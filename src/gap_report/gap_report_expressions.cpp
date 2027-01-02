@@ -18,6 +18,7 @@
  */
 #include "gap_report_json.h"
 
+#include <cmath>
 #include <type_traits>
 #include <utility>
 
@@ -278,8 +279,9 @@ json tempoInfoJson(const classify::expression::TempoInfo& tempo)
 {
     return {
         {"text", tempo.text},
-        {"beatsPerMinute", tempo.beatsPerMinute},
-        {"beatUnitEdu", tempo.beatUnitEdu},
+        // The report states zero for both when there is no playback tempo.
+        {"beatsPerMinute", tempo.playback ? std::lround(tempo.playback->beatsPerMinute) : 0},
+        {"beatUnitEdu", tempo.playback ? tempo.playback->beatUnit : 0},
     };
 }
 

@@ -1647,6 +1647,33 @@ TEST(MusicXmlExpressions, PartsStartWithTheDocumentPlayback)
     EXPECT_EQ(exportWithTempoTool("tempo_in_mmrest.musx", 0), (Starts{"measure  straight;direction 100;"}));
 }
 
+// An executable shape replaces the expression's value, so the value is not written.
+TEST(MusicXmlExpressions, ExecutableShapeWritesNoSound)
+{
+    setupTestDataPaths();
+    const auto exportWithShape = [](const std::string& fixture, const char* playType) {
+        const auto xml = convertEditedMusicXmlFixture(fixture, [&](pugi::xml_document& source) {
+            const auto definitions = source.select_nodes((std::string("//others/textExprDef[playType='") + playType + "']").c_str());
+            EXPECT_FALSE(definitions.empty());
+            for (const auto& definition : definitions) {
+                definition.node().append_child("execShape").text().set(5);
+            }
+        });
+        pugi::xml_document result;
+        EXPECT_TRUE(result.load_string(xml.c_str()));
+        return result;
+    };
+    const auto velocity = exportWithShape("grace_indices.musx", "amplitude");
+    EXPECT_TRUE(velocity.select_node("//direction//dynamics"));
+    EXPECT_FALSE(velocity.select_node("//sound[@dynamics]"));
+
+    // The expression at the start leaves the first tempo unknown, so the document's own tempo is not written either.
+    const auto tempo = exportWithShape("tempo_in_mmrest.musx", "time");
+    EXPECT_TRUE(tempo.select_node("//words[text()='Faster']"));
+    EXPECT_FALSE(tempo.select_node("//sound[@tempo]"));
+    EXPECT_TRUE(tempo.select_node("//measure[@number='1']/sound/swing"));
+}
+
 // A marking that is not written as a direction still plays, and its tempo does not depend on being classified as a tempo.
 TEST(MusicXmlExpressions, FermataKeepsItsTempo)
 {

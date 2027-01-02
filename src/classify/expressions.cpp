@@ -435,6 +435,18 @@ static bool isTempoMarkText(std::string_view normalizedText)
     return matchesAny(normalizedText, {"largo", "adagio", "andante", "moderato", "allegro", "presto", "vivace"});
 }
 
+/// Describes an expression's tempo from its playback settings. An executable shape replaces the definition's value, so the
+/// expression then has no playback tempo.
+template <typename ExpressionDef>
+static TempoInfo makeTempoInfo(const musx::dom::MusxInstance<ExpressionDef>& def, std::string_view text)
+{
+    TempoInfo result{.text = std::string(text), .playback = std::nullopt};
+    if (def && def->playbackType == musx::dom::others::PlaybackType::Tempo && def->execShape == 0 && def->value > 0 && def->auxData1 > 0) {
+        result.playback = musx::dom::Tempo{double(def->value), musx::dom::Edu(def->auxData1)};
+    }
+    return result;
+}
+
 /// Recognizes a complete, simple metronome equation across source font runs. Resolving each
 /// character against its own font makes a one-font legacy marking and a split SMuFL/text marking
 /// equivalent here, while the retained Enigma context leaves that source distinction to callers.
@@ -449,12 +461,7 @@ static std::optional<ExpressionClassification> classifyMetronomeMark(const Resol
         return std::nullopt;
     }
 
-    mark->tempo = TempoInfo{resolved.text, 0, 0};
-    if (resolved.expressionDef && resolved.expressionDef->playbackType == musx::dom::others::PlaybackType::Tempo
-        && resolved.expressionDef->auxData1 > 0) {
-        mark->tempo.beatsPerMinute = resolved.expressionDef->value;
-        mark->tempo.beatUnitEdu = resolved.expressionDef->auxData1;
-    }
+    mark->tempo = makeTempoInfo(resolved.expressionDef, resolved.text);
 
     ExpressionClassification result;
     result.type = ExpressionType::MetronomeMark;
@@ -485,7 +492,7 @@ static std::optional<ExpressionClassification> classifyTempoAlteration(
     ExpressionClassification result;
     result.type = ExpressionType::TempoAlteration;
     result.basis = recognizedText ? basisForRecognition(categoryType, CategoryType::TempoAlterations) : ClassificationBasis::FinaleCategory;
-    result.value = TempoAlteration{TempoInfo{std::string(text), 0, 0}};
+    result.value = TempoAlteration{TempoInfo{.text = std::string(text), .playback = std::nullopt}};
     return result;
 }
 
@@ -500,7 +507,7 @@ static std::optional<ExpressionClassification> classifyTempo(
     ExpressionClassification result;
     result.type = ExpressionType::TempoMark;
     result.basis = recognizedText ? basisForRecognition(categoryType, CategoryType::TempoMarks) : ClassificationBasis::FinaleCategory;
-    result.value = TempoText{TempoInfo{std::string(text), 0, 0}};
+    result.value = TempoText{TempoInfo{.text = std::string(text), .playback = std::nullopt}};
     return result;
 }
 
@@ -511,7 +518,7 @@ static std::optional<ExpressionClassification> classifyTempo(const musx::dom::Mu
         ExpressionClassification result;
         result.type = ExpressionType::TempoMark;
         result.basis = basisForRecognition(categoryType, CategoryType::TempoMarks);
-        result.value = TempoText{TempoInfo{std::string(text), def->value, def->auxData1}};
+        result.value = TempoText{makeTempoInfo(def, text)};
         return result;
     }
     return classifyTempo(text, normalizedText, categoryType);
@@ -529,7 +536,7 @@ static std::optional<ExpressionClassification> classifyTempo(
         ExpressionClassification result;
         result.type = ExpressionType::TempoMark;
         result.basis = basisForRecognition(categoryType, CategoryType::TempoMarks);
-        result.value = TempoText{TempoInfo{{}, def->value, def->auxData1}};
+        result.value = TempoText{makeTempoInfo(def, {})};
         return result;
     }
     return std::nullopt;
@@ -600,7 +607,7 @@ static ExpressionClassification classifySystemTextExpression(const musx::dom::Mu
     ExpressionClassification result;
     result.type = ExpressionType::TempoMark;
     result.basis = ClassificationBasis::Heuristic;
-    result.value = TempoText{TempoInfo{std::string(text), 0, 0}};
+    result.value = TempoText{TempoInfo{.text = std::string(text), .playback = std::nullopt}};
     return result;
 }
 
