@@ -343,10 +343,10 @@ TEST(MnxGlobal, FirstMeasureHasAStartingTempo)
         }
         Tempos result;
         for (const auto& tempo : measures[0].value("tempos", nlohmann::json::array())) {
-            std::ostringstream text;
-            text << tempo["id"].get<std::string>() << ' ' << tempo["bpm"].get<double>() << ' ' << tempo["value"]["base"].get<std::string>()
-                 << std::string(tempo["value"].value("dots", size_t(0)), '.');
-            result.push_back(text.str());
+            std::ostringstream tempoText;
+            tempoText << tempo["id"].get<std::string>() << ' ' << tempo["bpm"].get<double>() << ' ' << tempo["value"]["base"].get<std::string>()
+                      << std::string(tempo["value"].value("dots", size_t(0)), '.');
+            result.push_back(tempoText.str());
         }
         return result;
     };
