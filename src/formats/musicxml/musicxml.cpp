@@ -31,7 +31,6 @@
 
 #include "core/musx_reader.h"
 #include "musicxml.h"
-#include "utils/mathutils.h"
 
 #include "mx/api/Diagnostics.h"
 #include "mx/api/MusicXml.h"
@@ -52,18 +51,19 @@ std::string mxResultMessage(std::string_view operation, const mx::api::ApiError&
 
 void createTiming(const MusicXmlMusxMapping& context, MusicXmlTimingPlan& timing)
 {
-    constexpr int MIN_DIVISIONS_PER_QUARTER = 8;
-    int baseDivisions = MIN_DIVISIONS_PER_QUARTER;
+    MusicXmlDivisionsSelector selector;
     for (const auto& measure : context.document->getOthers()->getArray<others::Measure>(context.forPartId)) {
-        const auto quarterDuration = measure->calcDuration() * 4;
-        baseDivisions = utils::checkedLcm(baseDivisions, quarterDuration.denominator());
+        const auto duration = measure->calcDuration();
+        selector.addLength(duration, duration);
     }
     context.document->iterateEntries(context.forPartId, [&](const EntryInfoPtr& entryInfo) -> bool {
-        auto quarterDuration = entryInfo.calcGlobalActualDuration() * 4;
-        baseDivisions = utils::checkedLcm(baseDivisions, quarterDuration.denominator());
+        const auto entry = entryInfo->getEntry();
+        if (!entry->graceNote) {
+            selector.addLength(entryInfo.calcGlobalActualDuration(), musx::util::Fraction::fromEdu(entry->duration));
+        }
         return true;
     });
-    timing.divisions = baseDivisions;
+    timing.divisions = selector.calcDivisions();
 }
 
 namespace {

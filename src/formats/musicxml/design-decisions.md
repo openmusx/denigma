@@ -108,6 +108,15 @@ Within one file, either encoding works only if everything in a measure uses the 
 
 A position within one Edu of an entry on the staff, or failing that on another staff of the same instrument, is taken to be the entry's exact position before it becomes a tick (`others::Measure::calcSnappedGlobalPosition`), because Finale stores a marking on a tuplet entry at the nearest whole Edu. This includes a smart shape's end. Rounding to a tick usually hides the difference, but not in a score whose divisions are finer than an Edu or close to it. The MNX exporter follows the same rule; its [design decisions](../mnx/design-decisions.md) give the reasons.
 
+### Divisions stay within MusicXML's recommended maximum
+
+MusicXML recommends that `<divisions>` not exceed 16383, for compatibility with Standard MIDI files. Denigma writes the least value that expresses every length in the score exactly, as long as it is within that maximum. A few unusual tuplets, such as 11, 13 and 23 in one score, can need millions. Such a score gets a fixed value instead:
+
+- 10080 expresses 128th notes exactly, also in tuplets of 3, 5, 7 and 9.
+- 15360 expresses every Edu exactly, also in tuplets of 3 and 5. It is used when a measure, or an entry other than a grace note, has a notated length that is not a whole number of 128th notes. The positions of markings are not considered, because one on a tuplet entry is stored at the nearest Edu and says nothing about how fine the music is.
+
+Whatever the value does not express is rounded. An entry's start and end are each rounded to the nearest tick, and its `<duration>` is the difference. Rounding the duration by itself would let the errors add up, so that a voice no longer filled its measure. `<time-modification>` always carries the exact ratio.
+
 ### A hidden ottava is written only when it covers notes the export writes
 
 MusicXML cannot hide an `<octave-shift>`, so a hidden ottava is drawn. It is written anyway when it covers notes this export writes, because it displaces their pitch: a hidden ottava commonly carries the octave shift for a stand-in drawn some other way, such as a text expression. A hidden ottava that covers no such notes has nothing to displace and is omitted. That includes one over rests only, and one over cue notes that do not show in the score or part being exported, which are left out of it; a hidden ottava often exists only to show a cue in another octave. Hidden notes and cue notes that show are written, so an ottava over them is kept. A visible ottava is always written, whatever it covers, and so is a hidden one whose visible custom line stands in for it.

@@ -70,7 +70,7 @@ bool hasMusicXmlNoteType(NoteType noteType)
 }
 
 mx::api::DurationData createDurationData(
-    const MusicXmlMusxMapping& context, const EntryInfoPtr& entryInfo, const Fraction& actualDuration, bool hidden)
+    const MusicXmlMusxMapping& context, const EntryInfoPtr& entryInfo, const Fraction& start, const Fraction& actualDuration, bool hidden)
 {
     auto duration = mx::api::DurationData{};
     const auto [durationName, dots] = [&]() {
@@ -93,7 +93,7 @@ mx::api::DurationData createDurationData(
                                     << "th note, which MusicXML cannot name; exporting it without a type.",
             hidden ? MessageSeverity::Info : MessageSeverity::Warning);
     }
-    duration.durationTimeTicks = context.timing.calcMusicXmlDivisions(actualDuration);
+    duration.durationTimeTicks = context.timing.calcMusicXmlDurationAt(start, actualDuration);
     for (size_t tupletIndex : entryInfo.findTupletInfo()) {
         const auto& tupletInfo = entryInfo.getFrame()->tupletInfo[tupletIndex];
         if (tupletInfo.calcIsTremolo()) {
@@ -642,7 +642,8 @@ mx::api::NoteData createRestData(MusicXmlMusxMapping& context, mx::api::StaffDat
     if (entryInfo) {
         const auto entry = entryInfo->getEntry();
         rest.isGrace = entry->graceNote;
-        rest.durationData = createDurationData(context, entryInfo, entryIt.getEffectiveActualDuration(/*global*/ true), entryIt.getEffectiveHidden());
+        rest.durationData = createDurationData(context, entryInfo, entryIt.getEffectiveElapsedDuration(/*global*/ true),
+            entryIt.getEffectiveActualDuration(/*global*/ true), entryIt.getEffectiveHidden());
         rest.id = mx::api::Id{core::calcEventId(entryInfo)};
     } else {
         rest.durationData.durationName = mx::api::DurationName::whole;
@@ -651,9 +652,9 @@ mx::api::NoteData createRestData(MusicXmlMusxMapping& context, mx::api::StaffDat
     const bool isFullMeasureRest = !entryInfo || entryInfo.calcIsFullMeasureRest();
     if (isFullMeasureRest) {
         rest.isMeasureRest = mx::api::Bool::yes;
-        rest.durationData.durationTimeTicks = context.timing.calcMusicXmlDivisions(musxMeasure->calcDuration());
+        rest.durationData.durationTimeTicks = context.timing.calcNearestMusicXmlDivisions(musxMeasure->calcDuration());
     } else {
-        rest.tickTimePosition = context.timing.calcMusicXmlDivisions(entryIt.getEffectiveElapsedDuration(/*global*/ true));
+        rest.tickTimePosition = context.timing.calcNearestMusicXmlDivisions(entryIt.getEffectiveElapsedDuration(/*global*/ true));
     }
 
     const auto effectiveStaff = entryInfo ? entryInfo.createCurrentStaff() : measureStartStaff;
@@ -792,8 +793,9 @@ void appendEntryNotes(MusicXmlMusxMapping& context, mx::api::StaffData& staff, m
             note.graceSlash = entryInfo.calcGraceNoteSlash(context.finaleOptions.graceOptions) ? mx::api::Bool::yes : mx::api::Bool::no;
         }
         note.userRequestedVoiceNumber = userVoiceNumber;
-        note.tickTimePosition = context.timing.calcMusicXmlDivisions(entryIt.getEffectiveElapsedDuration(/*global*/ true));
-        note.durationData = createDurationData(context, entryInfo, entryIt.getEffectiveActualDuration(/*global*/ true), entryIt.getEffectiveHidden());
+        note.tickTimePosition = context.timing.calcNearestMusicXmlDivisions(entryIt.getEffectiveElapsedDuration(/*global*/ true));
+        note.durationData = createDurationData(context, entryInfo, entryIt.getEffectiveElapsedDuration(/*global*/ true),
+            entryIt.getEffectiveActualDuration(/*global*/ true), entryIt.getEffectiveHidden());
         if (const auto stavesIt = context.partIdToStaves.find(context.currentPart->uniqueId); stavesIt != context.partIdToStaves.end()) {
             ASSERT_IF (staffIndex >= stavesIt->second.size()) {
                 throw std::logic_error("Containing staff index is outside the current MusicXML part staff list.");

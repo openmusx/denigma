@@ -21,7 +21,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
+#include <numeric>
 
 namespace denigma {
 namespace formats {
@@ -89,18 +91,44 @@ std::optional<mx::api::GraceNotePosition> musicXmlPositionBeforeGraceNotes(const
     return std::nullopt;
 }
 
+void MusicXmlDivisionsSelector::addLength(const musx::util::Fraction& actualLength, const musx::util::Fraction& notatedLength)
+{
+    constexpr auto shortest = musx::util::Fraction::fromEdu(musx::dom::Edu(musx::dom::NoteType::Note128th));
+    if ((notatedLength / shortest).denominator() != 1) {
+        m_hasLengthFinerThan128th = true;
+    }
+    if (!m_exceedsMaximum) {
+        const auto exactDivisions = std::lcm(static_cast<std::int64_t>(m_exactDivisions), (actualLength * 4).denominator());
+        if (exactDivisions > MAX_DIVISIONS) {
+            m_exceedsMaximum = true;
+        } else {
+            m_exactDivisions = static_cast<int>(exactDivisions);
+        }
+    }
+}
+
+int MusicXmlDivisionsSelector::calcDivisions() const
+{
+    if (!m_exceedsMaximum) {
+        return m_exactDivisions;
+    }
+    return m_hasLengthFinerThan128th ? EDU_FALLBACK_DIVISIONS : TUPLET_FALLBACK_DIVISIONS;
+}
+
 int MusicXmlTimingPlan::calcNearestMusicXmlDivisions(const musx::util::Fraction& wholeNoteFraction) const
 {
-    const auto result = wholeNoteFraction * 4 * divisions;
-    if (result.denominator() == 1) {
-        return result.numerator();
-    }
-
-    const auto rounded = std::llround(static_cast<double>(result.numerator()) / static_cast<double>(result.denominator()));
+    // Before rounding, a position can exceed the range of a Fraction even when its nearest tick is well within range.
+    const auto scaled = static_cast<std::int64_t>(wholeNoteFraction.numerator()) * divisions;
+    const auto rounded = std::llround(static_cast<double>(scaled) * 4 / static_cast<double>(wholeNoteFraction.denominator()));
     ASSERT_IF (rounded < (std::numeric_limits<int>::min)() || rounded > (std::numeric_limits<int>::max)()) {
         throw std::overflow_error("MusicXML position is outside the supported integer range.");
     }
     return static_cast<int>(rounded);
+}
+
+int MusicXmlTimingPlan::calcMusicXmlDurationAt(const musx::util::Fraction& start, const musx::util::Fraction& duration) const
+{
+    return calcNearestMusicXmlDivisions(start + duration) - calcNearestMusicXmlDivisions(start);
 }
 
 int MusicXmlTimingPlan::calcNearestMusicXmlDivisionsForStaff(const musx::dom::MusxInstance<musx::dom::others::Measure>& measure,
