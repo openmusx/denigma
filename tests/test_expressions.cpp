@@ -577,8 +577,7 @@ TEST(ExpressionClassification, ClassifiesVisualOnlyLegacyMetronomeMarks)
     EXPECT_EQ(mark.noteGlyphName, "metNoteQuarterUp");
     EXPECT_EQ(mark.augmentationDots, 1);
     EXPECT_EQ(mark.displayedBeatsPerMinute, 120);
-    EXPECT_EQ(mark.tempo.beatsPerMinute, 0);
-    EXPECT_EQ(mark.tempo.beatUnitEdu, 0);
+    EXPECT_FALSE(mark.tempo.playback);
 }
 
 TEST(ExpressionClassification, ClassifiesSmuflMetronomeMarksAcrossFontChanges)
@@ -605,8 +604,9 @@ TEST(ExpressionClassification, KeepsMetronomePlaybackSeparateFromTheDisplayedNum
     ASSERT_EQ(result.type, ExpressionType::MetronomeMark);
     const auto& mark = result.metronomeMark();
     EXPECT_EQ(mark.displayedBeatsPerMinute, 96);
-    EXPECT_EQ(mark.tempo.beatsPerMinute, 100);
-    EXPECT_EQ(mark.tempo.beatUnitEdu, 1024);
+    ASSERT_TRUE(mark.tempo.playback);
+    EXPECT_EQ(mark.tempo.playback->beatsPerMinute, 100);
+    EXPECT_EQ(mark.tempo.playback->beatUnit, 1024);
 }
 
 TEST(ExpressionClassification, ReadsAFractionalDisplayedMetronomeNumber)
@@ -745,7 +745,8 @@ TEST(ExpressionClassification, KeepsPlaybackSeparateFromANoteEqualsGlyphNumber)
 
     ASSERT_EQ(result.type, ExpressionType::MetronomeMark);
     EXPECT_EQ(result.metronomeMark().displayedBeatsPerMinute, 66);
-    EXPECT_EQ(result.metronomeMark().tempo.beatsPerMinute, 80);
+    ASSERT_TRUE(result.metronomeMark().tempo.playback);
+    EXPECT_EQ(result.metronomeMark().tempo.playback->beatsPerMinute, 80);
 }
 
 TEST(ExpressionClassification, ReadsLegacyNoteAndEqualsGlyphs)
@@ -1034,8 +1035,9 @@ TEST(ExpressionClassification, ExtractsTextExpressionTempoPlayback)
     EXPECT_EQ(result.type, ExpressionType::TempoMark);
     EXPECT_EQ(result.basis, ClassificationBasis::Heuristic);
     EXPECT_EQ(result.tempoText().tempo.text, "Allegro");
-    EXPECT_EQ(result.tempoText().tempo.beatsPerMinute, 132);
-    EXPECT_EQ(result.tempoText().tempo.beatUnitEdu, 1024);
+    ASSERT_TRUE(result.tempoText().tempo.playback);
+    EXPECT_EQ(result.tempoText().tempo.playback->beatsPerMinute, 132);
+    EXPECT_EQ(result.tempoText().tempo.playback->beatUnit, 1024);
 }
 
 TEST(ExpressionClassification, TempoPlaybackOverridesTextExpressionCategory)
@@ -1046,8 +1048,9 @@ TEST(ExpressionClassification, TempoPlaybackOverridesTextExpressionCategory)
     EXPECT_EQ(result.type, ExpressionType::TempoMark);
     EXPECT_EQ(result.basis, ClassificationBasis::FinaleCategoryCorrected);
     EXPECT_EQ(result.tempoText().tempo.text, "dolce");
-    EXPECT_EQ(result.tempoText().tempo.beatsPerMinute, 88);
-    EXPECT_EQ(result.tempoText().tempo.beatUnitEdu, 1024);
+    ASSERT_TRUE(result.tempoText().tempo.playback);
+    EXPECT_EQ(result.tempoText().tempo.playback->beatsPerMinute, 88);
+    EXPECT_EQ(result.tempoText().tempo.playback->beatUnit, 1024);
 }
 
 TEST(ExpressionClassification, ClassifiesShapeExpressionTempoPlayback)
@@ -1057,8 +1060,21 @@ TEST(ExpressionClassification, ClassifiesShapeExpressionTempoPlayback)
 
     EXPECT_EQ(result.type, ExpressionType::TempoMark);
     EXPECT_EQ(result.basis, ClassificationBasis::FinaleCategoryConfirmed);
-    EXPECT_EQ(result.tempoText().tempo.beatsPerMinute, 96);
-    EXPECT_EQ(result.tempoText().tempo.beatUnitEdu, 512);
+    ASSERT_TRUE(result.tempoText().tempo.playback);
+    EXPECT_EQ(result.tempoText().tempo.playback->beatsPerMinute, 96);
+    EXPECT_EQ(result.tempoText().tempo.playback->beatUnit, 512);
+}
+
+TEST(ExpressionClassification, ExecutableShapeLeavesNoPlaybackTempo)
+{
+    const auto playbackXml = tempoPlaybackXml(132, 1024) + "      <execShape>5</execShape>\n";
+    const auto text = classifyExpression(makeTextExpressionContext("Allegro", ExpressionCategoryType::TempoMarks, playbackXml).def);
+    EXPECT_EQ(text.tempoText().tempo.text, "Allegro");
+    EXPECT_FALSE(text.tempoText().tempo.playback);
+
+    const auto shape = classifyExpression(makeShapeExpressionContext(ExpressionCategoryType::TempoMarks, playbackXml).def);
+    EXPECT_EQ(shape.type, ExpressionType::TempoMark);
+    EXPECT_FALSE(shape.tempoText().tempo.playback);
 }
 
 TEST(ExpressionClassification, SuppressesUnrecognizedShapeExpression)

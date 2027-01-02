@@ -162,40 +162,17 @@ void appendTechniquePlayback(mx::api::DirectionData& direction, const classify::
     }
 }
 
-/// The swing of a stored swing value, or nullopt for a value that is not a swing. See design-decisions.md.
-std::optional<mx::api::SwingData> musicXmlSwing(int value)
+void appendTempoPlayback(mx::api::DirectionData& direction, const Tempo& tempo)
 {
-    constexpr int STANDARD_SWING_VALUE = 1024; // triplet swing
-    constexpr double PERCENT = 100.0;
-    constexpr int EVEN_TERM = 300; // at 100 percent, 400:200 is 2:1
-
-    const int percent = static_cast<int>(std::lround(value * PERCENT / STANDARD_SWING_VALUE));
-    if (percent < 0 || percent >= EVEN_TERM) {
-        return std::nullopt;
-    }
-    mx::api::SwingData result;
-    result.isStraight = percent == 0;
-    if (!result.isStraight) {
-        const int divisor = std::gcd(EVEN_TERM + percent, EVEN_TERM - percent);
-        result.ratioFirst = (EVEN_TERM + percent) / divisor;
-        result.ratioSecond = (EVEN_TERM - percent) / divisor;
-        if (value == STANDARD_SWING_VALUE) {
-            result.style = "Standard";
-        }
-    }
-    return result;
-}
-
-void appendTempoPlayback(mx::api::DirectionData& direction, const classify::expression::TempoInfo& tempo)
-{
-    const double quarterNotesPerMinute = musicXmlQuarterNotesPerMinute(tempo.beatsPerMinute, Edu(tempo.beatUnitEdu));
+    const double quarterNotesPerMinute = musicXmlQuarterNotesPerMinute(tempo.beatsPerMinute, tempo.beatUnit);
     if (quarterNotesPerMinute >= 0.0) {
         direction.soundData.tempo = quarterNotesPerMinute;
         direction.isSoundDataSpecified = direction.soundData.isSpecified();
     }
 }
 
-/// Adds the playback of the assignment's expression that does not depend on what the expression was classified as.
+/// Adds the playback of the assignment's expression that does not depend on what the expression was classified as. An
+/// expression that plays through an executable shape adds nothing. See design-decisions.md.
 /// @todo Write MidiController, Channel and MidiPatchChange playback when mx::api::SoundData can hold it.
 void appendExpressionPlayback(mx::api::DirectionData& direction, const MusxInstance<others::MeasureExprAssign>& assignment)
 {
@@ -203,11 +180,11 @@ void appendExpressionPlayback(mx::api::DirectionData& direction, const MusxInsta
     constexpr double PERCENT = 100.0;
 
     const auto append = [&](const auto& definition) {
-        if (!definition) {
+        if (!definition || definition->execShape != 0) {
             return;
         }
         if (definition->playbackType == others::PlaybackType::Tempo && definition->auxData1 > 0) {
-            appendTempoPlayback(direction, {{}, definition->value, definition->auxData1});
+            appendTempoPlayback(direction, Tempo{double(definition->value), Edu(definition->auxData1)});
         } else if (definition->playbackType == others::PlaybackType::KeyVelocity && definition->value >= 0) {
             direction.soundData.dynamics = definition->value * PERCENT / DEFAULT_FORTE_VELOCITY;
             direction.isSoundDataSpecified = direction.soundData.isSpecified();
@@ -312,7 +289,9 @@ std::optional<mx::api::DirectionData> createTempoExpressionDirection(MusicXmlMus
         tempo = &classification.tempoText().tempo;
     }
 
-    appendTempoPlayback(direction, *tempo);
+    if (tempo->playback) {
+        appendTempoPlayback(direction, *tempo->playback);
+    }
 
     if (mx::api::isDirectionDataEmpty(direction)) {
         return std::nullopt;
@@ -468,6 +447,29 @@ std::string musicXmlPerMinuteText(double beatsPerMinute)
         }
         result.push_back('.');
         result += fractionDigits;
+    }
+    return result;
+}
+
+std::optional<mx::api::SwingData> musicXmlSwing(int value)
+{
+    constexpr int STANDARD_SWING_VALUE = 1024; // triplet swing
+    constexpr double PERCENT = 100.0;
+    constexpr int EVEN_TERM = 300; // at 100 percent, 400:200 is 2:1
+
+    const int percent = static_cast<int>(std::lround(value * PERCENT / STANDARD_SWING_VALUE));
+    if (percent < 0 || percent >= EVEN_TERM) {
+        return std::nullopt;
+    }
+    mx::api::SwingData result;
+    result.isStraight = percent == 0;
+    if (!result.isStraight) {
+        const int divisor = std::gcd(EVEN_TERM + percent, EVEN_TERM - percent);
+        result.ratioFirst = (EVEN_TERM + percent) / divisor;
+        result.ratioSecond = (EVEN_TERM - percent) / divisor;
+        if (value == STANDARD_SWING_VALUE) {
+            result.style = "Standard";
+        }
     }
     return result;
 }

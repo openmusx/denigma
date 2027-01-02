@@ -76,20 +76,45 @@ enum class MusicXmlFontScaling {
     Page
 };
 
+/// @brief Chooses a score's divisions from the lengths it contains. (See design-decisions.md.)
+class MusicXmlDivisionsSelector
+{
+public:
+    /// @brief The largest divisions value MusicXML recommends.
+    static constexpr int MAX_DIVISIONS = 16383;
+    /// @brief The divisions for a score that needs more than the maximum: 128th notes, also in tuplets of 3, 5, 7 and 9.
+    static constexpr int TUPLET_FALLBACK_DIVISIONS = 10080;
+    /// @brief The same when a length is not a whole number of 128th notes: every Edu, also in tuplets of 3 and 5.
+    static constexpr int EDU_FALLBACK_DIVISIONS = 15360;
+
+    /// @brief Takes in a length of time that the divisions should express exactly.
+    /// @param actualLength The time the length takes, as a fraction of a whole note.
+    /// @param notatedLength The length as written, before any tuplet, as a fraction of a whole note.
+    void addLength(const musx::util::Fraction& actualLength, const musx::util::Fraction& notatedLength);
+
+    /// @brief Returns the least divisions that express every length exactly, or a fallback if that exceeds the maximum.
+    int calcDivisions() const;
+
+private:
+    static constexpr int MIN_DIVISIONS = 8;
+
+    int m_exactDivisions{MIN_DIVISIONS};
+    bool m_exceedsMaximum{};
+    bool m_hasLengthFinerThan128th{};
+};
+
 struct MusicXmlTimingPlan
 {
     int divisions{};
 
-    int calcMusicXmlDivisions(const musx::util::Fraction& wholeNoteFraction) const
-    {
-        const auto result = wholeNoteFraction * 4 * divisions;
-        if (result.denominator() != 1) {
-            throw std::logic_error("MusicXML duration is not representable with the selected divisions.");
-        }
-        return result.numerator();
-    }
-
+    /// @brief Returns the tick nearest to a position or length, given as a fraction of a whole note.
     int calcNearestMusicXmlDivisions(const musx::util::Fraction& wholeNoteFraction) const;
+
+    /// @brief Returns the ticks from the one nearest to the start of an entry to the one nearest to its end, so that
+    /// consecutive entries leave no gap when their positions are rounded.
+    /// @param start The position the entry starts at, as a fraction of a whole note.
+    /// @param duration The entry's duration, as a fraction of a whole note.
+    int calcMusicXmlDurationAt(const musx::util::Fraction& start, const musx::util::Fraction& duration) const;
 
     /// @brief Converts a position in a staff's own time to the nearest tick in the measure's time.
     ///

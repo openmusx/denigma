@@ -550,14 +550,14 @@ std::optional<mnxdom::global::Tempo::Required> calcExpressionTempo(const classif
 {
     const auto* tempoText = classification.as<classify::expression::TempoText>();
     const auto* metronomeMark = classification.as<classify::expression::MetronomeMark>();
-    const classify::expression::TempoInfo* playback = nullptr;
+    const classify::expression::TempoInfo* tempo = nullptr;
     if (metronomeMark) {
-        playback = &metronomeMark->tempo;
+        tempo = &metronomeMark->tempo;
     } else if (tempoText) {
-        playback = &tempoText->tempo;
+        tempo = &tempoText->tempo;
     }
-    if (playback && playback->beatsPerMinute > 0 && playback->beatUnitEdu > 0) {
-        return mnxTempoFromPlayback(playback->beatsPerMinute, Edu(playback->beatUnitEdu));
+    if (tempo && tempo->playback) {
+        return mnxTempoFromPlayback(tempo->playback->beatsPerMinute, tempo->playback->beatUnit);
     }
     if (metronomeMark) {
         return mnxTempoFromMetronomeMark(*metronomeMark);

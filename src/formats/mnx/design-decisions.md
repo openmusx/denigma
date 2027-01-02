@@ -20,6 +20,14 @@ The displayed equation is not lost by this. MusicXML has room for both numbers a
 
 A tempo is written with the id of the Finale object it came from, `m<cmper>.textExp<def>.inci<n>` (or `shapeExp`) for an expression and `m<cmper>.tempoDef.inci<n>` for a Tempo Tool record, whether or not a gap report was requested. The gap report anchors a tempo's lost text to this id, and an output that changed shape depending on whether a report was wanted would make the report describe a different document from the one the user has. Several expressions can share a position, so the id names the assignment rather than the position.
 
+### The first measure has a starting tempo unless a shape supplies it
+
+If no expression sets a tempo at the start of the first measure, a Tempo Tool change there does, even when Tempo Tool changes are not exported. The option is about changes during the music, and this is the tempo the music starts at. A document can turn off the playback of Tempo Tool changes, and then the one at the start is disregarded. Without a change to use, the tempo comes from the document's playback options. Its id is `startingTempo`, wherever it comes from, except that a Tempo Tool change keeps its own id when those changes are exported. A reader therefore does not have to fall back on a default of its own.
+
+The exception is an expression there that takes its tempo from an executable shape, which replaces the expression's value with a series of values that changes over time. Denigma does not export the series, and no single number states the tempo, so neither the expression's value nor a starting tempo is written. A metronome mark of this kind still has its displayed equation, and exports that.
+
+Nothing in the document shows this tempo, so it has the partial `playback-only` gap of any other tempo that is not drawn.
+
 ### A Tempo Tool change that loses its position is dropped, not reported
 
 Expressions take precedence over Tempo Tool changes at the same position. A Tempo Tool change that loses is dropped silently and never becomes a gap: it is implicitly playback only, so nothing that could be drawn is lost with it, and Finale files routinely carry a Tempo Tool record beside a tempo expression, so the drop is the ordinary case rather than a finding worth a diagnostic. One that is exported is reported as a partial `playback-only` gap, because MNX cannot mark a tempo as hidden and a reader will draw it. A hidden expression assignment, which Finale also plays without drawing, gets the same `playback-only` gap and, when it has text, the text gap as well: the two say different things, that Finale shows nothing and what it would show, and a client that decides to display the tempo anyway needs the second.

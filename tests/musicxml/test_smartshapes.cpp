@@ -358,14 +358,15 @@ TEST(MusicXmlSmartShapes, OverlappingOttavas)
     ASSERT_FALSE(part.measures.at(1).staves.empty());
 
     const auto& measure1Staff = part.measures.at(0).staves.at(0);
-    ASSERT_GE(measure1Staff.directions.size(), 2);
-    const auto firstStarts = directionOttavaStarts(measure1Staff.directions.at(0));
+    const auto measure1Directions = drawnDirections(measure1Staff);
+    ASSERT_GE(measure1Directions.size(), 2);
+    const auto firstStarts = directionOttavaStarts(measure1Directions.at(0));
     ASSERT_EQ(firstStarts.size(), 1);
-    EXPECT_EQ(measure1Staff.directions.at(0).placement, mx::api::Placement::above);
+    EXPECT_EQ(measure1Directions.at(0).placement, mx::api::Placement::above);
     EXPECT_EQ(firstStarts.front().ottavaType, mx::api::OttavaType::o15ma);
-    const auto secondStarts = directionOttavaStarts(measure1Staff.directions.at(1));
+    const auto secondStarts = directionOttavaStarts(measure1Directions.at(1));
     ASSERT_EQ(secondStarts.size(), 1);
-    EXPECT_EQ(measure1Staff.directions.at(1).placement, mx::api::Placement::below);
+    EXPECT_EQ(measure1Directions.at(1).placement, mx::api::Placement::below);
     EXPECT_EQ(secondStarts.front().ottavaType, mx::api::OttavaType::o8vb);
 
     const auto& measure2Staff = part.measures.at(1).staves.at(0);
@@ -420,17 +421,18 @@ TEST(MusicXmlSmartShapes, OttavaEndOfBar)
 
 static void expectOttava(const mx::api::PartData& part, size_t startMeasureIdx, size_t startNoteIdx, mx::api::OttavaType ottavaType,
     mx::api::Placement placement, size_t endMeasureIdx, size_t endNoteIdx){{const auto& staff = part.measures.at(startMeasureIdx).staves.at(0);
-ASSERT_FALSE(staff.directions.empty());
-const auto starts = directionOttavaStarts(staff.directions.front());
+const auto directions = drawnDirections(staff);
+ASSERT_FALSE(directions.empty());
+const auto starts = directionOttavaStarts(directions.front());
 ASSERT_EQ(starts.size(), 1);
-EXPECT_EQ(staff.directions.front().placement, placement);
+EXPECT_EQ(directions.front().placement, placement);
 EXPECT_EQ(starts.front().ottavaType, ottavaType);
 const bool expectsDefaultSize = ottavaType == mx::api::OttavaType::o8va || ottavaType == mx::api::OttavaType::o8vb;
 EXPECT_EQ(starts.front().writeDefaultSize, expectsDefaultSize);
 const auto& voice = staff.voices.at(0);
 ASSERT_GT(voice.notes.size(), startNoteIdx);
 const auto expectedStartTick = voice.notes.at(startNoteIdx).tickTimePosition;
-EXPECT_EQ(directionDrawnTick(staff.directions.front()), expectedStartTick);
+EXPECT_EQ(directionDrawnTick(directions.front()), expectedStartTick);
 }
 
 {

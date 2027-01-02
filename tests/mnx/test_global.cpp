@@ -303,6 +303,83 @@ TEST(MnxGlobal, BarlineFermataIsExportedOnlyWhereTheScoreShowsIt)
     EXPECT_FALSE(exportsFermata("barline_fermata_parts", "<showStaffList>partOnly</showStaffList>"));
 }
 
+TEST(MnxGlobal, FirstMeasureHasAStartingTempo)
+{
+    setupTestDataPaths();
+    using Tempos = std::vector<std::string>; // the id, tempo and note value of each tempo in the first measure
+    const auto exportTempos = [](const std::string& outputName, const std::string& othersXml, bool includeTempoTool = false,
+                                  bool playsTempoTool = true) {
+        pugi::xml_document source;
+        EXPECT_TRUE(source.load_file((getInputPath() / "tuplet_completion.enigmaxml").c_str()));
+        auto finale = source.child("finale");
+        auto options = finale.child("options").child("playbackOptions");
+        options.child("beatsPerMinute").text().set(80);
+        options.child("edusPerBeat").text().set(1536);
+        auto others = finale.child("others");
+        others.select_node("measSpec[@cmper='1']").node().append_child("hasExpr");
+        while (others.remove_child("playDefs")) {}
+        auto playDefs = others.append_child("playDefs");
+        playDefs.append_attribute("cmper").set_value(0);
+        if (playsTempoTool) {
+            playDefs.append_child("tempoChanges");
+        }
+        if (!othersXml.empty()) {
+            EXPECT_TRUE(others.append_buffer(othersXml.data(), othersXml.size()));
+        }
+        auto text = finale.child("texts").append_child("expression");
+        text.append_attribute("number").set_value(901);
+        text.text().set("^fontTxt(Times New Roman,0)^size(12)^nfx(0)Allegro");
+        auto path = getOutputPath() / (outputName + ".enigmaxml");
+        std::filesystem::create_directories(path.parent_path());
+        EXPECT_TRUE(source.save_file(path.c_str()));
+        ArgList args = {
+            DENIGMA_NAME, "export", pathString(path), "--mnx", "--force", includeTempoTool ? "--include-tempo-tool" : "--no-include-tempo-tool"};
+        EXPECT_EQ(denigmaTestMain(args.argc(), args.argv()), 0);
+        nlohmann::json mnx;
+        openJson(path.replace_extension(".mnx"), mnx);
+        const auto& measures = mnx["global"]["measures"];
+        for (size_t x = 1; x < measures.size(); ++x) {
+            EXPECT_FALSE(measures[x].contains("tempos")) << "measure " << (x + 1);
+        }
+        Tempos result;
+        for (const auto& tempo : measures[0].value("tempos", nlohmann::json::array())) {
+            std::ostringstream tempoText;
+            tempoText << tempo["id"].get<std::string>() << ' ' << tempo["bpm"].get<double>() << ' ' << tempo["value"]["base"].get<std::string>()
+                      << std::string(tempo["value"].value("dots", size_t(0)), '.');
+            result.push_back(tempoText.str());
+        }
+        return result;
+    };
+    const auto tempoTool = [](int eduPosition) { // a quarter-note tempo of 50
+        return R"xml(<tempoDef cmper="1" inci="0"><absoluteRatio>55924</absoluteRatio><eldur>)xml" + std::to_string(eduPosition)
+               + "</eldur><unit>1000</unit></tempoDef>";
+    };
+    const std::string expression = R"xml(<textBlock cmper="901"><textID>901</textID><textTag>expression</textTag></textBlock>
+        <textExprDef cmper="901"><textIDKey>901</textIDKey><value>132</value><auxdata1>1024</auxdata1><playType>time</playType></textExprDef>
+        <measExprAssign cmper="1" inci="0"><textExprID>901</textExprID><staffAssign>1</staffAssign></measExprAssign>)xml";
+
+    EXPECT_EQ(exportTempos("start_options", ""), (Tempos{"startingTempo 80 quarter."}));
+    // A change at the start sets the starting tempo with or without the option. A later one is exported only with it.
+    EXPECT_EQ(exportTempos("start_tool", tempoTool(0)), (Tempos{"startingTempo 50 quarter"}));
+    EXPECT_EQ(exportTempos("start_tool_included", tempoTool(0), true), (Tempos{"m1.tempoDef.inci0 50 quarter"}));
+    EXPECT_EQ(exportTempos("later_tool", tempoTool(1024)), (Tempos{"startingTempo 80 quarter."}));
+    EXPECT_EQ(exportTempos("later_tool_included", tempoTool(1024), true), (Tempos{"m1.tempoDef.inci0 50 quarter", "startingTempo 80 quarter."}));
+    // The document can turn off the playback of Tempo Tool changes.
+    EXPECT_EQ(exportTempos("start_tool_off", tempoTool(0), false, false), (Tempos{"startingTempo 80 quarter."}));
+    // An expression at the start takes precedence over both.
+    EXPECT_EQ(exportTempos("start_expression", tempoTool(0) + expression), (Tempos{"m1.textExp901.inci0 132 quarter"}));
+    // One that takes its tempo from an executable shape leaves the starting tempo unknown, but only at the start.
+    const auto edited = [](std::string xml, const std::string& before, const std::string& added) {
+        const auto position = xml.find(before);
+        EXPECT_NE(position, std::string::npos) << before;
+        return position == std::string::npos ? xml : xml.insert(position, added);
+    };
+    const auto shapeExpression = edited(expression, "<auxdata1>", "<execShape>5</execShape>");
+    EXPECT_EQ(exportTempos("start_shape", tempoTool(0) + shapeExpression), Tempos{});
+    EXPECT_EQ(exportTempos("later_shape", edited(shapeExpression, "<staffAssign>", "<horzEduOff>1024</horzEduOff>")),
+        (Tempos{"startingTempo 80 quarter."}));
+}
+
 TEST(MnxGlobal, TimeSignatureDisplaySymbols)
 {
     using Unit = mnxdom::TimeSignatureUnit;

@@ -18,8 +18,10 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -30,6 +32,14 @@
 #include "pugixml.hpp"
 
 namespace denigma::test::musicxml {
+
+/// The staff's directions that draw something, without those that are only a <sound>.
+inline std::vector<mx::api::DirectionData> drawnDirections(const mx::api::StaffData& staff)
+{
+    std::vector<mx::api::DirectionData> result;
+    std::ranges::copy_if(staff.directions, std::back_inserter(result), [](const auto& direction) { return !direction.directionTypes.empty(); });
+    return result;
+}
 
 std::filesystem::path exportMusicXmlFixture(const std::string& musxFile, bool useFinaleRestPosition = false);
 /// @p musResources, when given, supplies the Finale resources a CLI run gets from its `--mus-*` options.

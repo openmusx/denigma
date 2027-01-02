@@ -36,6 +36,8 @@ struct Options final : public IOptions
 {
     /// Options common to all converters.
     CommonOptions common;
+    /// Include Finale Tempo Tool changes. Even without this, one at the start of the first measure sets the starting tempo,
+    /// unless the document turns off their playback.
     bool includeTempoTool{false};
     /// Preserve Finale's display setting or override it; concert mode retains Finale's octave preference.
     PitchDisplayMode pitchDisplayMode{PitchDisplayMode::Preserve};

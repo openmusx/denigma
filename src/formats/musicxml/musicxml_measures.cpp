@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "core/element_ids.h"
+#include "core/playback.h"
 #include "denigma/classify/barlines.h"
 #include "denigma/classify/clefs.h"
 #include "denigma/classify/staff_states.h"
@@ -1315,6 +1316,52 @@ void createMeasuresForPart(MusicXmlMusxMapping& context, mx::api::PartData& part
     assignPartInstrumentToUnassignedNotes(part);
 }
 
+/// Starts every part with a tempo and a swing, each only if nothing in the score sets one there.
+/// Call once #processExpressions has run for every part.
+void createStartingPlayback(const MusicXmlMusxMapping& context, std::vector<mx::api::PartData>& parts)
+{
+    mx::api::DirectionData starting;
+    starting.isStaffValueSpecified = false;
+    const bool isTempoUnknown = core::startsWithShapeTempo(context.document, context.forPartId);
+    if (const auto startingTempo = context.document->calcStartingTempo(); startingTempo && !isTempoUnknown) {
+        starting.soundData.tempo = musicXmlQuarterNotesPerMinute(startingTempo->beatsPerMinute, startingTempo->beatUnit);
+    }
+    starting.soundData.swing = musicXmlSwing(context.finaleOptions.playbackOptions->swingValue);
+    for (const auto& part : parts) {
+        if (part.measures.empty()) {
+            continue;
+        }
+        for (const auto& staff : part.measures.front().staves) {
+            for (const auto& direction : staff.directions) {
+                if (direction.tickTimePosition != 0) {
+                    continue;
+                }
+                if (direction.soundData.tempo >= 0.0) {
+                    starting.soundData.tempo = mx::api::DOUBLE_UNSPECIFIED;
+                }
+                if (direction.soundData.swing) {
+                    starting.soundData.swing.reset();
+                }
+            }
+        }
+    }
+    starting.isSoundDataSpecified = starting.soundData.isSpecified();
+    if (!starting.isSoundDataSpecified) {
+        return;
+    }
+    for (auto& part : parts) {
+        if (part.measures.empty() || part.measures.front().staves.empty()) {
+            continue;
+        }
+        auto& staff = part.measures.front().staves.front();
+        // Grace notes at the start of the measure would otherwise come before the direction.
+        const auto firstVoice = std::ranges::find_if(staff.voices, [](const auto& voice) { return !voice.second.notes.empty(); });
+        const bool startsWithGrace = firstVoice != staff.voices.end() && firstVoice->second.notes.front().isGrace;
+        starting.graceNotePosition = startsWithGrace ? std::make_optional(mx::api::GraceNotePosition{firstVoice->first, 0}) : std::nullopt;
+        staff.directions.insert(staff.directions.begin(), starting);
+    }
+}
+
 /// Writes the multimeasure rests of every part. Call once #processExpressions has run for all of them, because an
 /// expression on a staff of one part can stand for a rest that all of them take part in.
 void createMultimeasureRests(MusicXmlMusxMapping& context, std::vector<mx::api::PartData>& parts)
@@ -1374,6 +1421,7 @@ void createMeasures(MusicXmlMusxMapping& context)
     for (auto& part : context.musicXmlScore->parts) {
         createMeasuresForPart(context, part);
     }
+    createStartingPlayback(context, context.musicXmlScore->parts);
     createMultimeasureRests(context, context.musicXmlScore->parts);
 }
 

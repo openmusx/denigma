@@ -9,6 +9,15 @@
                 "key": {
                     "fifths": 0
                 },
+                "tempos": [
+                    {
+                        "bpm": 96,
+                        "id": "startingTempo",
+                        "value": {
+                            "base": "quarter"
+                        }
+                    }
+                ],
                 "time": {
                     "count": 4,
                     "display": "common",

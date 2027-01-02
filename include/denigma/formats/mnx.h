@@ -45,7 +45,8 @@ struct Options final : public IOptions
     std::optional<int> cueLayer;
     /// Optional MNX JSON schema contents used for validation.
     std::optional<std::string> schema;
-    /// Include Finale Tempo Tool changes.
+    /// Include Finale Tempo Tool changes. Even without this, one at the start of the first measure sets the starting tempo,
+    /// unless the document turns off their playback.
     bool includeTempoTool{false};
 };
 

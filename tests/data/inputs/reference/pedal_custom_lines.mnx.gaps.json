@@ -370,6 +370,11 @@
       }
     },
     {
+      "anchor": "startingTempo",
+      "extent": "partial",
+      "type": "playback-only"
+    },
+    {
       "extent": "complete",
       "type": "page-text",
       "pageText": {

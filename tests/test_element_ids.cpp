@@ -62,6 +62,7 @@ TEST(ElementIdsTest, CalcTempoDefId)
 {
     EXPECT_EQ(core::calcTempoDefId(3, 0), "m3.tempoDef.inci0");
     EXPECT_EQ(core::calcTempoDefId(12, 4), "m12.tempoDef.inci4");
+    EXPECT_EQ(core::calcStartingTempoId(), "startingTempo");
 }
 
 TEST(ElementIdsTest, CalcScorePageAndSystemIds)

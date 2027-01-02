@@ -108,6 +108,15 @@ Within one file, either encoding works only if everything in a measure uses the 
 
 A position within one Edu of an entry on the staff, or failing that on another staff of the same instrument, is taken to be the entry's exact position before it becomes a tick (`others::Measure::calcSnappedGlobalPosition`), because Finale stores a marking on a tuplet entry at the nearest whole Edu. This includes a smart shape's end. Rounding to a tick usually hides the difference, but not in a score whose divisions are finer than an Edu or close to it. The MNX exporter follows the same rule; its [design decisions](../mnx/design-decisions.md) give the reasons.
 
+### Divisions stay within MusicXML's recommended maximum
+
+MusicXML recommends that `<divisions>` not exceed 16383, for compatibility with Standard MIDI files. Denigma writes the least value that expresses every length in the score exactly, as long as it is within that maximum. A few unusual tuplets, such as 11, 13 and 23 in one score, can need millions. Such a score gets a fixed value instead:
+
+- 10080 expresses 128th notes exactly, also in tuplets of 3, 5, 7 and 9.
+- 15360 expresses every Edu exactly, also in tuplets of 3 and 5. It is used when a measure, or an entry other than a grace note, has a notated length that is not a whole number of 128th notes. The positions of markings are not considered, because one on a tuplet entry is stored at the nearest Edu and says nothing about how fine the music is.
+
+Whatever the value does not express is rounded. An entry's start and end are each rounded to the nearest tick, and its `<duration>` is the difference. Rounding the duration by itself would let the errors add up, so that a voice no longer filled its measure. `<time-modification>` always carries the exact ratio.
+
 ### A hidden ottava is written only when it covers notes the export writes
 
 MusicXML cannot hide an `<octave-shift>`, so a hidden ottava is drawn. It is written anyway when it covers notes this export writes, because it displaces their pitch: a hidden ottava commonly carries the octave shift for a stand-in drawn some other way, such as a text expression. A hidden ottava that covers no such notes has nothing to displace and is omitted. That includes one over rests only, and one over cue notes that do not show in the score or part being exported, which are left out of it; a hidden ottava often exists only to show a cue in another octave. Hidden notes and cue notes that show are written, so an ottava over them is kept. A visible ottava is always written, whatever it covers, and so is a hidden one whose visible custom line stands in for it.
@@ -239,9 +248,23 @@ Only the printed number is fractional. Finale's playback tempo, which is what re
 
 An expression that plays as a key velocity writes `<sound dynamics>`, whatever kind of marking it is. MusicXML states the value as a percentage of a forte velocity of 90, and the attribute is a decimal, so the percentage is not rounded.
 
+### An expression that plays through an executable shape has no sound
+
+An executable shape replaces an expression's playback value with a series of values that changes over time. The expression's own value is then unused, and is often 0, which would silence the part if it were written as a key velocity. Denigma does not export the series, so such an expression writes no `<sound>` value from its playback settings, whatever those settings are. Its marking is written as usual.
+
+A tempo expression of this kind at the start of the first measure also suppresses the starting tempo described below. The music does not start at the document's tempo, and no single number states the one it starts at.
+
 ### A swing expression's ratio comes from its percentage
 
 The document stores a swing expression's value with 1024 as triplet swing. `<swing>` states a ratio, which is `300 + p : 300 - p` in lowest terms, where `p` is the value as a whole percentage of 1024. So 1024 is 2:1, 338 is 111:89, and 0 is `<straight>`. The value 1024 also gets the swing style "Standard".
+
+### Every part starts with a tempo and a swing
+
+The document has a tempo and a swing of its own, in its playback options. They are written as a bare `<sound>` at the start of every part, so that a reader does not fall back on a default of its own. Each is left out if an expression in any part sets one at the start of the first measure, because a tempo or swing governs the whole score even when only one part shows it. The tempo is also left out if an expression there takes its tempo from an executable shape.
+
+A Tempo Tool change at the start of the first measure replaces the document's own tempo, even when Tempo Tool changes are not exported. The option is about changes during the music, and this is the tempo the music starts at. A document can turn off the playback of Tempo Tool changes, and then the one at the start is disregarded.
+
+A document without swing says so with `<straight>`.
 
 ### A hidden expression is written as its playback
 

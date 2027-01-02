@@ -2118,7 +2118,7 @@ TEST(MusicXmlNotes, ParenthesizedAccidentalArticulationsBecomeTheNotesAccidental
     for (const auto& part : score->parts) {
         for (const auto& measure : part.measures) {
             for (const auto& staff : measure.staves) {
-                directionCount += staff.directions.size();
+                directionCount += drawnDirections(staff).size();
                 for (const auto& [voiceIndex, voice] : staff.voices) {
                     for (const auto& note : voice.notes) {
                         if (note.id) {

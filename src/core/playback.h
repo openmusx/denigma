@@ -8,9 +8,6 @@
  * copies of the Software, and to permit persons to whom the Software is
  * furnished to do so, subject to the following conditions:
  *
- * The above copyright notice and this permission notice shall be included in
- * all copies or substantial portions of the Software.
- *
  * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
  * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
  * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
@@ -21,24 +18,16 @@
  */
 #pragma once
 
-#include <limits>
-#include <numeric>
-#include <stdexcept>
+#include "musx/musx.h"
 
-namespace utils {
+namespace denigma {
+namespace core {
 
-inline int checkedLcm(int a, int b)
-{
-    if (a <= 0 || b <= 0) {
-        throw std::overflow_error("LCM calculation requires positive values.");
-    }
+/// @brief Returns whether an expression at the start of the first measure takes its tempo from an executable shape, so
+/// that no single value states the tempo the music starts at.
+/// @param document The source document.
+/// @param partId The score or linked part whose expressions are considered.
+bool startsWithShapeTempo(const musx::dom::DocumentPtr& document, musx::dom::Cmper partId);
 
-    const long long gcd = std::gcd(a, b);
-    const long long result = (static_cast<long long>(a) / gcd) * static_cast<long long>(b);
-    if (result > (std::numeric_limits<int>::max)()) {
-        throw std::overflow_error("LCM calculation overflowed.");
-    }
-    return static_cast<int>(result);
-}
-
-} // namespace utils
+} // namespace core
+} // namespace denigma

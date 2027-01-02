@@ -208,7 +208,7 @@ std::optional<MusicXmlNoteLocation> createFloatingSpanAnchor(MusicXmlMusxMapping
     if (!musxMeasure) {
         return std::nullopt;
     }
-    const auto measureTicks = context.timing.calcMusicXmlDivisions(musxMeasure->calcDuration());
+    const auto measureTicks = context.timing.calcNearestMusicXmlDivisions(musxMeasure->calcDuration());
     auto tick = std::clamp(calcEndpointTick(context, endpoint), 0, (std::max)(0, measureTicks - 1));
 
     const int userVoiceNumber = musicXmlFloatingAnchorVoiceNumber(staffLocation->staffIndex);

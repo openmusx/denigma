@@ -17,6 +17,7 @@
  * THE SOFTWARE.
  */
 #include <filesystem>
+#include <initializer_list>
 #include <span>
 #include <sstream>
 #include <string>
@@ -276,4 +277,69 @@ TEST(Positions, MnxDynamicMeetsATupletNoteOnTheInstrumentsOtherStaff)
     const auto& dynamics = mnx["parts"][1]["measures"][positionsMeasureIndex]["dynamics"];
     ASSERT_EQ(dynamics.size(), 1u);
     EXPECT_EQ(positionFromMnx(dynamics[0]["position"]), Fraction::fromEdu(341));
+}
+
+TEST(Positions, MusicXmlTicksAreNearestWithManyDivisions)
+{
+    // The least common multiple of 16, 9, 5, 11, 13, 23 and 31, as a score with such tuplets needs.
+    denigma::formats::musicxml::detail::MusicXmlTimingPlan timing;
+    timing.divisions = 73410480;
+
+    EXPECT_EQ(timing.calcNearestMusicXmlDivisions(Fraction(31, 36)), 252858320);
+    EXPECT_EQ(timing.calcNearestMusicXmlDivisions(Fraction::fromEdu(683)), 48964217); // 48964216.64
+    EXPECT_EQ(timing.calcNearestMusicXmlDivisions(Fraction::fromEdu(-683)), -48964217);
+    EXPECT_EQ(timing.calcNearestMusicXmlDivisions(Fraction::fromEdu(4095)), 293570230); // 293570230.08
+    EXPECT_EQ(timing.calcNearestMusicXmlDivisions(Fraction{}), 0);
+}
+
+TEST(Positions, MusicXmlDivisionsStayWithinTheMaximum)
+{
+    using Selector = denigma::formats::musicxml::detail::MusicXmlDivisionsSelector;
+    const auto quarter = Fraction(1, 4);
+    const auto addTuplets = [&](Selector& selector, std::initializer_list<int> actualNotes) {
+        for (const int actual : actualNotes) {
+            selector.addLength(quarter * Fraction(8, actual), quarter);
+        }
+    };
+
+    Selector exact;
+    EXPECT_EQ(exact.calcDivisions(), 8);
+    addTuplets(exact, {9, 11, 13});
+    EXPECT_EQ(exact.calcDivisions(), 8 * 9 * 11 * 13);
+
+    // A short length alone does not call for a fallback.
+    Selector fine;
+    fine.addLength(Fraction(1, 256), Fraction(1, 256));
+    EXPECT_EQ(fine.calcDivisions(), 64);
+
+    Selector coarse;
+    addTuplets(coarse, {9, 11, 13, 23, 31});
+    coarse.addLength(Fraction(1, 128), Fraction(1, 128));
+    EXPECT_EQ(coarse.calcDivisions(), Selector::TUPLET_FALLBACK_DIVISIONS);
+    // A dotted 128th is longer than a 128th but not a whole number of them.
+    coarse.addLength(Fraction(3, 256), Fraction(3, 256));
+    EXPECT_EQ(coarse.calcDivisions(), Selector::EDU_FALLBACK_DIVISIONS);
+
+    // The least common multiple of these exceeds the range of int.
+    Selector huge;
+    addTuplets(huge, {9, 11, 13, 17, 19, 23, 25, 29, 31});
+    EXPECT_EQ(huge.calcDivisions(), Selector::TUPLET_FALLBACK_DIVISIONS);
+}
+
+TEST(Positions, MusicXmlRoundedDurationsFillTheirTuplet)
+{
+    denigma::formats::musicxml::detail::MusicXmlTimingPlan timing;
+    timing.divisions = denigma::formats::musicxml::detail::MusicXmlDivisionsSelector::TUPLET_FALLBACK_DIVISIONS;
+
+    for (const int actual : {7, 11, 13, 23, 31}) {
+        const Fraction duration(1, actual);
+        Fraction start;
+        int ticks = 0;
+        for (int index = 0; index < actual; ++index) {
+            EXPECT_EQ(ticks, timing.calcNearestMusicXmlDivisions(start));
+            ticks += timing.calcMusicXmlDurationAt(start, duration);
+            start += duration;
+        }
+        EXPECT_EQ(ticks, 4 * timing.divisions) << actual << " notes";
+    }
 }

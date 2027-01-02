@@ -59,6 +59,9 @@ std::string calcTextChunkId(const std::string& textId, size_t ordinal);
 /// @brief Computes a stable id for an object derived from one Tempo Tool record (`tempoDef`).
 std::string calcTempoDefId(musx::dom::Cmper measureCmper, musx::dom::Inci inci);
 
+/// @brief Returns the id for the document's starting tempo (`startingTempo`), which comes from no single Finale object.
+std::string calcStartingTempoId();
+
 /// @brief Computes a stable id for an object derived from one measure-attached text block assignment.
 ///
 /// The id records the assignment's Finale provenance: the measure, the staff, the text block it

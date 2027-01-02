@@ -7,6 +7,11 @@
   },
   "gaps": [
     {
+      "anchor": "startingTempo",
+      "extent": "partial",
+      "type": "playback-only"
+    },
+    {
       "anchor": "ev45n1",
       "extent": "complete",
       "type": "smart-shape",

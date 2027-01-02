@@ -125,7 +125,7 @@ TEST(GapReport, SerializesExtentPlacementsAndExpressionPayloads)
     tempo.type = denigma::classify::ExpressionType::TempoMark;
     tempo.basis = denigma::classify::ClassificationBasis::FinaleCategory;
     tempo.scope = denigma::classify::ExpressionScope::TopStaff;
-    tempo.value = denigma::classify::expression::TempoText{{"Allegro", 120, 1024}};
+    tempo.value = denigma::classify::expression::TempoText{{"Allegro", musx::dom::Tempo{120, 1024}}};
     // A staff-list group of three; the gap lists the first and the last, each at its target place.
     tempo.members = {
         {denigma::classify::ExpressionScope::TopStaff, 0, musx::dom::VerticalPlacement::Above},
